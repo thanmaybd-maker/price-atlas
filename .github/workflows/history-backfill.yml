@@ -1,8 +1,4 @@
 name: Price history backfill
-# Real past prices from public sources, written as history-only points:
-#  - Internet Archive captures of the exact retailer product pages (all stores)
-#  - Keepa amazon.in history, when KEEPA_API_KEY is configured
-# GitHub's runners can reach web.archive.org; Vercel and the dev sandbox cannot.
 on:
   workflow_dispatch:
     inputs:

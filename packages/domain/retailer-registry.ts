@@ -2,16 +2,47 @@ export const STORE_NAMES = [
   'Amazon',
   'Flipkart',
   'Meesho',
+  'JioMart',
   'Croma',
-  'Nykaa',
   'Reliance Digital',
+  'Vijay Sales',
+  'Poorvika',
+  'MDComputers',
+  'PrimeABGB',
+  'Vedant Computers',
+  'Dell India',
+  'HPE',
+  'Lenovo',
+  'Pepperfry',
+  'Urban Ladder',
+  'IKEA India',
+  'Wakefit',
   'Myntra',
   'AJIO',
+  'Tata CLiQ',
+  'Nykaa',
+  'Purplle',
+  'Bookswagon',
+  'Ubuy India',
   'iHerb',
   'B&H',
+  'Cashify',
 ] as const;
+
 type Store = (typeof STORE_NAMES)[number];
-type Retailer = {
+
+export type RetailerCapabilities = {
+  search: boolean;
+  verifiedPrices: boolean;
+  history: boolean;
+  alerts: boolean;
+  checkoutLinks: boolean;
+  quoteOnly?: boolean;
+  refurbished?: boolean;
+  integrationTier: 'verified' | 'quote' | 'search_link';
+};
+
+export type Retailer = {
   id: string;
   host: string;
   domains: string[];
@@ -20,11 +51,43 @@ type Retailer = {
   queryParam: string;
   searchDomain: string;
   international: boolean;
+  quoteOnly?: boolean;
+  refurbished?: boolean;
   shippingPolicy: string;
   deliveryNote: string;
   categories: string[];
   discoveryFirst?: boolean;
+  capabilities: RetailerCapabilities;
 };
+
+const capVerified = (search = true): RetailerCapabilities => ({
+  search,
+  verifiedPrices: true,
+  history: true,
+  alerts: true,
+  checkoutLinks: true,
+  integrationTier: 'verified',
+});
+
+const capQuote = (): RetailerCapabilities => ({
+  search: true,
+  verifiedPrices: false,
+  history: false,
+  alerts: false,
+  checkoutLinks: true,
+  quoteOnly: true,
+  integrationTier: 'quote',
+});
+
+const capSearchLink = (): RetailerCapabilities => ({
+  search: true,
+  verifiedPrices: false,
+  history: false,
+  alerts: false,
+  checkoutLinks: true,
+  integrationTier: 'search_link',
+});
+
 export const retailers: Record<Store, Retailer> = {
   Amazon: {
     id: 'amazon_in',
@@ -39,6 +102,7 @@ export const retailers: Record<Store, Retailer> = {
     shippingPolicy: 'https://www.amazon.in/gp/help/customer/display.html',
     deliveryNote: 'Retailer default location; your pincode has not been checked.',
     categories: ['all'],
+    capabilities: capVerified(true),
   },
   Flipkart: {
     id: 'flipkart',
@@ -59,6 +123,7 @@ export const retailers: Record<Store, Retailer> = {
     shippingPolicy: 'https://www.flipkart.com/pages/shipping',
     deliveryNote: 'Retailer default location; your pincode has not been checked.',
     categories: ['all'],
+    capabilities: capVerified(true),
   },
   Meesho: {
     id: 'meesho',
@@ -73,6 +138,21 @@ export const retailers: Record<Store, Retailer> = {
     shippingPolicy: 'https://www.meesho.com',
     deliveryNote: 'Seller and pincode dependent. Verify pack size and delivery at checkout.',
     categories: ['all'],
+    capabilities: capVerified(true),
+  },
+  JioMart: {
+    id: 'jiomart',
+    host: 'www.jiomart.com',
+    domains: ['jiomart.com', 'www.jiomart.com'],
+    productId: (u) => u.pathname.match(/\/p\/[^/]+\/([a-z0-9-]{4,30})/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'jiomart.com/p',
+    international: false,
+    shippingPolicy: 'https://www.jiomart.com/faqs',
+    deliveryNote: 'PIN code availability and delivery fee confirmed at JioMart checkout.',
+    categories: ['phones', 'electronics', 'home-kitchen', 'personal-care', 'appliances'],
+    capabilities: capVerified(true),
   },
   Croma: {
     id: 'croma',
@@ -92,29 +172,14 @@ export const retailers: Record<Store, Retailer> = {
       'wearables',
       'audio',
       'monitors',
+      'tvs',
+      'computers',
       'appliances',
       'accessories',
       'stationery',
       'personal-care',
     ],
-  },
-  Nykaa: {
-    id: 'nykaa',
-    host: 'www.nykaa.com',
-    domains: ['nykaa.com', 'www.nykaa.com'],
-    productId: (u) => {
-      const id = u.pathname.match(/\/p\/(\d{3,12})(?:\/|$)/)?.[1],
-        sku = u.searchParams.get('skuId');
-      return id && (!sku || /^\d{3,12}$/.test(sku)) ? sku || id : undefined;
-    },
-    searchPath: '/search/result/',
-    queryParam: 'q',
-    searchDomain: 'nykaa.com',
-    international: false,
-    shippingPolicy: 'https://www.nykaa.com/shipping-policy',
-    deliveryNote:
-      'Indian delivery is subject to product and pincode availability. Preserve shade and size.',
-    categories: ['beauty', 'personal-care'],
+    capabilities: capVerified(true),
   },
   'Reliance Digital': {
     id: 'reliance_digital',
@@ -136,11 +201,200 @@ export const retailers: Record<Store, Retailer> = {
       'wearables',
       'audio',
       'monitors',
+      'tvs',
+      'computers',
       'appliances',
       'accessories',
       'stationery',
       'personal-care',
     ],
+    capabilities: capVerified(true),
+  },
+  'Vijay Sales': {
+    id: 'vijay_sales',
+    host: 'www.vijaysales.com',
+    domains: ['vijaysales.com', 'www.vijaysales.com'],
+    productId: (u) => u.pathname.match(/\/p\/([a-z0-9-]{4,30})/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'vijaysales.com',
+    international: false,
+    shippingPolicy: 'https://www.vijaysales.com/shipping-policy',
+    deliveryNote: 'Regional warehouse stock and pincode delivery checked at checkout.',
+    categories: [
+      'phones',
+      'laptops',
+      'tablets',
+      'tvs',
+      'monitors',
+      'audio',
+      'appliances',
+      'wearables',
+    ],
+    capabilities: capVerified(true),
+  },
+  Poorvika: {
+    id: 'poorvika',
+    host: 'www.poorvika.com',
+    domains: ['poorvika.com', 'www.poorvika.com'],
+    productId: (u) => u.pathname.match(/\/([a-z0-9-]{4,60})\/p$/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'poorvika.com',
+    international: false,
+    shippingPolicy: 'https://www.poorvika.com/shipping-policy',
+    deliveryNote: 'Store pickup or regional courier delivery; verify pincode.',
+    categories: ['phones', 'laptops', 'tablets', 'wearables', 'audio', 'tvs'],
+    capabilities: capVerified(true),
+  },
+  MDComputers: {
+    id: 'mdcomputers',
+    host: 'mdcomputers.in',
+    domains: ['mdcomputers.in', 'www.mdcomputers.in'],
+    productId: (u) => u.pathname.match(/\/([a-z0-9-]{4,80})\.html$/i)?.[1]?.toLowerCase(),
+    searchPath: '/index.php',
+    queryParam: 'search',
+    searchDomain: 'mdcomputers.in',
+    international: false,
+    shippingPolicy: 'https://mdcomputers.in/shipping-policy',
+    deliveryNote: 'Shipping calculated by weight & PIN at checkout.',
+    categories: ['computers', 'laptops', 'monitors', 'accessories'],
+    capabilities: capVerified(true),
+  },
+  PrimeABGB: {
+    id: 'primeabgb',
+    host: 'www.primeabgb.com',
+    domains: ['primeabgb.com', 'www.primeabgb.com'],
+    productId: (u) =>
+      u.pathname.match(/\/online-price-reviews-india\/([^/]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/',
+    queryParam: 's',
+    searchDomain: 'primeabgb.com',
+    international: false,
+    shippingPolicy: 'https://www.primeabgb.com/shipping-delivery/',
+    deliveryNote: 'Standard courier shipping by weight; verify PIN.',
+    categories: ['computers', 'monitors', 'accessories'],
+    capabilities: capVerified(true),
+  },
+  'Vedant Computers': {
+    id: 'vedant_computers',
+    host: 'www.vedantcomputers.com',
+    domains: ['vedantcomputers.com', 'www.vedantcomputers.com'],
+    productId: (u) => u.pathname.match(/\/([a-z0-9-]{6,80})$/i)?.[1]?.toLowerCase(),
+    searchPath: '/index.php',
+    queryParam: 'search',
+    searchDomain: 'vedantcomputers.com',
+    international: false,
+    shippingPolicy: 'https://www.vedantcomputers.com/shipping-policy',
+    deliveryNote: 'Courier charges apply by weight and PIN.',
+    categories: ['computers', 'laptops', 'monitors', 'accessories'],
+    capabilities: capVerified(true),
+  },
+  'Dell India': {
+    id: 'dell_india',
+    host: 'www.dell.com',
+    domains: ['dell.com', 'www.dell.com'],
+    productId: (u) =>
+      u.pathname.match(/\/pd\/([^/]+)/i)?.[1]?.toLowerCase() ||
+      u.pathname.match(/\/spd\/([^/]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/en-in/search',
+    queryParam: 'q',
+    searchDomain: 'dell.com/en-in',
+    international: false,
+    quoteOnly: true,
+    shippingPolicy: 'https://www.dell.com/en-in',
+    deliveryNote:
+      'Enterprise server configurations may require an official Dell India sales quote.',
+    categories: ['computers', 'laptops', 'monitors'],
+    capabilities: capQuote(),
+  },
+  HPE: {
+    id: 'hpe_india',
+    host: 'www.hpe.com',
+    domains: ['hpe.com', 'www.hpe.com', 'buy.hpe.com'],
+    productId: (u) => u.pathname.match(/\/p\/([a-z0-9-]{4,40})/i)?.[1]?.toLowerCase(),
+    searchPath: '/in/en/search.html',
+    queryParam: 'q',
+    searchDomain: 'hpe.com/in',
+    international: false,
+    quoteOnly: true,
+    shippingPolicy: 'https://www.hpe.com/in/en/home.html',
+    deliveryNote: 'Enterprise ProLiant servers ship via HPE authorized partners or sales quote.',
+    categories: ['computers'],
+    capabilities: capQuote(),
+  },
+  Lenovo: {
+    id: 'lenovo_india',
+    host: 'www.lenovo.com',
+    domains: ['lenovo.com', 'www.lenovo.com'],
+    productId: (u) => u.pathname.match(/\/p\/([a-z0-9-]{5,30})/i)?.[1]?.toLowerCase(),
+    searchPath: '/in/en/search',
+    queryParam: 'text',
+    searchDomain: 'lenovo.com/in/en',
+    international: false,
+    quoteOnly: true,
+    shippingPolicy: 'https://www.lenovo.com/in/en/shopping-faq/',
+    deliveryNote:
+      'Free standard shipping on Lenovo.com India orders; ThinkSystem servers via quote.',
+    categories: ['computers', 'laptops', 'tablets', 'monitors'],
+    capabilities: capQuote(),
+  },
+  Pepperfry: {
+    id: 'pepperfry',
+    host: 'www.pepperfry.com',
+    domains: ['pepperfry.com', 'www.pepperfry.com'],
+    productId: (u) => u.pathname.match(/\/product\/[^/]+-(\d{5,12})\.html/i)?.[1],
+    searchPath: '/site_product/search',
+    queryParam: 'q',
+    searchDomain: 'pepperfry.com/product',
+    international: false,
+    shippingPolicy: 'https://www.pepperfry.com/shipping-and-delivery.html',
+    deliveryNote: 'Assembly and shipping fees depend on PIN code and item category.',
+    categories: ['furniture', 'home-kitchen'],
+    capabilities: capVerified(true),
+  },
+  'Urban Ladder': {
+    id: 'urban_ladder',
+    host: 'www.urbanladder.com',
+    domains: ['urbanladder.com', 'www.urbanladder.com'],
+    productId: (u) => u.pathname.match(/\/products\/([^/?#]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/products/search',
+    queryParam: 'keywords',
+    searchDomain: 'urbanladder.com/products',
+    international: false,
+    shippingPolicy: 'https://www.urbanladder.com/shipping-policy',
+    deliveryNote: 'Verify PIN code delivery & installation charges.',
+    categories: ['furniture', 'home-kitchen'],
+    capabilities: capVerified(true),
+  },
+  'IKEA India': {
+    id: 'ikea_india',
+    host: 'www.ikea.com',
+    domains: ['ikea.com', 'www.ikea.com'],
+    productId: (u) => u.pathname.match(/\/in\/en\/p\/[^/]+-(\d{8})\/?$/i)?.[1],
+    searchPath: '/in/en/search/',
+    queryParam: 'q',
+    searchDomain: 'ikea.com/in/en/p',
+    international: false,
+    shippingPolicy: 'https://www.ikea.com/in/en/customer-service/services/delivery/',
+    deliveryNote: 'Parcel or truck delivery charges depend on weight and PIN code.',
+    categories: ['furniture', 'home-kitchen'],
+    capabilities: capVerified(true),
+  },
+  Wakefit: {
+    id: 'wakefit',
+    host: 'www.wakefit.co',
+    domains: ['wakefit.co', 'www.wakefit.co'],
+    productId: (u) =>
+      u.pathname.match(/\/(?:product|mattress|furniture)\/([^/?#]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'wakefit.co',
+    international: false,
+    shippingPolicy: 'https://www.wakefit.co/shipping-policy',
+    deliveryNote: 'Free doorstep delivery across major Indian PIN codes.',
+    categories: ['furniture', 'home-kitchen'],
+    capabilities: capVerified(true),
   },
   Myntra: {
     id: 'myntra',
@@ -155,6 +409,7 @@ export const retailers: Record<Store, Retailer> = {
     shippingPolicy: 'https://www.myntra.com',
     deliveryNote: 'Pincode and size dependent. Discovery links do not verify stock or price.',
     categories: ['fashion', 'beauty', 'personal-care', 'accessories', 'wearables'],
+    capabilities: capSearchLink(),
   },
   AJIO: {
     id: 'ajio',
@@ -168,7 +423,84 @@ export const retailers: Record<Store, Retailer> = {
     discoveryFirst: true,
     shippingPolicy: 'https://www.ajio.com',
     deliveryNote: 'Verify pincode and selected size at checkout.',
-    categories: ['fashion', 'accessories', 'home-kitchen', 'beauty'],
+    categories: ['fashion', 'accessories', 'home-kitchen', 'furniture', 'beauty'],
+    capabilities: capSearchLink(),
+  },
+  'Tata CLiQ': {
+    id: 'tata_cliq',
+    host: 'www.tatacliq.com',
+    domains: ['tatacliq.com', 'www.tatacliq.com'],
+    productId: (u) => u.pathname.match(/\/p-([a-z0-9]{6,25})/i)?.[1]?.toLowerCase(),
+    searchPath: '/search/',
+    queryParam: 'text',
+    searchDomain: 'tatacliq.com',
+    international: false,
+    shippingPolicy: 'https://www.tatacliq.com/shipping-policy',
+    deliveryNote: 'Check seller and pincode delivery fee at checkout.',
+    categories: ['phones', 'laptops', 'wearables', 'audio', 'fashion', 'beauty', 'appliances'],
+    capabilities: capVerified(true),
+  },
+  Nykaa: {
+    id: 'nykaa',
+    host: 'www.nykaa.com',
+    domains: ['nykaa.com', 'www.nykaa.com'],
+    productId: (u) => {
+      const id = u.pathname.match(/\/p\/(\d{3,12})(?:\/|$)/)?.[1],
+        sku = u.searchParams.get('skuId');
+      return id && (!sku || /^\d{3,12}$/.test(sku)) ? sku || id : undefined;
+    },
+    searchPath: '/search/result/',
+    queryParam: 'q',
+    searchDomain: 'nykaa.com',
+    international: false,
+    shippingPolicy: 'https://www.nykaa.com/shipping-policy',
+    deliveryNote:
+      'Indian delivery is subject to product and pincode availability. Preserve shade and size.',
+    categories: ['beauty', 'personal-care'],
+    capabilities: capVerified(true),
+  },
+  Purplle: {
+    id: 'purplle',
+    host: 'www.purplle.com',
+    domains: ['purplle.com', 'www.purplle.com'],
+    productId: (u) => u.pathname.match(/\/product\/([^/?#]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'purplle.com',
+    international: false,
+    shippingPolicy: 'https://www.purplle.com/shipping-policy',
+    deliveryNote: 'Standard delivery fee applies below threshold; verify shade & pack.',
+    categories: ['beauty', 'personal-care'],
+    capabilities: capVerified(true),
+  },
+  Bookswagon: {
+    id: 'bookswagon',
+    host: 'www.bookswagon.com',
+    domains: ['bookswagon.com', 'www.bookswagon.com'],
+    productId: (u) => u.pathname.match(/\/book\/[^/]+\/(\d{10,13})/i)?.[1],
+    searchPath: '/search-books/',
+    queryParam: 'q',
+    searchDomain: 'bookswagon.com/book',
+    international: false,
+    shippingPolicy: 'https://www.bookswagon.com/shipping',
+    deliveryNote: 'Verify ISBN-13 edition & courier charge at checkout.',
+    categories: ['books'],
+    capabilities: capVerified(true),
+  },
+  'Ubuy India': {
+    id: 'ubuy_in',
+    host: 'www.ubuy.co.in',
+    domains: ['ubuy.co.in', 'www.ubuy.co.in'],
+    productId: (u) => u.pathname.match(/\/product\/([a-z0-9-]{4,30})/i)?.[1]?.toLowerCase(),
+    searchPath: '/search/',
+    queryParam: 'q',
+    searchDomain: 'ubuy.co.in/product',
+    international: true,
+    shippingPolicy: 'https://www.ubuy.co.in/faq',
+    deliveryNote:
+      'International import: international shipping and Indian customs charges apply at checkout.',
+    categories: ['all'],
+    capabilities: capSearchLink(),
   },
   iHerb: {
     id: 'iherb_in',
@@ -183,6 +515,7 @@ export const retailers: Record<Store, Retailer> = {
     deliveryNote:
       'Cross-border: verify India eligibility, shipping, import duty and KYC at checkout. Listed price is not a landed total.',
     categories: ['personal-care', 'beauty', 'home-kitchen', 'other'],
+    capabilities: capSearchLink(),
   },
   'B&H': {
     id: 'bhphoto',
@@ -199,12 +532,30 @@ export const retailers: Record<Store, Retailer> = {
     shippingPolicy: 'https://www.bhphotovideo.com/c/find/HelpCenter/International.jsp',
     deliveryNote:
       'International retailer. India eligibility varies by item. Excludes international shipping and Indian import duty; native USD price.',
-    categories: ['audio', 'laptops', 'accessories', 'monitors', 'other'],
+    categories: ['audio', 'laptops', 'computers', 'accessories', 'monitors', 'other'],
+    capabilities: capSearchLink(),
+  },
+  Cashify: {
+    id: 'cashify',
+    host: 'www.cashify.in',
+    domains: ['cashify.in', 'www.cashify.in'],
+    productId: (u) => u.pathname.match(/\/buy-refurbished-[^/]+\/p-([^/?#]+)/i)?.[1]?.toLowerCase(),
+    searchPath: '/search',
+    queryParam: 'q',
+    searchDomain: 'cashify.in',
+    international: false,
+    refurbished: true,
+    shippingPolicy: 'https://www.cashify.in/terms-and-conditions',
+    deliveryNote: 'Refurbished device grading (Fair/Good/Superb) and warranty apply; verify grade.',
+    categories: ['phones', 'laptops', 'tablets', 'wearables'],
+    capabilities: capVerified(true),
   },
 };
+
 export function retailerForUrl(url: URL) {
   return STORE_NAMES.find((store) => retailers[store].domains.includes(url.hostname.toLowerCase()));
 }
+
 export function storesForCategory(category: string) {
   return STORE_NAMES.filter(
     (store) =>
@@ -212,9 +563,26 @@ export function storesForCategory(category: string) {
       retailers[store].categories.some((c) => c === 'all' || c === category),
   );
 }
+
 export function retailerSearchUrl(store: Store, query: string) {
   const r = retailers[store],
     url = new URL(r.searchPath, `https://${r.host}`);
   url.searchParams.set(r.queryParam, query);
   return url.href;
+}
+
+export function retailerCapabilitySummary() {
+  return STORE_NAMES.map((store) => {
+    const r = retailers[store];
+    return {
+      store,
+      id: r.id,
+      international: r.international,
+      quoteOnly: Boolean(r.quoteOnly),
+      refurbished: Boolean(r.refurbished),
+      ...r.capabilities,
+      deliveryNote: r.deliveryNote,
+      shippingPolicy: r.shippingPolicy,
+    };
+  });
 }

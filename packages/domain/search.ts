@@ -1,7 +1,16 @@
 import type { Product } from './index';
 import { isIsbn13 } from './isbn';
+import {
+  compareDimensions,
+  extractProductDimensions,
+  stripDimensionTokens,
+  type DimUnit,
+} from './dimensions';
+import { extractPhysicalMemory, stripNonPhysicalMemoryText } from './specs';
 export const bundleMismatch = (title: string, query: string) =>
-  /\b(?:bundle|combo|kit)\b/i.test(title) && !/\b(?:bundle|combo|kit|set|pack)\b/i.test(query);
+  /\b(?:bundle|combo|kit)\b/i.test(title) &&
+  !/\b(?:developer|dev|starter|evaluation)\s+kit\b/i.test(title) &&
+  !/\b(?:bundle|combo|kit|set|pack)\b/i.test(query);
 export const normalizeQuery = (value: string) =>
   value
     .normalize('NFKC')
@@ -43,10 +52,105 @@ const IGNORED_WORDS = new Set([
   'electric',
   'with',
   'and',
+  'or',
   'for',
   'the',
   'of',
+  'by',
+  'into',
+  'vs',
+  'versus',
+  'rs',
+  'rupees',
+  'inr',
+  'pls',
+  'please',
+  'plz',
+  'chahiye',
+  'dikhao',
+  'wala',
+  'fast',
+  'compare',
+  'check',
+  'latest',
+  'deals',
+  'specs',
+  'genuine',
+  'verified',
+  'recommend',
+  'suggest',
+  'looking',
+  'need',
+  'want',
+  'help',
+  'show',
+  'find',
+  'get',
+  'size',
+  'dimension',
+  'dimensions',
+  'fit',
+  'ke',
+  'niche',
+  'tak',
+  'se',
+  'kam',
+  'i',
+  'me',
+  'my',
+  'new',
+  'a',
+  'an',
+  'in',
+  'on',
+  'at',
+  'to',
 ]);
+// Short product-type nouns that must never fuzzy-match or stem-match into another noun
+// (e.g. "table" != "tablet"/"portable", "pen" != "open", "ai" != "air"/"details", "rack" != "track"/"cracked").
+const NO_FUZZY_NOUNS = new Set([
+  'table',
+  'tablet',
+  'phone',
+  'mobile',
+  'pen',
+  'watch',
+  'case',
+  'cover',
+  'stand',
+  'bed',
+  'fan',
+  'ai',
+  'tv',
+  'pc',
+  'ram',
+  'rom',
+  'ssd',
+  'hdd',
+  'gpu',
+  'cpu',
+  'server',
+  'bag',
+  'box',
+  'mat',
+  'rug',
+  'pot',
+  'pan',
+  'cup',
+  'mug',
+  'cap',
+  'desk',
+  'sofa',
+  'chair',
+  'rack',
+  'book',
+  'lamp',
+  'bulb',
+  'in',
+  'on',
+  'at',
+]);
+const BOILERPLATE_SUBTITLE_RE = /listing\s*·\s*variant details from source/i;
 export function editDistance(a: string, b: string) {
   const m = a.length,
     n = b.length;
@@ -66,8 +170,36 @@ export function editDistance(a: string, b: string) {
 export function matchesQuery(
   product: Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
   query: string,
+  options: { defaultDimUnit?: DimUnit } = {},
 ) {
   if (bundleMismatch(product.name, query)) return false;
+  const { residual, dimension } = stripDimensionTokens(query, {
+    defaultUnit: options.defaultDimUnit,
+  });
+  if (dimension) {
+    const candidateDim = extractProductDimensions(product);
+    if (!candidateDim || !compareDimensions(dimension, candidateDim).exact) return false;
+  }
+  // Enforce structured physical RAM and storage requirements before lexical word matching,
+  // preventing expandable SD cards or virtual RAM ("8GB+8GB virtual RAM") from matching physical RAM.
+  const qSlash = query.match(/\b(\d+)\s*\/\s*(\d+)\s*(tb|gb)\b/i);
+  const qRamMatch = qSlash
+    ? [qSlash[0], qSlash[1], 'gb']
+    : query.match(/\b(\d+(?:\.\d+)?)\s*(tb|gb)\s*(?:of\s*)?(?:ram|memory)\b/i);
+  const qStorMatch = qSlash
+    ? [qSlash[0], qSlash[2], qSlash[3]]
+    : query.match(/\b(\d+(?:\.\d+)?)\s*(tb|gb)\s*(?:of\s*)?(?:storage|rom|ssd|hdd|internal)\b/i);
+  if (qRamMatch || qStorMatch) {
+    const phys = extractPhysicalMemory(product);
+    if (qRamMatch) {
+      const reqRamGB = Number(qRamMatch[1]) * (qRamMatch[2].toLowerCase() === 'tb' ? 1024 : 1);
+      if (phys.ramGB == null || Math.abs(phys.ramGB - reqRamGB) > 0.5) return false;
+    }
+    if (qStorMatch) {
+      const reqStorGB = Number(qStorMatch[1]) * (qStorMatch[2].toLowerCase() === 'tb' ? 1024 : 1);
+      if (phys.storageGB == null || Math.abs(phys.storageGB - reqStorGB) > 1) return false;
+    }
+  }
   const details = Object.entries(product.attributes || {})
     .filter(([key]) =>
       [
@@ -92,7 +224,10 @@ export function matchesQuery(
     )
     .map(([key, value]) => `${key} ${value}`)
     .join(' ');
-  const text = `${product.name} ${product.brand} ${product.subtitle} ${details}`;
+  const safeSubtitle = BOILERPLATE_SUBTITLE_RE.test(product.subtitle || '') ? '' : product.subtitle;
+  const text = stripNonPhysicalMemoryText(
+    `${product.name} ${product.brand} ${safeSubtitle} ${details}`,
+  );
   // Board listings often omit the generic noun while retaining GPU model and GDDR type.
   // Host computers must not acquire that standalone-card synonym.
   const graphicsBoard =
@@ -100,21 +235,86 @@ export function matchesQuery(
     /\b(?:GDDR[3-9]|\d+\s*GB)\b/i.test(text) &&
     !/\b(?:laptop|notebook|desktop|computer|pc)\b/i.test(text);
   const haystack = normalizeQuery(`${text} ${graphicsBoard ? 'graphics card gpu' : ''}`);
-  const words = haystack.split(' ');
+  const words = haystack.split(' ').filter(Boolean);
   const tokens = new Set(words);
-  // "firebolt" still finds "Fire-Boltt", and "rubix" finds "Rubik's".
-  const compact = haystack.replace(/ /g, '');
-  const near = (word: string) =>
-    word.length >= 5 &&
-    (compact.includes(word) ||
+  // Safe compound splits without ever polluting "headphone"/"earphone" with "phone".
+  if (tokens.has('smartwatch')) tokens.add('watch');
+  if (tokens.has('smartphone')) tokens.add('phone');
+  if (tokens.has('powerbank')) {
+    tokens.add('power');
+    tokens.add('bank');
+  }
+  // Recognize authentic phone models ("iQOO Z9s 5G", "Galaxy S24") as phones without ever polluting headphones.
+  if (
+    !tokens.has('phone') &&
+    /\b(?:iqoo|xperia|iphone|galaxy\s+(?!tab|buds|watch|book)[asmzf]|oneplus\s+(?!pad|buds|watch)|redmi\s+(?!pad|buds|watch)|poco|realme|vivo|oppo|pixel\s*\d|nokia\s+\d{3,4}|itel\s+ace|lava\s+a\d+|jiobharat)\b/i.test(
+      product.name,
+    ) &&
+    !/\b(?:headphone|earphone|earbud|headset|case|cover|charger|cable|stand|holder|pod|balm)\b/i.test(
+      product.name,
+    )
+  ) {
+    tokens.add('phone');
+  }
+  // Adjacent multi-word joins ("fire" + "boltt" -> "fireboltt") never split inside a single token.
+  const adjacentJoins = new Set<string>();
+  for (let i = 0; i < words.length - 1; i++) {
+    adjacentJoins.add(`${words[i]}${words[i + 1]}`);
+    if (i < words.length - 2) adjacentJoins.add(`${words[i]}${words[i + 1]}${words[i + 2]}`);
+  }
+  const matchWord = (word: string) => {
+    if (/\d/.test(word)) return tokens.has(word);
+    if (tokens.has(word)) return true;
+    if (word === 'wireless' && (tokens.has('bluetooth') || tokens.has('tws'))) return true;
+    if (word === 'bluetooth' && (tokens.has('wireless') || tokens.has('tws'))) return true;
+    // Singular / plural
+    if (
+      tokens.has(`${word}s`) ||
+      tokens.has(`${word}es`) ||
+      (word.endsWith('s') && word.length > 3 && tokens.has(word.slice(0, -1))) ||
+      (word.endsWith('es') && word.length > 4 && tokens.has(word.slice(0, -2)))
+    )
+      return true;
+    if (NO_FUZZY_NOUNS.has(word)) {
+      // Allow safe joined brand/noun only when it matches an adjacent word pair.
+      return word.length >= 5 && adjacentJoins.has(word);
+    }
+    // Safe verb/adjective inflection ("call" <-> "calling") for non-denylisted 4+ char words.
+    if (
+      word.length >= 4 &&
       words.some(
         (t) =>
-          t[0] === word[0] &&
-          ((t.length >= word.length - 1 && editDistance(word, t.slice(0, word.length)) <= 1) ||
-            (Math.abs(t.length - word.length) <= 1 && editDistance(word, t) <= 1)),
-      ));
-  return normalizeQuery(query)
+          t === `${word}ing` ||
+          t === `${word}ed` ||
+          (word.endsWith('e') && t === `${word.slice(0, -1)}ing`) ||
+          (t.endsWith('ing') && t.slice(0, -3) === word),
+      )
+    )
+      return true;
+    // Joined multi-word brand/term ("firebolt" -> "fire"+"boltt") and full-word typo tolerance (5+ chars).
+    if (word.length >= 5) {
+      if (adjacentJoins.has(word)) return true;
+      for (const joined of adjacentJoins) {
+        if (
+          joined[0] === word[0] &&
+          Math.abs(joined.length - word.length) <= 1 &&
+          editDistance(word, joined) <= 1
+        )
+          return true;
+      }
+      if (
+        words.some(
+          (t) =>
+            t[0] === word[0] && Math.abs(t.length - word.length) <= 1 && editDistance(word, t) <= 1,
+        )
+      )
+        return true;
+    }
+    return false;
+  };
+  const queryWords = normalizeQuery(residual)
     .split(' ')
-    .filter((word) => Boolean(word) && !IGNORED_WORDS.has(word))
-    .every((word) => (/\d/.test(word) ? tokens.has(word) : haystack.includes(word) || near(word)));
+    .filter((word) => Boolean(word) && !IGNORED_WORDS.has(word));
+  if (!queryWords.length && dimension) return true;
+  return queryWords.every(matchWord);
 }

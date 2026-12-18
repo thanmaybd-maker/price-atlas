@@ -4,4 +4,5 @@ export {
   retailerForUrl,
   storesForCategory,
   retailerSearchUrl,
+  retailerCapabilitySummary,
 } from './retailer-registry';

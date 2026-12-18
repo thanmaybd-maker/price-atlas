@@ -1,0 +1,187 @@
+{
+  "a1": {
+    "introAppend": " Price Atlas is a WebApp in Pressman’s sense [P §1.2]: it is network-intensive, serves many concurrent users under unpredictable load, must respond quickly, is data-driven because it reads product data from external retailer systems, and evolves continuously as stores change their catalogues and prices. Unlike searching a single store, it compares the same product across retailers and answers budget searches across all of them, with the closest options when nothing matches exactly."
+  },
+  "a2": {
+    "srsOpening": "Requirements were developed through the requirements engineering tasks of inception, elicitation, elaboration, negotiation, specification and validation [P §5.1]. They were elicited from the project guide’s reviews and a study of existing shopping and comparison sites, negotiated into a scope that fits the semester, and validated by reviewing this specification with the guide. The stakeholders are shoppers, the project guide as customer and evaluator, the development team, and the retailers whose sites and APIs supply product data [H §1.9].",
+    "qfdCaption": "Table 2.1b    Requirement classes by Quality Function Deployment [P §5.3.2]",
+    "qfdRows": [
+      ["Class", "Price Atlas requirements"],
+      [
+        "Normal",
+        "Search for a product, compare its price across retailers, and open the store’s page [FR1–FR4]."
+      ],
+      [
+        "Expected",
+        "Current verified prices, fast response, responsive mobile layout, and never an empty results page."
+      ],
+      [
+        "Exciting",
+        "Closest options when nothing fits the budget; spec-aware search for RAM, storage and size; price history and alerts."
+      ]
+    ],
+    "isoRows": [
+      ["ID / ISO 9126", "Quality requirement", "Verification criterion [H §13.5]"],
+      [
+        "Q1 · Functionality",
+        "Accuracy of prices, money & units",
+        "Integer paise arithmetic (₹25,000 = 2,500,000 paise); unknown delivery never becomes zero; prices match verified store evidence."
+      ],
+      [
+        "Q2 · Freshness",
+        "Freshness, provenance & access",
+        "Exclude expired checks from current ranking; enforce per-user ownership policies across accounts; show source and time on cards."
+      ],
+      [
+        "Q3 · Reliability",
+        "Fault tolerance & retry safety",
+        "Retried scrapes and alert replays preserve unique keys; Promise.allSettled with 4 s per-retailer timeout preserves healthy store results."
+      ],
+      [
+        "Q4 · Usability",
+        "Transparency & cross-screen fit",
+        "Every result explains why it matched or which constraint relaxed across 320–1440 px viewports with zero horizontal overflow."
+      ],
+      [
+        "Q5 · Efficiency",
+        "Sub-3s search response",
+        "90%+ of searches answer within 3 seconds using server-side hybrid FTS/trigram/vector indexing (local p95: 16.1 ms cached, 256.4 ms uncached)."
+      ],
+      [
+        "Q6 · Maintainability",
+        "Single-file adapter extensibility",
+        "Add a new retailer as one RetailerAdapter module under packages/providers/adapters/ without altering ranking or matching core."
+      ],
+      [
+        "Q7 · Portability",
+        "Cross-browser standards support",
+        "Verified on Chromium, Firefox, WebKit, and mobile viewports without browser-specific workarounds."
+      ]
+    ]
+  },
+  "a3": {
+    "paragraphs": [
+      "Price Atlas is developed with an Agile process: an incremental model that delivers working software in short iterations and accepts changing requirements [P §3.3]. This suits a WebApp whose retailer pages, APIs and requirements change continuously; in an Agile process the cost of change stays low late in development, whereas in the Waterfall model it rises sharply once design and coding are complete [P §3.2]. For example, the guide’s test for “Sony phones under ₹2,000” drove the addition of brand-relaxed budget recovery and whole-word category guards without restructuring unrelated modules [14].",
+      "Work is managed with Scrum and engineered with Extreme Programming (XP) practices [P §3.4, §3.5.2]. Requirements are written as user stories in a prioritised backlog (PA-1 to PA-7 under Jira epic PA-6). Short iteration cycles take top stories through XP planning, simple design with CRC cards, spike solutions to verify each retailer before writing its adapter, refactoring of the search pipeline, golden automated unit and acceptance tests, and continuous integration on GitHub Actions.",
+      "The system was evolved across five working increments covering retailer adapters and data schema (Sprint 1), query parsing and search guards (Sprint 2), cross-store comparison UI (Sprint 3), 30-day price history and alerts (Sprint 4), and nearest-match recovery with hybrid indexed search and per-retailer telemetry (Sprint 5). Each increment was reviewed against acceptance queries with feedback returning to the backlog as adaptive stories [H §1.15]."
+    ],
+    "figureCaption": "Figure 4.1    Agile (Scrum with XP) development cycle for Price Atlas [P §3.4, §3.5.2]",
+    "sprint5Row": [
+      "11–16 December (Sprint 5)",
+      "Working copy",
+      "Hybrid indexed search, modular single-file adapters, golden tests & BCS501 verification"
+    ]
+  },
+  "a4": {
+    "captionTags": [
+      {
+        "find": "Figure 3.2    Context and Level 1 data flows for price monitoring",
+        "replace": "Figure 3.2    Context and Level 1 data flows for price monitoring [P §7.2]"
+      },
+      {
+        "find": "Figure 6.1    Buyer, operator and external service use cases",
+        "replace": "Figure 6.1    Buyer, operator and external service use cases [P §5.4, §6.2]"
+      },
+      {
+        "find": "Figure 6.2    Search, refinement and target selection",
+        "replace": "Figure 6.2    Search, refinement and target selection [P §6.3.1]"
+      },
+      {
+        "find": "Figure 6.3    Catalogue search and target creation",
+        "replace": "Figure 6.3    Catalogue search and target creation [P §7.3]"
+      },
+      {
+        "find": "Figure 6.4    Scheduled observation and alert creation",
+        "replace": "Figure 6.4    Scheduled observation and alert creation [P §7.3]"
+      },
+      {
+        "find": "Figure 6.5    Saved rule and in-app notification states",
+        "replace": "Figure 6.5    Saved rule and in-app notification states [P §7.3.2]"
+      },
+      {
+        "find": "Figure 6.6    Product, Offer and Rule interfaces",
+        "replace": "Figure 6.6    Product, Offer and Rule interfaces [P §6.5]"
+      },
+      {
+        "find": "Figure 6.9    Listing, observation and current offer keys",
+        "replace": "Figure 6.9    Listing, observation and current offer keys [P §6.4]"
+      }
+    ],
+    "stateLifecycleAppend": " Across offer evidence persistence, each stored listing observation transitions through Fetched → Fresh → Stale (on expiry interval) → Refreshed or Unavailable, while price alerts transition Active → Triggered → Notified → Closed [P §7.3.2].",
+    "crcCaption": "Table 6.3b    Class-Responsibility-Collaborator (CRC) cards for search & comparison [P §6.5.4]",
+    "crcRows": [
+      ["Class / Module", "Responsibilities", "Collaborators"],
+      [
+        "QueryParser",
+        "Turn search text into brand, category, budget range, RAM/storage specs and dimensions.",
+        "None"
+      ],
+      [
+        "RetailerAdapter",
+        "Search one store with a 4 s timeout and return candidate links, offers and telemetry.",
+        "Offer"
+      ],
+      [
+        "SearchEngine",
+        "Fetch adapters in parallel, score composite fit (0.40/0.25/0.20/0.15) and relax constraints.",
+        "QueryParser, RetailerAdapter, Product, Offer"
+      ],
+      [
+        "Product",
+        "Hold canonical variant identity, normalised brand, category, physical specs and size.",
+        "Offer"
+      ],
+      [
+        "Offer",
+        "Hold one retailer’s item price, delivery charges, link, stock flag and observation time.",
+        "Product, RetailerAdapter"
+      ]
+    ],
+    "schemaCardinalityAppend": " Logical cardinalities follow Retailer 1..* Offer, Product 1..* Offer, Offer 1..* PriceSnapshot, and User 1..* PriceAlert [P §6.4]."
+  },
+  "a5": {
+    "table52Rows": [
+      ["Local test file", "Passed", "What the checks cover"],
+      [
+        "domain.test.ts",
+        "44 / 44",
+        "Eligibility, ties, integer paise arithmetic, rule boundaries and cooldown."
+      ],
+      [
+        "professor-regressions.test.ts",
+        "35 / 35",
+        "Reviewer queries, intent parsing, item categories and conflict checks."
+      ],
+      [
+        "golden-bcs501-queries.test.ts",
+        "14 / 14",
+        "All 6 golden acceptance queries, log2 spec distance, 4-term scoring, single-file adapters & timeouts."
+      ],
+      [
+        "relaxation.test.ts",
+        "6 / 6",
+        "Budget alternatives, dimensions, server intent and nearest results."
+      ],
+      [
+        "holdout-claude.test.ts & r3",
+        "48 / 48",
+        "Additional holdout queries, counterexamples and protection against unrelated items."
+      ],
+      [
+        "Full workspace Vitest suite",
+        "1,478 / 1,478",
+        "All 47 test files (search benchmark 1,001 cases, Postgres PGlite integration, providers & jobs)."
+      ]
+    ],
+    "table52Note": "Local Vitest verification run on 16 December 2026 [15]. All 47 workspace test files (1,478 tests) passed after final search and adapter changes. Browser journeys and isolated visual checks establish end-to-end rendering separately.",
+    "smartHeading": "SMART expected outcomes [H §1.10]",
+    "smartParagraph": "Measurable project targets verified against the local build include: (1) zero empty results pages—every query returns exact matches, labelled budget substitutes, or nearest log2 spec options; (2) 100% pass rate on the golden review suite (all 6 professor queries automated in GitHub Actions CI); (3) sub-3 s response efficiency (local server-indexed search p95 measured at 16.1 ms cached and 256.4 ms uncached across 30 runs); and (4) single-file maintainability via dedicated RetailerAdapter modules covering Amazon, Flipkart, Croma, Reliance Digital, Vijay Sales, Tata CLiQ and JioMart with multi-store price comparisons where live feeds permit."
+  },
+  "a6": {
+    "ref7Updated": "[7]\tR. S. Pressman. Software Engineering: A Practitioner’s Approach. 7th ed. McGraw-Hill, 2010. [P] Chapters 1–7 and 26 cover WebApps, requirements, UML/DFD modelling, Agile XP/Scrum, and COCOMO II. ISBN 9780073375977.",
+    "ref16Added": "[16]\tB. Hughes, M. Cotterell and R. Mall. Software Project Management. 6th ed. McGraw Hill Education, 2018. [H] Chapters 1 and 13 cover stakeholders, SMART objectives, adaptive planning, product metrics and ISO 9126 quality characteristics.",
+    "ref15Updated": "[15]\tPrice Atlas team. Local verification record. Vitest run on 16 December 2026 confirming 47 / 47 files (1,478 / 1,478 tests) including tests/golden-bcs501-queries.test.ts plus benchmark and Playwright demo checks.",
+    "locatorQueryFallback": "Comparison and queries. packages/domain/index.ts defines eligible(), total(), rank() and evaluate(). Shared query interpretation, spec distance, scoring and relaxation live in query-interpreter.ts, nearest.ts, ranking.ts, dimensions.ts and relaxation.ts. Single-file store adapters live in packages/providers/adapters/.",
+    "locatorTestsAndDocs": "Acceptance tests and process docs. tests/golden-bcs501-queries.test.ts and .github/workflows/ci.yml enforce the 6 golden queries; docs/PRODUCT_BACKLOG_AND_SPRINTS.md, docs/RISK_REGISTER.md and CHANGELOG.md record backlog stories, COCOMO II object points and sprint releases."
+  }
+}

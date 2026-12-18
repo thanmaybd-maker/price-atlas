@@ -30,7 +30,8 @@ const MODELS = () =>
     .filter(Boolean);
 const ENDPOINT = (model: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-const TIMEOUT_MS = 4000;
+// Leave time for the response before the browser's nine-second deadline.
+const TIMEOUT_MS = 7000;
 const MAX_QUERY = 120;
 const CACHE_TTL = 24 * 3600000;
 const CACHE_MAX = 500;

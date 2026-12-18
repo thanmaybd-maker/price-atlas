@@ -40,7 +40,7 @@ jobs:
       SCRAPER_MAX_CREDITS: '10'
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       EMAIL_FROM: ${{ vars.EMAIL_FROM || 'onboarding@resend.dev' }}
-      EMAIL_LINK_ORIGIN: https://price-atlas-ashen.vercel.app
+      EMAIL_LINK_ORIGIN: ${{ vars.APP_ORIGIN || 'https://price-atlas-ashen.vercel.app' }}
       UNSUBSCRIBE_SECRET: ${{ secrets.UNSUBSCRIBE_SECRET }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
     steps:

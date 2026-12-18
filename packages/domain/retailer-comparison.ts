@@ -2,6 +2,8 @@ import type { Offer, Product } from './index';
 import { matchesQuery, normalizeQuery } from './search';
 import { discoveryConflict } from './discovery-guard';
 import { sameBrand } from './query-intent';
+import { extractPhysicalMemory } from './specs';
+import { matchCrossStoreProduct } from '../matching/entity-resolution';
 
 const KNOWN_BRAND_RE =
   /\b(lenovo|asus|acer|dell|hp|apple|msi|samsung|oneplus|xiaomi|redmi|motorola|sony|jbl|boat|bose|sennheiser|lg|philips|canon|nikon|logitech|nothing|google|realme|vivo|oppo|iqoo|poco)\b/i;
@@ -64,16 +66,37 @@ export function otherRetailerListings(current: Product, products: Product[], off
   const currentStores = new Set(stores(current));
   const currentBrand = knownBrand(current.brand);
   const query = retailerComparisonQuery(current);
-  return products
-    .filter((p) => {
-      if (p.id === current.id || p.category !== current.category) return false;
-      const otherBrand = knownBrand(p.brand);
-      if (currentBrand && otherBrand && !sameBrand(currentBrand, otherBrand)) return false;
-      return (
-        stores(p).some((store) => !currentStores.has(store)) &&
-        matchesQuery(p, query) &&
-        !discoveryConflict(p.name, query)
-      );
-    })
-    .slice(0, 4);
+  const currentMem = extractPhysicalMemory(current);
+  const specFit = (p: Product) => {
+    const m = extractPhysicalMemory(p);
+    let fit = 0;
+    if (currentMem.storageGB != null && m.storageGB != null) {
+      fit += m.storageGB === currentMem.storageGB ? 4 : -2;
+    }
+    if (currentMem.ramGB != null && m.ramGB != null) {
+      fit += m.ramGB === currentMem.ramGB ? 2 : -1;
+    }
+    return fit;
+  };
+  const exactMatches: Product[] = [];
+  const looseMatches: { p: Product; fit: number }[] = [];
+  for (const p of products) {
+    if (p.id === current.id || p.category !== current.category) continue;
+    const otherBrand = knownBrand(p.brand);
+    if (currentBrand && otherBrand && !sameBrand(currentBrand, otherBrand)) continue;
+    if (!stores(p).some((store) => !currentStores.has(store))) continue;
+    if (
+      matchCrossStoreProduct(
+        current,
+        { title: p.name, category: p.category, attributes: p.attributes },
+        { allowMissingColor: true },
+      ).matched
+    ) {
+      exactMatches.push(p);
+    } else if (matchesQuery(p, query) && !discoveryConflict(p.name, query)) {
+      looseMatches.push({ p, fit: specFit(p) });
+    }
+  }
+  looseMatches.sort((a, b) => b.fit - a.fit);
+  return [...exactMatches, ...looseMatches.map((x) => x.p)].slice(0, 6);
 }

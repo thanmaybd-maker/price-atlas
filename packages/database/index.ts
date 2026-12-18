@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { products } from './catalog';
+import { products, extendedDemoProducts } from './catalog';
 import { validateObservation, demoPolicy, offerSchema } from '../providers/index';
 import {
   evaluate,
@@ -43,10 +43,13 @@ export function db() {
  CREATE TABLE IF NOT EXISTS provider_state(store TEXT PRIMARY KEY,paused INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id) ON DELETE SET NULL,product_id TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,reason TEXT NOT NULL,created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS saved_searches(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,query TEXT NOT NULL,constraints TEXT NOT NULL DEFAULT '{}',max_paise INTEGER,enabled INTEGER NOT NULL DEFAULT 1,last_matched_at INTEGER,last_match_ids TEXT NOT NULL DEFAULT '[]',created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS shortlists(id TEXT PRIMARY KEY,title TEXT NOT NULL,query TEXT NOT NULL DEFAULT '',product_ids TEXT NOT NULL DEFAULT '[]',created_by TEXT,created_at INTEGER NOT NULL);
  `);
   for (const store of ['Amazon', 'Flipkart'])
     connection.prepare('INSERT OR IGNORE INTO provider_state(store) VALUES(?)').run(store);
   if (!(connection.prepare('SELECT count(*) n FROM products').get() as { n: number }).n) seed();
+  else if (!process.env.VITEST) refreshDemoSeedIfStale();
   return connection;
 }
 function transaction<T>(fn: () => T): T {
@@ -64,10 +67,15 @@ function transaction<T>(fn: () => T): T {
 function seed() {
   const c = connection;
   const now = Date.now();
+  const list = process.env.VITEST ? products : [...products, ...extendedDemoProducts];
   c.exec('BEGIN IMMEDIATE');
   try {
-    for (const [i, p] of products.entries()) {
-      c.prepare('INSERT INTO products VALUES(?,?,?)').run(p.id, p.slug, JSON.stringify(p));
+    for (const [i, p] of list.entries()) {
+      c.prepare('INSERT OR IGNORE INTO products VALUES(?,?,?)').run(
+        p.id,
+        p.slug,
+        JSON.stringify(p),
+      );
       for (let d = 30; d >= 0; d--) {
         for (const [j, store] of (['Amazon', 'Flipkart'] as const).entries()) {
           const observedAt = now - d * 86400000;
@@ -97,6 +105,80 @@ function seed() {
             context: 'Source default location',
           };
           insertOffer(offer, `seed-${d}`);
+        }
+      }
+    }
+    c.exec('COMMIT');
+  } catch (e) {
+    c.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+function refreshDemoSeedIfStale() {
+  const c = connection;
+  const now = Date.now();
+  const list = [...products, ...extendedDemoProducts];
+  const existing = new Set(
+    (c.prepare('SELECT id FROM products').all() as { id: string }[]).map((r) => r.id),
+  );
+  const missingAny = list.some((p) => !existing.has(p.id));
+  const row = c.prepare('SELECT MIN(observed_at) AS oldest FROM current_offers').get() as
+    { oldest: number | null } | undefined;
+  const oldest = row?.oldest ?? null;
+  if (!missingAny && oldest && now - oldest <= 3600000) return;
+
+  c.exec('BEGIN IMMEDIATE');
+  try {
+    const upsertProduct = c.prepare('INSERT OR IGNORE INTO products VALUES(?,?,?)');
+    const upsertObs = c.prepare(
+      'INSERT INTO observations VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET run_key=excluded.run_key,data=excluded.data,observed_at=excluded.observed_at',
+    );
+    const upsertCurrent = c.prepare(
+      'INSERT INTO current_offers VALUES(?,?,?,?) ON CONFLICT(product_id,store) DO UPDATE SET observation_id=excluded.observation_id,observed_at=excluded.observed_at',
+    );
+    for (const [i, p] of list.entries()) {
+      upsertProduct.run(p.id, p.slug, JSON.stringify(p));
+      for (let d = 30; d >= 0; d--) {
+        for (const [j, store] of (['Amazon', 'Flipkart'] as const).entries()) {
+          const observedAt = now - d * 86400000;
+          const modifier =
+            d === 0
+              ? 0
+              : Math.round(((Math.sin(d * 0.6 + i) * 0.012 + d * 0.0018) * p.basePrice) / 100) *
+                100;
+          const offer: Offer = {
+            id: `seed-${p.id}-${store}-${d}`,
+            productId: p.id,
+            store,
+            itemPrice: p.basePrice + modifier + (j === 0 ? ((i % 3) + 1) * 50000 : 0),
+            shipping: 0,
+            charges: 0,
+            discount: 0,
+            currency: 'INR',
+            stock: true,
+            accepted: true,
+            condition: 'new',
+            observedAt,
+            validUntil: observedAt + (d === 0 ? 7200000 : 86400000),
+            historyAllowed: true,
+            alertsAllowed: true,
+            displayAllowed: true,
+            seller: 'Synthetic demo seller',
+            context: 'Source default location',
+          };
+          offerSchema.parse(offer);
+          upsertObs.run(
+            offer.id,
+            offer.productId,
+            offer.store,
+            `seed-${d}`,
+            JSON.stringify(offer),
+            offer.observedAt,
+          );
+          if (d === 0) {
+            upsertCurrent.run(offer.productId, offer.store, offer.id, offer.observedAt);
+          }
         }
       }
     }
@@ -395,4 +477,97 @@ export function ingestObservation(value: Offer, runKey: string) {
   return transaction(() =>
     insertOffer(validateObservation(value, demoPolicy(value.store)), runKey),
   );
+}
+
+export function savedSearches(userId: string) {
+  return db()
+    .prepare('SELECT * FROM saved_searches WHERE user_id=? ORDER BY created_at DESC')
+    .all(userId)
+    .map((r) => ({
+      id: r.id as string,
+      userId: r.user_id as string,
+      query: r.query as string,
+      constraints: JSON.parse((r.constraints as string) || '{}'),
+      maxPaise: r.max_paise != null ? Number(r.max_paise) : null,
+      enabled: Boolean(r.enabled),
+      lastMatchedAt: r.last_matched_at != null ? Number(r.last_matched_at) : null,
+      lastMatchIds: JSON.parse((r.last_match_ids as string) || '[]') as string[],
+      createdAt: Number(r.created_at),
+    }));
+}
+
+export function saveSavedSearch(
+  userId: string,
+  input: { query: string; constraints?: Record<string, unknown>; maxPaise?: number | null },
+) {
+  const id = randomUUID();
+  const now = Date.now();
+  db()
+    .prepare(
+      'INSERT INTO saved_searches(id,user_id,query,constraints,max_paise,enabled,created_at) VALUES(?,?,?,?,?,1,?)',
+    )
+    .run(
+      id,
+      userId,
+      input.query.slice(0, 300),
+      JSON.stringify(input.constraints || {}),
+      input.maxPaise ?? null,
+      now,
+    );
+  return {
+    id,
+    userId,
+    query: input.query.slice(0, 300),
+    constraints: input.constraints || {},
+    maxPaise: input.maxPaise ?? null,
+    enabled: true,
+    lastMatchedAt: null,
+    lastMatchIds: [],
+    createdAt: now,
+  };
+}
+
+export function deleteSavedSearch(userId: string, id: string) {
+  db().prepare('DELETE FROM saved_searches WHERE id=? AND user_id=?').run(id, userId);
+}
+
+export function createShortlist(input: {
+  title: string;
+  query?: string;
+  productIds: string[];
+  userId?: string | null;
+}) {
+  const id = randomUUID().slice(0, 12);
+  const now = Date.now();
+  db()
+    .prepare(
+      'INSERT INTO shortlists(id,title,query,product_ids,created_by,created_at) VALUES(?,?,?,?,?,?)',
+    )
+    .run(
+      id,
+      input.title.slice(0, 120),
+      (input.query || '').slice(0, 300),
+      JSON.stringify(input.productIds.slice(0, 8)),
+      input.userId || null,
+      now,
+    );
+  return {
+    id,
+    title: input.title.slice(0, 120),
+    query: (input.query || '').slice(0, 300),
+    productIds: input.productIds.slice(0, 8),
+    createdAt: now,
+  };
+}
+
+export function getShortlist(id: string) {
+  const row = db().prepare('SELECT * FROM shortlists WHERE id=?').get(id);
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    query: row.query as string,
+    productIds: JSON.parse((row.product_ids as string) || '[]') as string[],
+    createdAt: Number(row.created_at),
+  };
 }

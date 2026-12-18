@@ -37,6 +37,36 @@ import {
   recordCredentialSuccess,
 } from './provider-pool';
 import { runCatalogExpansionStep } from './catalog-expansion';
+import { searchCatalogServer } from '../database/hybrid-search';
+
+export async function evaluateSavedSearches() {
+  const rows = (
+    await postgres().query(
+      'SELECT id, user_id, query, max_paise, last_match_ids FROM atlas.saved_searches WHERE enabled=true ORDER BY created_at DESC LIMIT 50',
+    )
+  ).rows;
+  let updated = 0;
+  for (const row of rows) {
+    try {
+      const res = await searchCatalogServer({
+        query: row.query,
+        maxPaiseOverride: row.max_paise != null ? Number(row.max_paise) : undefined,
+        limit: 10,
+      });
+      if (res.decision.tier === 'exact' && res.products.length > 0) {
+        const ids = res.products.map((p) => p.id);
+        await postgres().query(
+          'UPDATE atlas.saved_searches SET last_matched_at=$2, last_match_ids=$3 WHERE id=$1',
+          [row.id, Date.now(), JSON.stringify(ids)],
+        );
+        updated++;
+      }
+    } catch {
+      /* Individual saved-search failure never blocks worker ticks */
+    }
+  }
+  return updated;
+}
 export class SourceLimitError extends ScrapeError {}
 export async function reserveSource(store: Store, config: ScraperConfig = scraperConfig()) {
   const policy = livePolicy(store);
@@ -237,12 +267,18 @@ export async function fetchProductWithBudget(
 // Scheduled checks try the free direct fetch first. Flipkart and Amazon often answer a
 // datacenter IP with 429/403, so a refused direct fetch falls back to the paid provider
 // pool (Firecrawl) inside the shared daily credit budget instead of losing the day's check.
-// A runner without Firecrawl keys (the Render worker) asks the web app, which has them, to
-// fetch a refused page. The web app only does so for a job that is running right now.
-const WEB_ORIGIN = () =>
-  (process.env.ATLAS_WEB_ORIGIN || 'https://price-atlas-ashen.vercel.app').replace(/\/$/, '');
+// A runner without Firecrawl keys asks the web app only when ATLAS_WEB_ORIGIN is configured
+// and healthy (never assuming a paused default origin).
+const WEB_ORIGIN = () => (process.env.ATLAS_WEB_ORIGIN || '').replace(/\/$/, '');
 async function viaWebApp(jobId: string, assistToken: string): Promise<ScrapedProduct> {
-  const res = await fetch(`${WEB_ORIGIN()}/api/v1/collect-assist`, {
+  const origin = WEB_ORIGIN();
+  if (!origin)
+    throw new ScrapeError(
+      'configuration',
+      'ATLAS_WEB_ORIGIN is not configured for remote assist.',
+      false,
+    );
+  const res = await fetch(`${origin}/api/v1/collect-assist`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jobId, assistToken }),
@@ -257,7 +293,7 @@ async function viaWebApp(jobId: string, assistToken: string): Promise<ScrapedPro
     throw new ScrapeError(
       body.code || 'provider_unavailable',
       body.error || 'Paid fallback through the web app failed.',
-      true,
+      res.status >= 500 || res.status === 429,
     );
   return body.product;
 }
@@ -284,7 +320,7 @@ async function collectPage(url: string, jobId?: string, assistToken?: string) {
           { transport: 'firecrawl', apiKey: process.env.FIRECRAWL_API_KEY },
           true,
         ).catch(scrapingBee)
-      : jobId && assistToken && process.env.ATLAS_WEB_ASSIST !== 'false'
+      : jobId && assistToken && process.env.ATLAS_WEB_ASSIST !== 'false' && WEB_ORIGIN()
         ? viaWebApp(jobId, assistToken)
         : null;
   try {
@@ -385,7 +421,8 @@ export async function runCollectionJob(id: string) {
       );
       await c.query('UPDATE atlas.listings SET failures=failures+$3,next_check=$2 WHERE id=$1', [
         job.payload.listingId,
-        Date.now() + delay,
+        // Repeatedly blocked/failing listings back off 7 days so they never starve healthy inventory.
+        Date.now() + (!retryable && job.attempts >= 3 ? 7 * 86400000 : delay),
         deferred ? 0 : 1,
       ]);
       await c.query('UPDATE atlas.provider_state SET last_error=$2 WHERE store=$1', [
@@ -540,7 +577,7 @@ export async function startLiveWorker() {
       await maintenance();
       const run = await collect();
       const due = await postgres().query(
-        "SELECT j.id FROM atlas.jobs j WHERE j.state='pending' AND j.available_at<=$1 ORDER BY EXISTS(SELECT 1 FROM atlas.listings l JOIN atlas.rules r ON r.product_id=l.product_id WHERE l.id=j.payload->>'listingId' AND (r.data->>'enabled')::boolean) DESC,j.created_at,j.id LIMIT 4",
+        "SELECT j.id FROM atlas.jobs j WHERE j.state='pending' AND j.available_at<=$1 ORDER BY EXISTS(SELECT 1 FROM atlas.listings l JOIN atlas.rules r ON r.product_id=l.product_id WHERE l.id=j.payload->>'listingId' AND (r.data->>'enabled')::boolean) DESC,j.attempts ASC,j.created_at,j.id LIMIT 12",
         [Date.now()],
       );
       for (const row of due.rows)
@@ -563,6 +600,7 @@ export async function startLiveWorker() {
         console.log(JSON.stringify(expansion));
         if (expansion.event === 'catalog_budget_pause') break;
       }
+      await evaluateSavedSearches().catch(() => 0);
       console.log(
         JSON.stringify({
           event: 'worker_tick',

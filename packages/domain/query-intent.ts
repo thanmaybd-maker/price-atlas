@@ -4,7 +4,9 @@
 // further, but this works with no key and no network.
 import type { Category, Offer, Product } from './index';
 import { STORE_NAMES, rank, shownOffers } from './index';
+import { landedCost } from './landed-cost';
 import { matchesQuery } from './search';
+import { hasPositiveCategoryEvidence } from '../matching/index';
 
 export type QueryIntent = {
   /** Words left to match against product names, after budget/category/store removed. */
@@ -16,15 +18,30 @@ export type QueryIntent = {
   store?: (typeof STORE_NAMES)[number];
   /** Category words taken out of `text` ("tablet" in "b12 tablet"), singular. */
   categoryWords?: string[];
+  /** Explicit ranking preference parsed from words like "best", "top", "cheapest". */
+  rankingMode?: 'best' | 'cheapest' | 'cheapest-and-best' | 'default';
+  /** Terms explicitly excluded by "excluding X", "not X", or "without X". */
+  excludedTerms?: string[];
 };
 
 const CATEGORY_WORDS: [RegExp, Category][] = [
+  [/\b(?:table|pedestal|ceiling|wall|exhaust|stand)\s+fans?\b/, 'appliances'],
+  [
+    /\b(?:(?:phone|mobile|laptop|tablet|car|desk)\s+(?:holders?|stands?)|(?:phone|mobile|laptop|tablet)\s+(?:cases?|covers?|bags?|backpacks?|sleeves?)|back\s+covers?|backpacks?|cases?|covers?|holders?|tempered\s+glass|screen\s+protectors?|wall\s+mounts?|monitor\s+stands?|watch\s+(?:straps?|bands?)|(?:tv |smart |ac |universal )?remotes?|(?:server|network|dvr|cctv)\s+(?:racks?|cabinets?|enclosures?)|table\s+(?:covers?|cloths?|mats?|runners?)|mouse ?pads?|mouse|mice|keyboards?|chargers?|cables?|adapt[eo]rs?|power\s*banks?)\b/,
+    'accessories',
+  ],
   [/\b(laptops?|notebooks?|ultrabooks?|macbooks?)\b/, 'laptops'],
-  [/\b(phones?|mobiles?|smartphones?|cell ?phones?)\b/, 'phones'],
+  [/\b(servers?|workstations?|mini pcs?|desktop pcs?|computers?)\b/, 'computers'],
+  [/\b(phones?|mobiles?|smartphones?|cell ?phones?|iphones?|xperia)\b/, 'phones'],
   [/\b(tablets?|ipads?)\b/, 'tablets'],
   [/\b(smart ?watch(?:es)?|watch(?:es)?|fitness bands?|smart ?bands?)\b/, 'wearables'],
   [/\b(headphones?|earphones?|earbuds?|headsets?|speakers?|tws)\b/, 'audio'],
   [/\b(monitors?)\b/, 'monitors'],
+  [/\b(smart\s*tvs?|led\s*tvs?|oled\s*tvs?|qled\s*tvs?|televisions?|tvs?)\b/, 'tvs'],
+  [
+    /\b(tables?|desks?|dining tables?|study tables?|office tables?|conference tables?|coffee tables?|chairs?|sofas?|beds?|wardrobes?|furniture)\b/,
+    'furniture',
+  ],
   [/\b(lipsticks?|lip ?gloss|kajal|eyeliners?|mascara|foundations?|makeup|cosmetics?)\b/, 'beauty'],
   [
     /\b(serums?|sunscreens?|moisturi[sz]ers?|face ?wash|cleansers?|shampoos?|skincare|skin care)\b/,
@@ -32,7 +49,6 @@ const CATEGORY_WORDS: [RegExp, Category][] = [
   ],
   [/\b(books?|novels?|textbooks?)\b/, 'books'],
   [/\b(calculators?|pens?|notebook pack|stationery)\b/, 'stationery'],
-  [/\b(mouse|mice|keyboards?|chargers?|cables?)\b/, 'accessories'],
 ];
 // Words that only state the category and carry no product identity.
 const PURE_CATEGORY = new Set([
@@ -57,16 +73,17 @@ const PURE_CATEGORY = new Set([
   'earbuds',
   'monitor',
   'monitors',
-  'serum',
-  'serums',
-  'sunscreen',
-  'sunscreens',
+  'tv',
+  'tvs',
+  'television',
+  'televisions',
   'book',
   'books',
   'calculator',
   'calculators',
-  'mouse',
-  'keyboard',
+  'furniture',
+  'computer',
+  'computers',
 ]);
 const SPELLING: [RegExp, string][] = [
   [/\bfoxtail\b/g, 'foxtale'],
@@ -78,6 +95,7 @@ const SPELLING: [RegExp, string][] = [
   [/\b(?:latptop|lpatop|laptpo|lapotp|labtop|laptp|laptopp)(s?)\b/g, 'laptop$1'],
   [/\b(?:smartphne|samrtphone|smartpone)(s?)\b/g, 'smartphone$1'],
   [/\b(?:moblie|mobiel)(s?)\b/g, 'mobile$1'],
+  [/\b(?:iphne|ihpone|ipohne)(s?)\b/g, 'iphone$1'],
   [/\b(?:headphne|headpone)(s?)\b/g, 'headphone$1'],
   [/\b(?:earphne|earpone)(s?)\b/g, 'earphone$1'],
   [/\b(?:earbdus|earbus)\b/g, 'earbuds'],
@@ -87,6 +105,9 @@ const SPELLING: [RegExp, string][] = [
   [/\b(?:calculater|caluclator)(s?)\b/g, 'calculator$1'],
   [/\b(?:nykka|nyka|nayaka|naykaa|nayka)\b/g, 'nykaa'],
   [/\bflip ?kart\b/g, 'flipkart'],
+  [/\b(?:hazar|hazaar)\b/g, 'thousand'],
+  [/\b(?:sasta|sabse sasta)\b/g, 'cheapest'],
+  [/\b(?:accha|badhiya|badiya)\b/g, 'best'],
 ];
 const STORE_WORDS: [RegExp, (typeof STORE_NAMES)[number]][] = [
   [/\b(?:on |at |from )?nykaa\b/, 'Nykaa'],
@@ -114,34 +135,133 @@ export function parseAmount(value: string, unit = ''): number | null {
   return rupees >= 1 && rupees <= 1e8 ? Math.round(rupees * 100) : null;
 }
 
-const AMOUNT = String.raw`(?:rs\.?|inr|₹)?\s*([\d][\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|l|k|thousand|crores?|cr)?\b`;
+const AMOUNT = String.raw`(rs\.?|inr|₹)?\s*([\d][\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|k|thousand|crores?|cr|l)?\b`;
+const NON_MONEY_UNIT_RE =
+  /^\s*(?:gb|tb|mb|kb|inch(?:es)?|in|["″'′]|hours?|hrs?|h|mins?|minutes?|kg|kgs?|gm?s?|grams?|mah|wh|w|watts?|hz|ghz|mhz|mp|cm|mm|m|ft|feet|l|ltrs?|lit(?:er|re)s?|ml|oz|seater|pcs?|pieces?|pack|gen|th|nd|rd|st|port|ports|blade|blades|star|stars|u|rpm|dpi|db|nm|v|volts?|amp|a)\b/i;
+const MODEL_BEFORE_OP_RE =
+  /\b(?:pro|air|ultra|note|mini|plus|prime|super|mega|turbo|power|speed|pixel|galaxy|iphone|redmi|poco|vivo|oppo|realme|oneplus|moto|nokia|xiaomi|dell|hp|lenovo|asus|nike|adidas)\s+$/i;
+
+function isValidBudgetMatch(
+  fullText: string,
+  match: RegExpMatchArray,
+  op: string,
+  currency: string | undefined,
+  unit: string | undefined,
+  endIndex: number,
+): boolean {
+  const u = (unit || '').toLowerCase();
+  const hasCurrency = Boolean(currency);
+  const hasScale =
+    /^(?:lakhs?|lacs?|k|thousand|crores?|cr)$/i.test(u) || (u === 'l' && hasCurrency);
+  // Single-letter "l" without explicit currency is liters ("1.5 l"), never lakhs.
+  if (u === 'l' && !hasCurrency) return false;
+  const trailing = fullText.slice(endIndex);
+  if (!hasScale && NON_MONEY_UNIT_RE.test(trailing)) return false;
+  const prefix = fullText.slice(0, match.index ?? 0);
+  const ambiguousOp = /^(?:max|min|sub)$/i.test(op.trim());
+  if (ambiguousOp && MODEL_BEFORE_OP_RE.test(prefix)) return false;
+  if (ambiguousOp && !hasCurrency && !hasScale) {
+    if (/^(?:budget|price)/i.test(trailing.trim())) return true;
+    if (op.trim().toLowerCase() === 'max') {
+      const rawNum = (match[3] || '').replace(/,/g, '');
+      const n = Number(rawNum);
+      const isBinaryStorage = /^(?:128|256|512|1024|2048)$/.test(rawNum);
+      const isModelYear = Number.isInteger(n) && n >= 2020 && n <= 2030;
+      return Number.isFinite(n) && n >= 500 && !isBinaryStorage && !isModelYear;
+    }
+    return false;
+  }
+  return true;
+}
 
 export function parseQueryIntent(raw: string): QueryIntent {
   let q = ` ${raw.toLowerCase().normalize('NFKC')} `.replace(/\s+/g, ' ');
   for (const [re, to] of SPELLING) q = q.replace(re, to);
   const intent: QueryIntent = { text: '' };
+  // Parse negative clauses ("excluding cases", "not headphones", "without covers") before category detection
+  const excluded: string[] = [];
+  q = q.replace(/\b(?:excluding|without|except|not)\s+([a-z0-9-]{3,24})\b/g, (_, term: string) => {
+    const clean = term.replace(/s$/, '');
+    if (clean.length >= 2) excluded.push(clean);
+    return ' ';
+  });
+  if (excluded.length) intent.excludedTerms = [...new Set(excluded)];
   const between = q.match(
-    new RegExp(String.raw`\b(?:between|from)\s+${AMOUNT}\s*(?:and|to|-)\s*${AMOUNT}`),
+    new RegExp(String.raw`\b(between|from)\s+${AMOUNT}\s*(?:and|to|-)\s*${AMOUNT}`),
   );
   if (between) {
-    intent.minPaise = parseAmount(between[1], between[2] || between[4]) ?? undefined;
-    intent.maxPaise = parseAmount(between[3], between[4]) ?? undefined;
-    q = q.replace(between[0], ' ');
+    const end = (between.index ?? 0) + between[0].length;
+    const validFirst = isValidBudgetMatch(
+      q,
+      between,
+      between[1],
+      between[2],
+      between[4] || between[7],
+      end,
+    );
+    if (validFirst) {
+      const u1 = between[4]?.toLowerCase() === 'l' && !between[2] ? '' : between[4] || between[7];
+      const u2 = between[7]?.toLowerCase() === 'l' && !between[5] ? '' : between[7];
+      intent.minPaise = parseAmount(between[3], u1) ?? undefined;
+      intent.maxPaise = parseAmount(between[6], u2) ?? undefined;
+      q = q.replace(between[0], ' ');
+    }
   }
   const under = q.match(
     new RegExp(
-      String.raw`\b(?:under|below|less than|upto|up to|within|max|budget(?: of|:)?|sub|<=?)\s*${AMOUNT}`,
+      String.raw`\b(under|below|less than|upto|up to|within|max(?:\s+(?:budget|price)(?:\s+of)?)?|budget(?:\s+of|:)?|sub|<=?)\s*${AMOUNT}`,
     ),
   );
   if (under) {
-    intent.maxPaise = parseAmount(under[1], under[2]) ?? undefined;
-    q = q.replace(under[0], ' ');
+    const end = (under.index ?? 0) + under[0].length;
+    if (isValidBudgetMatch(q, under, under[1], under[2], under[4], end)) {
+      intent.maxPaise = parseAmount(under[3], under[4]) ?? undefined;
+      q = q.replace(under[0], ' ');
+    }
+  } else {
+    // Hinglish & postposition budgets: "2k ke niche", "50k tak", "2k under", "50k under", "2000 se kam"
+    const hinglishUnder = q.match(
+      new RegExp(String.raw`\b${AMOUNT}\s*(?:ke\s*niche|se\s*kam|tak|under|below|less\s*than)\b`),
+    );
+    if (hinglishUnder) {
+      const end = (hinglishUnder.index ?? 0) + hinglishUnder[0].length;
+      if (isValidBudgetMatch(q, hinglishUnder, 'under', hinglishUnder[1], hinglishUnder[3], end)) {
+        intent.maxPaise = parseAmount(hinglishUnder[2], hinglishUnder[3]) ?? undefined;
+        q = q.replace(hinglishUnder[0], ' ');
+      }
+    } else if (intent.minPaise == null) {
+      // Bare currency price ("sony mobile phone rs 1500", "phone ₹2000")
+      const bareCurrency = q.match(
+        /\b(rs\.?|inr|₹)\s*([\d][\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|k|thousand|crores?|cr)?\b/,
+      );
+      if (bareCurrency) {
+        intent.maxPaise = parseAmount(bareCurrency[2], bareCurrency[3]) ?? undefined;
+        q = q.replace(bareCurrency[0], ' ');
+      }
+    }
   }
-  const over = q.match(new RegExp(String.raw`\b(?:above|over|more than|min|>=?)\s*${AMOUNT}`));
+  const over = q.match(
+    new RegExp(
+      String.raw`\b(above|over|more than|min(?:\s+(?:budget|price)(?:\s+of)?)?|>=?)\s*${AMOUNT}`,
+    ),
+  );
   if (over) {
-    intent.minPaise = parseAmount(over[1], over[2]) ?? undefined;
-    q = q.replace(over[0], ' ');
+    const end = (over.index ?? 0) + over[0].length;
+    if (isValidBudgetMatch(q, over, over[1], over[2], over[4], end)) {
+      intent.minPaise = parseAmount(over[3], over[4]) ?? undefined;
+      q = q.replace(over[0], ' ');
+    }
   }
+  const hasCheapest = /\b(?:cheapest|cheap|lowest(?:\s+price)?|affordable)\b/.test(q);
+  const hasBest = /\b(?:best|top(?:\s+rated)?|recommended|value)\b/.test(q);
+  if (hasCheapest && hasBest) {
+    intent.rankingMode = 'cheapest-and-best';
+  } else if (hasCheapest) {
+    intent.rankingMode = 'cheapest';
+  } else if (hasBest) {
+    intent.rankingMode = 'best';
+  }
+  q = q.replace(/\b(?:lowest|best|cheapest)\s+price\b/g, ' ');
   for (const [re, store] of STORE_WORDS)
     if (re.test(q)) {
       intent.store = store;
@@ -154,13 +274,20 @@ export function parseQueryIntent(raw: string): QueryIntent {
       break;
     }
   const words = q.split(' ').filter(Boolean);
-  if (intent.category) {
+  // Keep qualifying device words in `intent.text` for accessories ("laptop stand", "phone holder",
+  // "tv wall mount") so they do not match accessories for another device.
+  const stripPureCategory = Boolean(intent.category && intent.category !== 'accessories');
+  if (stripPureCategory) {
     const removed = words.filter((w) => PURE_CATEGORY.has(w)).map((w) => w.replace(/s$/, ''));
     if (removed.length) intent.categoryWords = [...new Set(removed)];
   }
   intent.text = words
     .filter(
-      (w) => !PURE_CATEGORY.has(w) && !/^(for|the|a|an|best|cheap|buy|price|rs|inr|₹)$/.test(w),
+      (w) =>
+        (!stripPureCategory || !PURE_CATEGORY.has(w)) &&
+        !/^(for|the|a|an|and|or|with|of|in|on|at|to|i|me|my|new|which|vs|versus|best|top|good|cheapest|cheap|lowest|budget|affordable|value|recommended|recommend|suggest|looking|need|want|show|find|get|help|buy|price|online|india|latest|deals|specs|genuine|verified|compare|check|fast|pls|please|plz|chahiye|dikhao|wala|ke|niche|tak|se|kam|rs|inr|₹)$/.test(
+          w,
+        ),
     )
     .join(' ')
     .trim();
@@ -233,7 +360,7 @@ export function nearMisses(
 ) {
   if (intent.maxPaise == null && intent.minPaise == null) return [];
   const store = options.store && options.store !== 'all' ? options.store : intent.store;
-  return products
+  const strict = products
     .filter(
       (p) =>
         (!intent.category || p.category === intent.category) &&
@@ -244,8 +371,60 @@ export function nearMisses(
           store || 'all',
         ),
     )
-    .map((p) => ({ p, price: knownPrice(p.id, offers, store, options.now, true) }))
-    .sort((a, b) => (a.price?.paise ?? Infinity) - (b.price?.paise ?? Infinity))
+    .map((p) => ({ p, price: knownPrice(p.id, offers, store, options.now, true) }));
+  // Keep category + budget ahead of brand when all brand matches blow past the budget
+  // (e.g. "Sony phones under 2000" -> show in-budget phones from other brands first).
+  const strictFitsCap = strict.some(
+    ({ price }) =>
+      price &&
+      price.inStock &&
+      (intent.maxPaise == null || price.paise <= intent.maxPaise) &&
+      (intent.minPaise == null || price.paise >= intent.minPaise),
+  );
+  let pool = strict;
+  if (!strictFitsCap && intent.category && intent.text && intent.maxPaise != null) {
+    const budgetSubstitutes = products
+      .filter(
+        (p) =>
+          p.category === intent.category &&
+          soldAt(
+            p,
+            offers.filter((o) => o.productId === p.id),
+            store || 'all',
+          ),
+      )
+      .map((p) => ({ p, price: knownPrice(p.id, offers, store, options.now, false) }))
+      .filter(
+        ({ price }) =>
+          price &&
+          price.inStock &&
+          price.paise <= intent.maxPaise! &&
+          (intent.minPaise == null || price.paise >= intent.minPaise),
+      );
+    if (budgetSubstitutes.length) {
+      const seen = new Set(budgetSubstitutes.map((r) => r.p.id));
+      pool = [...budgetSubstitutes, ...strict.filter((r) => !seen.has(r.p.id))];
+    }
+  }
+  return pool
+    .sort((a, b) => {
+      const aInCap =
+        a.price &&
+        a.price.inStock &&
+        (intent.maxPaise == null || a.price.paise <= intent.maxPaise) &&
+        (intent.minPaise == null || a.price.paise >= intent.minPaise)
+          ? 0
+          : 1;
+      const bInCap =
+        b.price &&
+        b.price.inStock &&
+        (intent.maxPaise == null || b.price.paise <= intent.maxPaise) &&
+        (intent.minPaise == null || b.price.paise >= intent.minPaise)
+          ? 0
+          : 1;
+      if (aInCap !== bInCap) return aInCap - bInCap;
+      return (a.price?.paise ?? Infinity) - (b.price?.paise ?? Infinity);
+    })
     .slice(0, 12);
 }
 
@@ -268,9 +447,10 @@ export function applyIntent(
   offers: Offer[],
   intent: QueryIntent,
   textMatches: (p: Product, text: string) => boolean,
-  options: { store?: string; sort?: string; now?: number } = {},
+  options: { store?: string; sort?: string; now?: number; budgetBasis?: 'item' | 'delivered' } = {},
 ) {
   const store = options.store && options.store !== 'all' ? options.store : intent.store;
+  const budgetBasis = options.budgetBasis || 'item';
   // One pass to group offers by product keeps this linear: the results page runs it several
   // times per render (once per filter) to count what each filter option would show.
   const byProduct = new Map<string, Offer[]>();
@@ -280,25 +460,79 @@ export function applyIntent(
     else byProduct.set(o.productId, [o]);
   }
   const rows = products
-    .map((p) => ({ p, price: knownPrice(p.id, byProduct.get(p.id) || [], store, options.now) }))
-    .filter(({ p, price }) => {
-      if (intent.category && p.category !== intent.category) {
-        // "laptop" also finds a MacBook filed under laptops; keep named matches outside it
-        // only when the shopper typed a specific product, never for a bare category.
-        if (!intent.text || !textMatches(p, intent.text)) return false;
-        // The typed category word must still describe it: "b12 tablet" is not a B12 face cream.
-        if (intent.categoryWords?.length && !matchesQuery(p, intent.categoryWords.join(' ')))
-          return false;
+    .map((p) => {
+      const pOffers = byProduct.get(p.id) || [];
+      const price = knownPrice(p.id, pOffers, store, options.now);
+      let deliveredPaise: number | null = null;
+      if (budgetBasis === 'delivered' && price) {
+        const currentDeliverable = shownOffers(pOffers)
+          .filter(
+            (o) =>
+              o.stock &&
+              o.validUntil > (options.now ?? Date.now()) &&
+              (!store || store === 'all' || o.store === store),
+          )
+          .map((o) => landedCost(o, p.category).totalPaise)
+          .filter((v): v is number => v !== null)
+          .sort((a, b) => a - b);
+        deliveredPaise = currentDeliverable[0] ?? null;
+      }
+      return { p, price, deliveredPaise };
+    })
+    .filter(({ p, price, deliveredPaise }) => {
+      if (intent.category) {
+        const matchesSpecificCategoryWord = Boolean(
+          p.category === 'other' &&
+          intent.text &&
+          intent.categoryWords?.length &&
+          matchesQuery(p, intent.categoryWords.join(' ')),
+        );
+        if (!hasPositiveCategoryEvidence(p, intent.category) && !matchesSpecificCategoryWord) {
+          if (p.category !== intent.category) {
+            if (
+              [
+                'accessories',
+                'audio',
+                'services',
+                'appliances',
+                'beauty',
+                'personal-care',
+              ].includes(p.category) &&
+              [
+                'phones',
+                'laptops',
+                'tablets',
+                'monitors',
+                'tvs',
+                'wearables',
+                'computers',
+                'furniture',
+              ].includes(intent.category) &&
+              !/\b(?:bag|backpack|case|cover|charger|adapter|cable|stand|holder|remote|protector|glass|mouse|keyboard|warranty|care|rack|cabinet|headphone|earphone|earbud|speaker|fan|pod)\b/i.test(
+                intent.text,
+              )
+            )
+              return false;
+            if (!intent.text || !textMatches(p, intent.text)) return false;
+            if (intent.categoryWords?.length && !matchesQuery(p, intent.categoryWords.join(' ')))
+              return false;
+          }
+          if (!hasPositiveCategoryEvidence(p, intent.category)) return false;
+        }
       }
       if (intent.text && !textMatches(p, intent.text)) return false;
       if (store && store !== 'all') {
         if (!soldAt(p, byProduct.get(p.id) || [], store)) return false;
         if (price && price.store !== store && p.attributes?.Retailer !== store) return false;
       }
-      if (intent.maxPaise != null && (!price || price.paise > intent.maxPaise)) return false;
-      if (intent.minPaise != null && (!price || price.paise < intent.minPaise)) return false;
+      const checkedPaise = budgetBasis === 'delivered' ? deliveredPaise : (price?.paise ?? null);
+      if (intent.maxPaise != null && (checkedPaise == null || checkedPaise > intent.maxPaise))
+        return false;
+      if (intent.minPaise != null && (checkedPaise == null || checkedPaise < intent.minPaise))
+        return false;
       return true;
-    });
+    })
+    .map(({ p, price }) => ({ p, price }));
   const sort = options.sort || 'recommended';
   if (sort === 'price-asc') {
     rows.sort((a, b) => {

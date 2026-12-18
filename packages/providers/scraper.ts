@@ -83,7 +83,7 @@ function imageUrl(value?: string | null): string | null {
       !url.username &&
       !url.password &&
       !url.port &&
-      /(?:^|\.)(?:media-amazon\.com|ssl-images-amazon\.com|amazon\.in|flixcart\.com|flipkart\.com|meesho\.com|tatacroma\.com|croma\.com|nykaa\.com|iherb\.com|images-iherb\.com|bhphotovideo\.com|bhphoto\.com|reliancedigital\.in|rilstatic\.com|myntra\.com|myntraassets\.com|ajio\.com|ajioimg\.com)$/.test(
+      /(?:^|\.)(?:media-amazon\.com|ssl-images-amazon\.com|amazon\.in|flixcart\.com|flipkart\.com|meesho\.com|jiomart\.com|tatacroma\.com|croma\.com|vijaysales\.com|poorvika\.com|mdcomputers\.in|primeabgb\.com|vedantcomputers\.com|dell\.com|dellcdn\.com|hpe\.com|lenovo\.com|pepperfry\.com|pfimgs\.com|urbanladder\.com|ulcdn\.net|ikea\.com|wakefit\.co|tatacliq\.com|nykaa\.com|purplle\.com|bookswagon\.com|ubuy\.co\.in|iherb\.com|images-iherb\.com|bhphotovideo\.com|bhphoto\.com|cashify\.in|reliancedigital\.in|rilstatic\.com|myntra\.com|myntraassets\.com|ajio\.com|ajioimg\.com)$/.test(
         url.hostname,
       )
       ? url.href

@@ -1,0 +1,56 @@
+# Render fallback Blueprint (₹0 free tier configuration).
+# Note: Render free web services spin down after 15 minutes of inactivity (~30-60s cold start)
+# and include 750 free instance hours/month per workspace.
+# Note: Background workers (`type: worker`) are paid on Render, so the existing free Render
+# collection worker (price-atlas-1cmc.onrender.com) runs as a separate `type: web` service
+# woken by `.github/workflows/collection.yml` + `scripts/wake-worker.mjs`.
+services:
+  - type: web
+    name: price-atlas-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_MODE
+        value: live
+      - key: PORT
+        value: '3000'
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
+      - key: EMAIL_LINK_ORIGIN
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: UNSUBSCRIBE_SECRET
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: SCRAPINGBEE_API_KEY
+        sync: false
+      - key: FIRECRAWL_API_KEY
+        sync: false
+      - key: SCRAPER_DIRECT_FIRST
+        value: 'true'

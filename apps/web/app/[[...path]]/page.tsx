@@ -1,36 +1,158 @@
-import { history, findProduct, offers } from '@database/runtime';
-import { publicCatalog } from '@/lib/public-data';
+import { history, findProduct, offers, getShortlist } from '@database/runtime';
+import { publicHomeSnapshot } from '@/lib/public-data';
+import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
 import Atlas from '@/components/atlas';
 import { notFound } from 'next/navigation';
 import { catalogCard } from '../../../../packages/domain/catalog-card';
+import type { DimUnit } from '../../../../packages/domain/dimensions';
+import { retailerComparisonQuery } from '../../../../packages/domain/retailer-comparison';
 export const dynamic = 'force-dynamic';
-export default async function Page({ params }: { params: Promise<{ path?: string[] }> }) {
-  const { path = [] } = await params;
-  const [snapshot, product] = await Promise.all([
-    publicCatalog(),
-    path[0] === 'p' ? findProduct(path[1]) : Promise.resolve(undefined),
-  ]);
-  const [observations, productOffers] = product
-    ? await Promise.all([history(product.id, 90), offers(product.id)])
-    : [[], []];
-  if (path[0] === 'p' && !product) notFound();
+
+function firstParam(val: string | string[] | undefined): string {
+  return Array.isArray(val) ? val[0] || '' : val || '';
+}
+
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ path?: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ path = [] }, sp] = await Promise.all([params, searchParams]);
+  const isLive = process.env.APP_MODE === 'live';
+
+  if (path[0] === 'p') {
+    const product = await findProduct(path[1]);
+    if (!product) notFound();
+    const [observations, productOffers, related] = await Promise.all([
+      history(product.id, 90),
+      offers(product.id),
+      searchCatalogServer({
+        query: retailerComparisonQuery(product),
+        category: product.category,
+        limit: 24,
+      }),
+    ]);
+    return (
+      <Atlas
+        route={path}
+        mode={isLive ? 'live' : 'demo'}
+        initialProducts={[product, ...related.products.filter((p) => p.id !== product.id)]}
+        initialOffers={[
+          ...productOffers,
+          ...related.offers.filter((offer) => offer.productId !== product.id),
+        ]}
+        initialHistory={observations}
+      />
+    );
+  }
+
+  if (path[0] === 's') {
+    const shortlist = await getShortlist(path[1]);
+    if (!shortlist) notFound();
+    const [products, slOffers] = await Promise.all([
+      Promise.all(shortlist.productIds.map((pid) => findProduct(pid))).then((rows) =>
+        rows.filter((r): r is NonNullable<typeof r> => Boolean(r)),
+      ),
+      Promise.all(shortlist.productIds.map((pid) => offers(pid))).then((rows) => rows.flat()),
+    ]);
+    return (
+      <Atlas
+        route={path}
+        mode={isLive ? 'live' : 'demo'}
+        initialProducts={products}
+        initialOffers={slOffers}
+        initialHistory={[]}
+        initialShortlist={shortlist}
+      />
+    );
+  }
+
+  if (path[0] === 'search' || path[0] === 'category') {
+    const q = firstParam(sp.q);
+    const category = path[0] === 'category' ? path[1] : firstParam(sp.category) || undefined;
+    const brand = firstParam(sp.brand) || undefined;
+    const store = firstParam(sp.store) || 'all';
+    const sort = firstParam(sp.sort) || undefined;
+    const maxRaw = firstParam(sp.max);
+    const maxPaiseOverride =
+      maxRaw === '0' ? null : maxRaw && Number(maxRaw) > 0 ? Number(maxRaw) : undefined;
+    const unitRaw = firstParam(sp.unit);
+    const unitOverride =
+      unitRaw === 'ft' ||
+      unitRaw === 'in' ||
+      unitRaw === 'cm' ||
+      unitRaw === 'mm' ||
+      unitRaw === 'm'
+        ? (unitRaw as DimUnit)
+        : undefined;
+    const mustFit = firstParam(sp.fit) === '1';
+    const budgetBasis = firstParam(sp.budgetBasis) === 'delivered' ? 'delivered' : 'item';
+    const pageNum = Math.max(1, Math.floor(Number(firstParam(sp.page)) || 1));
+    const cursor = Math.max(0, Number(firstParam(sp.cursor)) || (pageNum - 1) * 24);
+    const includeInternational = firstParam(sp.intl) === '1';
+
+    const searchRes = await searchCatalogServer({
+      query: q,
+      category,
+      brand,
+      store,
+      sort,
+      maxPaiseOverride,
+      unitOverride,
+      mustFit,
+      budgetBasis,
+      cursor,
+      limit: 24,
+      includeInternational,
+    });
+    return (
+      <Atlas
+        route={path}
+        mode={isLive ? 'live' : 'demo'}
+        initialProducts={searchRes.products}
+        initialOffers={searchRes.offers}
+        initialHistory={[]}
+        initialSearch={searchRes}
+      />
+    );
+  }
+
+  if (path[0] === 'compare') {
+    const rawItems = firstParam(sp.items)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    if (rawItems.length) {
+      const [cmpProducts, cmpOffers] = await Promise.all([
+        Promise.all(rawItems.map((pid) => findProduct(pid))).then((rows) =>
+          rows.filter((r): r is NonNullable<typeof r> => Boolean(r)),
+        ),
+        Promise.all(rawItems.map((pid) => offers(pid))).then((rows) => rows.flat()),
+      ]);
+      return (
+        <Atlas
+          route={path}
+          mode={isLive ? 'live' : 'demo'}
+          initialProducts={cmpProducts}
+          initialOffers={cmpOffers}
+          initialHistory={[]}
+        />
+      );
+    }
+  }
+
+  const snapshot = await publicHomeSnapshot();
   return (
     <Atlas
       route={path}
-      mode={process.env.APP_MODE === 'live' ? 'live' : 'demo'}
-      initialProducts={
-        product && !snapshot.products.some((p) => p.id === product.id)
-          ? [product, ...snapshot.products]
-          : path.length === 0
-            ? snapshot.products.map(catalogCard)
-            : snapshot.products
-      }
-      initialOffers={
-        product
-          ? [...productOffers, ...snapshot.offers.filter((offer) => offer.productId !== product.id)]
-          : snapshot.offers
-      }
-      initialHistory={observations}
+      mode={isLive ? 'live' : 'demo'}
+      initialProducts={path.length === 0 ? snapshot.products.map(catalogCard) : snapshot.products}
+      initialOffers={snapshot.offers}
+      initialHistory={[]}
+      initialCategoryCounts={snapshot.categoryCounts}
     />
   );
 }

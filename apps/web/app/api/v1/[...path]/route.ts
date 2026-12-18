@@ -9,9 +9,14 @@ import {
   sendDiscordTest,
 } from '../../../../../../packages/notifications/discord';
 import { NextRequest, NextResponse, after } from 'next/server';
-import { publicCatalog, publicHistory } from '@/lib/public-data';
+import { publicHomeSnapshot, publicHistory } from '@/lib/public-data';
 import { z } from 'zod';
 import * as data from '@database/runtime';
+import {
+  searchCatalogServer,
+  autocompleteCatalogServer,
+  invalidateSearchCache,
+} from '../../../../../../packages/database/hybrid-search';
 import { account, authClient, isAdmin, safeReturn } from '@/lib/auth';
 import {
   importScraped,
@@ -27,14 +32,31 @@ import { discoverProducts, lookupStatus } from '../../../../../../packages/jobs/
 import { catalogExpansionStatus } from '../../../../../../packages/jobs/catalog-expansion';
 import { categoryLabels } from '../../../../../../packages/domain/categories';
 import { matchesQuery } from '../../../../../../packages/domain/search';
-import { retailers } from '../../../../../../packages/domain/retailers';
+import { retailers, retailerCapabilitySummary } from '../../../../../../packages/domain/retailers';
+import {
+  getAdapterMetricsSummary,
+  listRegisteredAdapters,
+} from '../../../../../../packages/providers/retailer-adapters';
+import { optimizeBasket } from '../../../../../../packages/domain/basket-optimizer';
+import { findCompatibleAccessories } from '../../../../../../packages/domain/compatibility';
+import {
+  extractImageSignature,
+  rankVisualMatches,
+} from '../../../../../../packages/domain/visual-search';
 import { knownApiPath } from '../../../../../../packages/domain/routes';
 import { limited } from '../../../../../../packages/jobs/rate-limit';
 import { assistQuery } from '../../../../../../packages/providers/gemini';
 import { discoverWithGemini } from '../../../../../../packages/providers/gemini-discover';
-import { requestAgentResearch } from '../../../../../../packages/jobs/agent-research-queue';
+import {
+  hasResearchWorkerHeartbeat,
+  requestAgentResearch,
+} from '../../../../../../packages/jobs/agent-research-queue';
 import { firecrawlProductSearch, flipkartSearch } from '../../../../../../packages/jobs/web-search';
 import { applyIntent, parseQueryIntent } from '../../../../../../packages/domain/query-intent';
+import { resolveSearchDecision } from '../../../../../../packages/domain/relaxation';
+import { disambiguationChipsFor } from '../../../../../../packages/domain/synonyms';
+import { buildNearestQuery } from '../../../../../../packages/domain/nearest';
+import { type DimUnit } from '../../../../../../packages/domain/dimensions';
 import { fxReference } from '../../../../../../packages/providers/fx';
 import {
   verifyUnsubscribe,
@@ -63,6 +85,7 @@ const ruleSchema = z.object({
   enabled: z.boolean().default(true),
 });
 const buckets = new Map<string, { count: number; until: number }>();
+const aiDiscoverCache = new Map<string, { data: unknown; expiresAt: number }>();
 async function handler(req: NextRequest) {
   const requestId = randomUUID();
   const path = req.nextUrl.pathname.replace('/api/v1/', '').split('/');
@@ -85,6 +108,10 @@ async function handler(req: NextRequest) {
         'fx',
         'search',
         'suggestions',
+        'autocomplete',
+        'retailers',
+        'shortlists',
+        'compatibility',
         'offers',
         'products',
         'discovery',
@@ -197,14 +224,49 @@ async function handler(req: NextRequest) {
           .max(100)
           .optional()
           .parse(req.nextUrl.searchParams.get('productId') ?? undefined);
+        const idsRaw = req.nextUrl.searchParams.get('ids');
+        if (idsRaw) {
+          const ids = idsRaw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 50);
+          const allMatched = (await Promise.all(ids.map((pid) => data.offers(pid)))).flat();
+          return json({
+            offers: allMatched,
+            mode: data.isLive() ? 'live' : 'demo',
+          });
+        }
+        if (id) {
+          return json({
+            offers: await data.offers(id),
+            mode: data.isLive() ? 'live' : 'demo',
+          });
+        }
+        if (data.isLive()) {
+          const snap = await publicHomeSnapshot();
+          return json({
+            offers: snap.offers,
+            mode: 'live',
+          });
+        }
         return json({
-          offers: await data.offers(id || undefined),
-          mode: data.isLive() ? 'live' : 'demo',
+          offers: await data.offers(undefined),
+          mode: 'demo',
         });
       }
       if (path[0] === 'ai-discover') {
         const q = z.string().trim().min(2).max(200).parse(req.nextUrl.searchParams.get('q'));
-        if (process.env.AGENT_RESEARCH_ENABLED === 'true' && data.isLive()) {
+        const cacheKey = q.toLowerCase();
+        const cachedAi = aiDiscoverCache.get(cacheKey);
+        if (cachedAi && cachedAi.expiresAt > Date.now()) {
+          return json(cachedAi.data);
+        }
+        if (
+          process.env.AGENT_RESEARCH_ENABLED === 'true' &&
+          data.isLive() &&
+          (await hasResearchWorkerHeartbeat().catch(() => false))
+        ) {
           if (
             req.headers.get('sec-fetch-site') === 'cross-site' ||
             (req.headers.get('origin') &&
@@ -223,7 +285,7 @@ async function handler(req: NextRequest) {
         }
         if (process.env.REDIS_URL) {
           const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-          if (await limited(`ai-discover:${who}`, 6).catch(() => false))
+          if (await limited(`ai-discover:${who}`, 24).catch(() => false))
             return json({
               provider: 'gemini',
               available: true,
@@ -240,6 +302,7 @@ async function handler(req: NextRequest) {
           discoverWithGemini(q),
           flipkartSearch(q).catch(() => []),
         ]);
+        let payload: Record<string, unknown> = found;
         if (found.available && found.reason !== 'limited') {
           let extra = live;
           if (!found.candidates.length && !live.length)
@@ -248,7 +311,7 @@ async function handler(req: NextRequest) {
             ).candidates;
           if (extra.length) {
             const seen = new Set(extra.map((c) => c.url));
-            return json({
+            payload = {
               ...found,
               candidates: [...extra, ...found.candidates.filter((c) => !seen.has(c.url))].slice(
                 0,
@@ -256,10 +319,21 @@ async function handler(req: NextRequest) {
               ),
               reason: undefined,
               via: 'web-search',
-            });
+            };
           }
         }
-        return json(found);
+        if (
+          payload.reason !== 'limited' &&
+          payload.reason !== 'timeout' &&
+          payload.reason !== 'error'
+        ) {
+          if (aiDiscoverCache.size >= 128) {
+            const oldest = aiDiscoverCache.keys().next().value;
+            if (oldest) aiDiscoverCache.delete(oldest);
+          }
+          aiDiscoverCache.set(cacheKey, { data: payload, expiresAt: Date.now() + 300_000 });
+        }
+        return json(payload);
       }
       if (path[0] === 'fx') {
         const from = z
@@ -283,59 +357,185 @@ async function handler(req: NextRequest) {
       }
       if (path[0] === 'assist') {
         const q = z.string().trim().min(1).max(2000).parse(req.nextUrl.searchParams.get('q'));
-        if (process.env.AGENT_RESEARCH_ENABLED === 'true')
+        const disambiguation = disambiguationChipsFor(q);
+        const impossibleSpec = buildNearestQuery(q).impossibleSpec || null;
+        if (
+          process.env.AGENT_RESEARCH_ENABLED === 'true' &&
+          data.isLive() &&
+          (await hasResearchWorkerHeartbeat().catch(() => false))
+        )
           return json({
             provider: 'gemini',
             available: false,
             original: q,
             reason: 'not_applicable',
+            disambiguation,
+            impossibleSpec,
           });
         if (process.env.REDIS_URL) {
           const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
           if (await limited(`assist:${who}`, 20).catch(() => false))
-            return json({ provider: 'gemini', available: true, original: q, reason: 'limited' });
+            return json({
+              provider: 'gemini',
+              available: true,
+              original: q,
+              reason: 'limited',
+              disambiguation,
+              impossibleSpec,
+            });
         }
-        return json(await assistQuery(q));
+        const assisted = await assistQuery(q);
+        return json({ ...assisted, disambiguation, impossibleSpec });
       }
-      if (path[0] === 'search' || path[0] === 'suggestions') {
-        const query = (req.nextUrl.searchParams.get('q') || '').toLowerCase();
-        const category = req.nextUrl.searchParams.get('category');
-        const sort = req.nextUrl.searchParams.get('sort');
+      if (path[0] === 'search' || path[0] === 'suggestions' || path[0] === 'autocomplete') {
+        const query = req.nextUrl.searchParams.get('q') || '';
+        const category = req.nextUrl.searchParams.get('category') || undefined;
+        const brand = req.nextUrl.searchParams.get('brand') || undefined;
+        const sort = req.nextUrl.searchParams.get('sort') || undefined;
         const store = req.nextUrl.searchParams.get('store') || 'all';
-        const snapshot = await publicCatalog();
-        const intent = parseQueryIntent(query);
-        let products = applyIntent(
-          snapshot.products.filter((p) => !category || p.category === category),
-          snapshot.offers,
-          intent,
-          matchesQuery,
-          { store, sort: sort || undefined },
-        ).map((row) => row.p);
+        const maxRaw = req.nextUrl.searchParams.get('max');
+        const maxPaiseOverride =
+          maxRaw === '0' ? null : maxRaw && Number(maxRaw) > 0 ? Number(maxRaw) : undefined;
+        const unitRaw = req.nextUrl.searchParams.get('unit');
+        const unitOverride =
+          unitRaw === 'ft' ||
+          unitRaw === 'in' ||
+          unitRaw === 'cm' ||
+          unitRaw === 'mm' ||
+          unitRaw === 'm'
+            ? (unitRaw as DimUnit)
+            : undefined;
+        const mustFit = req.nextUrl.searchParams.get('fit') === '1';
+        const budgetBasis =
+          req.nextUrl.searchParams.get('budgetBasis') === 'delivered' ? 'delivered' : 'item';
+        const cursor = Math.max(0, Number(req.nextUrl.searchParams.get('cursor')) || 0);
+        const rawLimit = Number(req.nextUrl.searchParams.get('limit'));
+        const limit =
+          path[0] === 'autocomplete'
+            ? 8
+            : Number.isFinite(rawLimit) && rawLimit > 0
+              ? Math.min(48, rawLimit)
+              : 24;
+        const includeInternational = req.nextUrl.searchParams.get('intl') === '1';
+
+        const publicCacheHeader = 'public, s-maxage=30, stale-while-revalidate=120';
+
+        if (path[0] === 'autocomplete') {
+          const autoRes = await autocompleteCatalogServer(query, 8);
+          const res = json(autoRes);
+          res.headers.set('Cache-Control', publicCacheHeader);
+          return res;
+        }
+
+        const serverRes = await searchCatalogServer({
+          query,
+          category,
+          brand,
+          store,
+          sort,
+          maxPaiseOverride,
+          unitOverride,
+          mustFit,
+          budgetBasis,
+          cursor,
+          limit,
+          includeInternational,
+        });
+
         if (path[0] === 'suggestions') {
-          if (req.nextUrl.searchParams.get('domestic') === '1')
-            products = products.filter(
-              (p) =>
-                !p.attributes['Source currency'] &&
-                !retailers[p.attributes.Retailer as (typeof STORE_NAMES)[number]]?.international,
-            );
+          const res = json({
+            products: serverRes.products.slice(0, 24),
+            total: serverRes.total,
+            mode: serverRes.mode,
+            timingMs: serverRes.timingMs,
+          });
+          res.headers.set('Cache-Control', publicCacheHeader);
+          return res;
+        }
+
+        const res = json(serverRes);
+        res.headers.set('Cache-Control', publicCacheHeader);
+        return res;
+      }
+      if (path[0] === 'retailers') {
+        const res = json({
+          retailers: retailerCapabilitySummary(),
+          registeredAdapters: listRegisteredAdapters(),
+          adapterTelemetry: getAdapterMetricsSummary(),
+          mode: data.isLive() ? 'live' : 'demo',
+        });
+        res.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+        return res;
+      }
+      if (path[0] === 'shortlists' && path[1]) {
+        const shortlist = await data.getShortlist(path[1]);
+        if (!shortlist) return json({ error: 'Shortlist not found.', requestId }, 404);
+        const [products, offers] = await Promise.all([
+          Promise.all(shortlist.productIds.map((pid) => data.findProduct(pid))).then((rows) =>
+            rows.filter((r): r is NonNullable<typeof r> => Boolean(r)),
+          ),
+          Promise.all(shortlist.productIds.map((pid) => data.offers(pid))).then((rows) =>
+            rows.flat(),
+          ),
+        ]);
+        const res = json({ shortlist, products, offers, mode: data.isLive() ? 'live' : 'demo' });
+        res.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        return res;
+      }
+      if (path[0] === 'compatibility') {
+        const pid = z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .parse(req.nextUrl.searchParams.get('productId'));
+        const target = await data.findProduct(pid);
+        if (!target) return json({ error: 'Product not found.', requestId }, 404);
+        const candRes = await searchCatalogServer({
+          query: target.name,
+          category: 'accessories',
+          limit: 48,
+        });
+        const matches = findCompatibleAccessories(target, candRes.products, 8);
+        const matchedIds = new Set(matches.map((m) => m.product.id));
+        const res = json({
+          productId: target.id,
+          matches: matches.map((m) => ({
+            ...m,
+            offers: candRes.offers.filter(
+              (o) => matchedIds.has(o.productId) && o.productId === m.product.id,
+            ),
+          })),
+        });
+        res.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        return res;
+      }
+      if (path[0] === 'products') {
+        if (!path[1]) {
+          const rawIds = req.nextUrl.searchParams.get('ids') || '';
+          const ids = [
+            ...new Set(
+              rawIds
+                .split(',')
+                .map((s) => s.trim())
+                .filter((s) => /^[a-zA-Z0-9_-]{1,100}$/.test(s)),
+            ),
+          ].slice(0, 50);
+          if (!ids.length) {
+            return json({ products: [], offers: [], mode: data.isLive() ? 'live' : 'demo' });
+          }
+          const [foundProducts, foundOffers] = await Promise.all([
+            Promise.all(ids.map((pid) => data.findProduct(pid))).then((rows) =>
+              rows.filter((r): r is NonNullable<typeof r> => Boolean(r)),
+            ),
+            Promise.all(ids.map((pid) => data.offers(pid))).then((rows) => rows.flat()),
+          ]);
           return json({
-            products: products.slice(0, 24),
-            total: products.length,
+            products: foundProducts,
+            offers: foundOffers,
             mode: data.isLive() ? 'live' : 'demo',
           });
         }
-        const all = snapshot.offers;
-        const cursor = Math.max(0, Number(req.nextUrl.searchParams.get('cursor')) || 0);
-        return json({
-          products: products.slice(cursor, cursor + 24),
-          total: products.length,
-          offers: all,
-          nextCursor: products.length > cursor + 24 ? cursor + 24 : null,
-          intent,
-          mode: data.isLive() ? 'live' : 'demo',
-        });
-      }
-      if (path[0] === 'products') {
         const product = await data.findProduct(path[1]);
         if (!product) return json({ error: 'Product not found.', requestId }, 404);
         const [offers, history] = await Promise.all([
@@ -355,7 +555,8 @@ async function handler(req: NextRequest) {
       if (path[0] === 'admin') {
         if (data.isLive() && !(await isAdmin()))
           return json({ error: 'Operator access requires an approved account with MFA.' }, 403);
-        return json(await data.admin());
+        const summary = await data.admin();
+        return json({ ...summary, adapterTelemetry: getAdapterMetricsSummary() });
       }
       if (path[0] === 'export') {
         if (!user) return json({ error: 'Start a demo session first.', requestId }, 401);
@@ -514,7 +715,11 @@ async function handler(req: NextRequest) {
         await reviewMatch(b.listingId, b.productId, user!.id, b.reason);
         return json({ ok: true });
       }
-      if (path[1] === 'collect') return json(await data.collect());
+      if (path[1] === 'collect') {
+        const res = await data.collect();
+        invalidateSearchCache();
+        return json(res);
+      }
       if (path[1] === 'provider') {
         const b = z
           .object({
@@ -565,6 +770,88 @@ async function handler(req: NextRequest) {
       if (!id) return json({ error: 'This unsubscribe link is invalid or expired.' }, 400);
       await postgres().query('UPDATE atlas.users SET email_enabled=false WHERE id=$1', [id]);
       return json({ ok: true });
+    }
+    if (path[0] === 'shortlists' && req.method === 'POST') {
+      const b = z
+        .object({
+          title: z.string().trim().min(1).max(120),
+          query: z.string().trim().max(300).optional(),
+          productIds: z.array(z.string().trim().min(1).max(100)).min(1).max(12),
+        })
+        .parse(await req.json());
+      const shortlist = await data.createShortlist({
+        title: b.title,
+        query: b.query,
+        productIds: b.productIds,
+        userId: user?.id ?? null,
+      });
+      return json({ id: shortlist.id, url: `/s/${shortlist.id}`, shortlist }, 201);
+    }
+    if (path[0] === 'visual-search' && req.method === 'POST') {
+      const b = z
+        .object({
+          filename: z.string().trim().max(200).optional(),
+          imageBase64: z.string().max(4_000_000).optional(),
+          hint: z.string().trim().max(200).optional(),
+          category: z.string().trim().max(60).optional(),
+        })
+        .parse(await req.json());
+      const rawBytes = b.imageBase64
+        ? Buffer.from(b.imageBase64.replace(/^data:[^;]+;base64,/, ''), 'base64')
+        : new Uint8Array();
+      const sig = extractImageSignature(rawBytes, b.filename || '');
+      const queryText = [b.hint, ...sig.filenameTokens].filter(Boolean).join(' ').trim();
+      const candRes = await searchCatalogServer({
+        query: queryText,
+        category: b.category || undefined,
+        limit: 48,
+      });
+      const matches = rankVisualMatches(
+        candRes.products,
+        {
+          dominantColor: sig.dominantColor,
+          rgb: sig.rgb,
+          filenameTokens: sig.filenameTokens,
+          hint: b.hint,
+          category:
+            (b.category as Parameters<typeof rankVisualMatches>[1]['category']) || undefined,
+        },
+        12,
+      );
+      const matchedIds = new Set(matches.map((m) => m.product.id));
+      return json({
+        signature: {
+          dominantColor: sig.dominantColor,
+          aspect: sig.aspect,
+          filenameTokens: sig.filenameTokens,
+        },
+        matches,
+        offers: candRes.offers.filter((o) => matchedIds.has(o.productId)),
+        mode: candRes.mode,
+      });
+    }
+    if (path[0] === 'basket-optimize' && req.method === 'POST') {
+      const b = z
+        .object({
+          items: z
+            .array(
+              z.object({
+                productId: z.string().trim().min(1).max(100),
+                qty: z.number().int().min(1).max(20).default(1),
+              }),
+            )
+            .min(1)
+            .max(12),
+        })
+        .parse(await req.json());
+      const [products, offers] = await Promise.all([
+        Promise.all(b.items.map((i) => data.findProduct(i.productId))).then((rows) =>
+          rows.filter((r): r is NonNullable<typeof r> => Boolean(r)),
+        ),
+        Promise.all(b.items.map((i) => data.offers(i.productId))).then((rows) => rows.flat()),
+      ]);
+      const plan = optimizeBasket(b.items, products, offers);
+      return json({ ...plan, mode: data.isLive() ? 'live' : 'demo' });
     }
     if (!user)
       return json(
@@ -733,6 +1020,26 @@ async function handler(req: NextRequest) {
       }
       if (req.method === 'DELETE') {
         await data.deleteRule(user.id, path[1]);
+        return json({ ok: true });
+      }
+    }
+    if (path[0] === 'saved-searches') {
+      if (req.method === 'GET') {
+        return json({ savedSearches: await data.savedSearches(user.id) });
+      }
+      if (req.method === 'POST') {
+        const b = z
+          .object({
+            query: z.string().trim().min(1).max(300),
+            maxPaise: z.number().int().positive().max(10_000_000_000).nullable().optional(),
+            constraints: z.record(z.string(), z.unknown()).optional(),
+          })
+          .parse(await req.json());
+        const saved = await data.saveSavedSearch(user.id, b);
+        return json({ savedSearch: saved }, 201);
+      }
+      if (req.method === 'DELETE' && path[1]) {
+        await data.deleteSavedSearch(user.id, path[1]);
         return json({ ok: true });
       }
     }

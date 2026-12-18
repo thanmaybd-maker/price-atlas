@@ -22,7 +22,11 @@ function quantity(s: string) {
   const factor = /^(?:l$|ltr|litr|liter|kg|kilo)/.test(unit) ? 1000 : 1;
   return `${Math.round(Number(m[1]) * factor * 1000) / 1000}${volume ? 'ml' : 'g'}`;
 }
+const EXPANDABLE_MEMORY_RE =
+  /\b(?:expandable(?:\s+(?:memory|storage))?(?:\s+(?:up\s*to|upto))?|microsd(?:\s+card)?(?:\s+slot)?(?:\s+support)?(?:\s+(?:up\s*to|upto))?)\s+\d+(?:\.\d+)?\s*(?:gb|tb)\b/gi;
+
 export function variantSignature(title: string, a: Record<string, string> = {}): VariantSignature {
+  const cleanTitle = title.replace(EXPANDABLE_MEMORY_RE, ' ');
   const text = `${title} ${a.Condition || ''}`;
   const packText = a.Pack || a['Net Quantity'] || a['Number of Items'] || '';
   const pack =
@@ -40,7 +44,7 @@ export function variantSignature(title: string, a: Record<string, string> = {}):
   const memory =
     [a.RAM, a.Storage].filter(Boolean).join('/') ||
     a['Variant memory'] ||
-    (title.match(/\b\d+\s*(?:GB|TB)\b/gi) || []).join('/');
+    (cleanTitle.match(/\b\d+\s*(?:GB|TB)\b/gi) || []).join('/');
   return {
     bundle: /\b(?:bundle|combo|kit)\b/i.test(title) || a.Bundle === 'yes',
     condition: /open[ -]?box/i.test(text)

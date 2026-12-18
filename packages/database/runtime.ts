@@ -39,3 +39,17 @@ export const dispatch = async () => repository().dispatch();
 export const session = demo.session;
 export const createSession = demo.createSession;
 export const logout = demo.logout;
+export const savedSearches = (userId: string) => repository().savedSearches(userId);
+export const saveSavedSearch = (
+  userId: string,
+  input: { query: string; constraints?: Record<string, unknown>; maxPaise?: number | null },
+) => repository().saveSavedSearch(userId, input);
+export const deleteSavedSearch = (userId: string, id: string) =>
+  repository().deleteSavedSearch(userId, id);
+export const createShortlist = (input: {
+  title: string;
+  query?: string;
+  productIds: string[];
+  userId?: string | null;
+}) => repository().createShortlist(input);
+export const getShortlist = (id: string) => repository().getShortlist(id);

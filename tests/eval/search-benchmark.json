@@ -1,0 +1,7228 @@
+[
+  {
+    "id": "E01",
+    "slice": "exact_products",
+    "query": "iphone 15 pro max 256 gb",
+    "expectedIds": ["iphone-15-pm-256"],
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "E02",
+    "slice": "exact_products",
+    "query": "iphone 15 pro max 256",
+    "expectedIds": ["iphone-15-pm-256"],
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "E03",
+    "slice": "exact_products",
+    "query": "iphone 16 128gb",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"],
+    "holdout": false
+  },
+  {
+    "id": "E04",
+    "slice": "exact_products",
+    "query": "galaxy s24 fe 128gb",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"],
+    "holdout": true
+  },
+  {
+    "id": "E05",
+    "slice": "exact_products",
+    "query": "galaxy s24 fe 256gb",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"],
+    "holdout": false
+  },
+  {
+    "id": "E06",
+    "slice": "exact_products",
+    "query": "sony wh-1000xm5",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"],
+    "holdout": false
+  },
+  {
+    "id": "E07",
+    "slice": "exact_products",
+    "query": "sony wh1000xm5",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"],
+    "holdout": false
+  },
+  {
+    "id": "E08",
+    "slice": "exact_products",
+    "query": "sony wh-ch520",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"],
+    "holdout": true
+  },
+  {
+    "id": "E09",
+    "slice": "exact_products",
+    "query": "nokia 105",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"],
+    "holdout": false
+  },
+  {
+    "id": "E10",
+    "slice": "exact_products",
+    "query": "itel ace 2",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"],
+    "holdout": false
+  },
+  {
+    "id": "E11",
+    "slice": "exact_products",
+    "query": "lava a1",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"],
+    "holdout": false
+  },
+  {
+    "id": "E12",
+    "slice": "exact_products",
+    "query": "jiobharat v2",
+    "expectedIds": ["jiobharat-v2"],
+    "forbiddenIds": [],
+    "holdout": true
+  },
+  {
+    "id": "E13",
+    "slice": "exact_products",
+    "query": "redmi a3 64gb",
+    "expectedIds": ["redmi-a3"],
+    "forbiddenIds": ["samsung-m05"],
+    "holdout": false
+  },
+  {
+    "id": "E14",
+    "slice": "exact_products",
+    "query": "samsung galaxy m05",
+    "expectedIds": ["samsung-m05"],
+    "forbiddenIds": ["redmi-a3"],
+    "holdout": false
+  },
+  {
+    "id": "E15",
+    "slice": "exact_products",
+    "query": "motorola g06",
+    "expectedIds": ["moto-g06"],
+    "forbiddenIds": ["nokia-105"],
+    "holdout": false
+  },
+  {
+    "id": "E16",
+    "slice": "exact_products",
+    "query": "lenovo thinkpad e14 16gb",
+    "expectedIds": ["lenovo-thinkpad-16"],
+    "forbiddenIds": ["lenovo-v15"],
+    "holdout": true
+  },
+  {
+    "id": "E17",
+    "slice": "exact_products",
+    "query": "hp victus 32gb 1tb",
+    "expectedIds": ["hp-victus-32"],
+    "forbiddenIds": ["asus-vivo-15"],
+    "holdout": false
+  },
+  {
+    "id": "E18",
+    "slice": "exact_products",
+    "query": "macbook pro 64gb 2tb",
+    "expectedIds": ["macbook-pro-64"],
+    "forbiddenIds": ["lenovo-v15"],
+    "holdout": false
+  },
+  {
+    "id": "E19",
+    "slice": "exact_products",
+    "query": "boat airdopes 141",
+    "expectedIds": ["boat-airdopes-141"],
+    "forbiddenIds": ["sony-xm5"],
+    "holdout": false
+  },
+  {
+    "id": "E20",
+    "slice": "exact_products",
+    "query": "prestige kettle 1.5 l",
+    "expectedIds": ["prestige-kettle"],
+    "forbiddenIds": ["milton-bottle"],
+    "requireNoBudget": true,
+    "holdout": true
+  },
+  {
+    "id": "S01",
+    "slice": "unusual_specs",
+    "query": "64 GB storage, 128 TB RAM laptop",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag", "galaxy-tab-4-6"],
+    "requireImpossibleWarning": true,
+    "holdout": false
+  },
+  {
+    "id": "S02",
+    "slice": "unusual_specs",
+    "query": "lpatop lenevo 8gb",
+    "expectedIds": ["lenovo-v15"],
+    "forbiddenIds": ["laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "S03",
+    "slice": "unusual_specs",
+    "query": "latptop lenovo 10gb ram 60gb ssd",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "S04",
+    "slice": "unusual_specs",
+    "query": "512gb ram 16gb storage laptop",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true,
+    "holdout": true
+  },
+  {
+    "id": "S05",
+    "slice": "unusual_specs",
+    "query": "laptop 100gb ram 2tb ssd",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "S06",
+    "slice": "unusual_specs",
+    "query": "dell laptop 16gb 512gb",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "S07",
+    "slice": "unusual_specs",
+    "query": "firebolt watch",
+    "expectedIds": ["fireboltt-watch"],
+    "forbiddenIds": ["sony-xm5"],
+    "holdout": false
+  },
+  {
+    "id": "S08",
+    "slice": "unusual_specs",
+    "query": "samsang galaxy s24 fe",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"],
+    "forbiddenIds": [],
+    "holdout": true
+  },
+  {
+    "id": "S09",
+    "slice": "unusual_specs",
+    "query": "iphone 16 512gb pink",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "S10",
+    "slice": "unusual_specs",
+    "query": "sony wh-1000xm6",
+    "expectedIds": ["sony-xm5", "sony-ch520"],
+    "forbiddenIds": ["sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "S11",
+    "slice": "unusual_specs",
+    "query": "laptop less than 1 kg",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S12",
+    "slice": "unusual_specs",
+    "query": "earbuds up to 30 hours",
+    "expectedCategory": "audio",
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": true
+  },
+  {
+    "id": "S13",
+    "slice": "unusual_specs",
+    "query": "kettle up to 1.5 l",
+    "expectedIds": ["prestige-kettle"],
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S14",
+    "slice": "unusual_specs",
+    "query": "water bottle under 2 l",
+    "expectedIds": ["milton-bottle"],
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S15",
+    "slice": "unusual_specs",
+    "query": "nike air max 270",
+    "expectedIds": ["nike-airmax-270"],
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S16",
+    "slice": "unusual_specs",
+    "query": "redmi note 13 pro max 512",
+    "expectedCategory": "phones",
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": true
+  },
+  {
+    "id": "S17",
+    "slice": "unusual_specs",
+    "query": "iphone 16 pro max 2024",
+    "expectedCategory": "phones",
+    "forbiddenIds": [],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S18",
+    "slice": "unusual_specs",
+    "query": "sony tv above 55 inch",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520", "sony-xperia-1vi", "sony-case"],
+    "requireNoBudget": true,
+    "holdout": false
+  },
+  {
+    "id": "S19",
+    "slice": "unusual_specs",
+    "query": "smartphne 128gb",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "S20",
+    "slice": "unusual_specs",
+    "query": "headphne wireless",
+    "expectedCategory": "audio",
+    "forbiddenIds": [],
+    "holdout": true
+  },
+  {
+    "id": "B01",
+    "slice": "budget_alternatives",
+    "query": "Sony phones under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "B02",
+    "slice": "budget_alternatives",
+    "query": "Sony phones under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "B03",
+    "slice": "budget_alternatives",
+    "query": "Apple phones under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000,
+    "forbiddenIds": ["sony-ch520"],
+    "holdout": false
+  },
+  {
+    "id": "B04",
+    "slice": "budget_alternatives",
+    "query": "best phone under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["moto-g06", "sony-xperia-1vi"],
+    "holdout": true
+  },
+  {
+    "id": "B05",
+    "slice": "budget_alternatives",
+    "query": "cheapest phone under 2000",
+    "expectedTopId": "itel-ace2",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["moto-g06"],
+    "holdout": false
+  },
+  {
+    "id": "B06",
+    "slice": "budget_alternatives",
+    "query": "lowest price phone under 2000",
+    "expectedTopId": "itel-ace2",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": [],
+    "holdout": false
+  },
+  {
+    "id": "B07",
+    "slice": "budget_alternatives",
+    "query": "top phones under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": [],
+    "holdout": false
+  },
+  {
+    "id": "B08",
+    "slice": "budget_alternatives",
+    "query": "best phone under 10000",
+    "expectedTopId": "redmi-a3",
+    "maxPaisePrimary": 1000000,
+    "forbiddenIds": ["moto-g06"],
+    "holdout": true
+  },
+  {
+    "id": "B09",
+    "slice": "budget_alternatives",
+    "query": "cheapest phone under 10000",
+    "expectedTopId": "itel-ace2",
+    "maxPaisePrimary": 1000000,
+    "forbiddenIds": ["moto-g06"],
+    "holdout": false
+  },
+  {
+    "id": "B10",
+    "slice": "budget_alternatives",
+    "query": "phones under 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["redmi-a3"],
+    "holdout": false
+  },
+  {
+    "id": "B11",
+    "slice": "budget_alternatives",
+    "query": "phones under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["s24-fe-128-graphite"],
+    "holdout": false
+  },
+  {
+    "id": "B12",
+    "slice": "budget_alternatives",
+    "query": "laptop under 40k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["lenovo-thinkpad-16", "laptop-bag"],
+    "holdout": true
+  },
+  {
+    "id": "B13",
+    "slice": "budget_alternatives",
+    "query": "best laptop under 1 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 10000000,
+    "forbiddenIds": ["hp-victus-32", "laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "B14",
+    "slice": "budget_alternatives",
+    "query": "laptop between 30k and 70k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7000000,
+    "forbiddenIds": ["hp-victus-32"],
+    "holdout": false
+  },
+  {
+    "id": "B15",
+    "slice": "budget_alternatives",
+    "query": "cheapest laptop",
+    "expectedTopId": "lenovo-v15",
+    "forbiddenIds": ["laptop-bag"],
+    "holdout": false
+  },
+  {
+    "id": "B16",
+    "slice": "budget_alternatives",
+    "query": "headphones under 3000",
+    "expectedIds": ["sony-ch520"],
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"],
+    "holdout": true
+  },
+  {
+    "id": "B17",
+    "slice": "budget_alternatives",
+    "query": "earbuds under 1500",
+    "expectedIds": ["boat-airdopes-141"],
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-xm5"],
+    "holdout": false
+  },
+  {
+    "id": "B18",
+    "slice": "budget_alternatives",
+    "query": "smartwatch under 2000",
+    "expectedIds": ["fireboltt-watch"],
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": [],
+    "holdout": false
+  },
+  {
+    "id": "B19",
+    "slice": "budget_alternatives",
+    "query": "dining table under 30000",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "B20",
+    "slice": "budget_alternatives",
+    "query": "phone under ₹1,00,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 10000000,
+    "forbiddenIds": ["iphone-15-pm-256"],
+    "holdout": true
+  },
+  {
+    "id": "D01",
+    "slice": "dimensions",
+    "query": "table 4 by 6",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": [
+      "baby-bed-4-6",
+      "galaxy-tab-4-6",
+      "table-cover-4x6",
+      "usha-table-fan",
+      "small-pkg-table"
+    ],
+    "holdout": false
+  },
+  {
+    "id": "D02",
+    "slice": "dimensions",
+    "query": "table 4 into 6",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"],
+    "holdout": false
+  },
+  {
+    "id": "D03",
+    "slice": "dimensions",
+    "query": "table 4 x 6 ft",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "small-pkg-table"],
+    "holdout": false
+  },
+  {
+    "id": "D04",
+    "slice": "dimensions",
+    "query": "dining table 4x6 ft",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"],
+    "holdout": true
+  },
+  {
+    "id": "D05",
+    "slice": "dimensions",
+    "query": "table 6 by 4",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6"],
+    "holdout": false
+  },
+  {
+    "id": "D06",
+    "slice": "dimensions",
+    "query": "table 48 x 72 in",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"],
+    "forbiddenIds": ["small-pkg-table"],
+    "holdout": false
+  },
+  {
+    "id": "D07",
+    "slice": "dimensions",
+    "query": "table 122 x 183 cm",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"],
+    "holdout": false
+  },
+  {
+    "id": "D08",
+    "slice": "dimensions",
+    "query": "study table 48x72 inch",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["table-cover-4x6"],
+    "holdout": true
+  },
+  {
+    "id": "D09",
+    "slice": "dimensions",
+    "query": "office table 4 x 5.5 ft",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"],
+    "holdout": false
+  },
+  {
+    "id": "D10",
+    "slice": "dimensions",
+    "query": "table 4 by 5",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6"],
+    "holdout": false
+  },
+  {
+    "id": "D11",
+    "slice": "dimensions",
+    "query": "table 3 by 5",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"],
+    "holdout": false
+  },
+  {
+    "id": "D12",
+    "slice": "dimensions",
+    "query": "table 2 by 3",
+    "expectedIds": ["small-pkg-table"],
+    "forbiddenIds": ["baby-bed-4-6"],
+    "holdout": true
+  },
+  {
+    "id": "D13",
+    "slice": "dimensions",
+    "query": "photo frame 4 by 6",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "D14",
+    "slice": "dimensions",
+    "query": "frame 4x6 in",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "D15",
+    "slice": "dimensions",
+    "query": "wooden dining table 4*6",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6"],
+    "holdout": false
+  },
+  {
+    "id": "D16",
+    "slice": "dimensions",
+    "query": "table 4' x 6'",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"],
+    "holdout": true
+  },
+  {
+    "id": "D17",
+    "slice": "dimensions",
+    "query": "table 4 ft by 6 ft",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["table-cover-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "D18",
+    "slice": "dimensions",
+    "query": "conference table 4x5.5",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"],
+    "holdout": false
+  },
+  {
+    "id": "D19",
+    "slice": "dimensions",
+    "query": "table under 20000 4 by 6",
+    "expectedIds": ["study-table-48x72"],
+    "maxPaisePrimary": 2000000,
+    "forbiddenIds": ["dining-table-4x6", "baby-bed-4-6"],
+    "holdout": false
+  },
+  {
+    "id": "D20",
+    "slice": "dimensions",
+    "query": "must fit table 4 by 5",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["conf-table-near", "dining-table-4x6"],
+    "mustFit": true,
+    "holdout": true
+  },
+  {
+    "id": "A01",
+    "slice": "accessories_misleading",
+    "query": "AI server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true,
+    "holdout": false
+  },
+  {
+    "id": "A02",
+    "slice": "accessories_misleading",
+    "query": "rack server",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "holdout": false
+  },
+  {
+    "id": "A03",
+    "slice": "accessories_misleading",
+    "query": "tower server",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "holdout": false
+  },
+  {
+    "id": "A04",
+    "slice": "accessories_misleading",
+    "query": "gpu workstation",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"],
+    "holdout": true
+  },
+  {
+    "id": "A05",
+    "slice": "accessories_misleading",
+    "query": "mini pc",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"],
+    "holdout": false
+  },
+  {
+    "id": "A06",
+    "slice": "accessories_misleading",
+    "query": "nvidia jetson",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"],
+    "holdout": false
+  },
+  {
+    "id": "A07",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": [],
+    "holdout": false
+  },
+  {
+    "id": "A08",
+    "slice": "accessories_misleading",
+    "query": "ai",
+    "forbiddenIds": ["cctv-rack-1u"],
+    "holdout": true
+  },
+  {
+    "id": "A09",
+    "slice": "accessories_misleading",
+    "query": "sony phones",
+    "expectedIds": ["sony-xperia-1vi"],
+    "forbiddenIds": ["sony-xm5", "sony-ch520", "sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "A10",
+    "slice": "accessories_misleading",
+    "query": "phone",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-xm5", "sony-ch520", "boat-airdopes-141", "sony-case"],
+    "holdout": false
+  },
+  {
+    "id": "A11",
+    "slice": "accessories_misleading",
+    "query": "table",
+    "expectedCategory": "furniture",
+    "forbiddenIds": ["galaxy-tab-4-6", "baby-bed-4-6", "usha-table-fan", "table-cover-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "A12",
+    "slice": "accessories_misleading",
+    "query": "pen",
+    "forbiddenIds": ["open-box-ear"],
+    "allowEmpty": true,
+    "holdout": true
+  },
+  {
+    "id": "A13",
+    "slice": "accessories_misleading",
+    "query": "table cover 4x6",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "A14",
+    "slice": "accessories_misleading",
+    "query": "table fan",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"],
+    "holdout": false
+  },
+  {
+    "id": "A15",
+    "slice": "accessories_misleading",
+    "query": "laptop bag",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"],
+    "holdout": false
+  },
+  {
+    "id": "A16",
+    "slice": "accessories_misleading",
+    "query": "sony phone case",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"],
+    "holdout": true
+  },
+  {
+    "id": "A17",
+    "slice": "accessories_misleading",
+    "query": "home server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true,
+    "holdout": false
+  },
+  {
+    "id": "A18",
+    "slice": "accessories_misleading",
+    "query": "gpu server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true,
+    "holdout": false
+  },
+  {
+    "id": "A19",
+    "slice": "accessories_misleading",
+    "query": "sony on amazon",
+    "forbiddenIds": [],
+    "holdout": false
+  },
+  {
+    "id": "A20",
+    "slice": "accessories_misleading",
+    "query": "phones on flipkart",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case", "sony-xm5"],
+    "holdout": true
+  },
+  {
+    "id": "EXA0101",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0102",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0103",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0104",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0105",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0106",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0107",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0108",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0109",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0110",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0111",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0112",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0113",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0114",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0115",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0116",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0117",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0118",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0119",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0120",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0121",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB price",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0122",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone price",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0123",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB price",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0124",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite price",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0125",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones price",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0126",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless price",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0127",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone price",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0128",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone price",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0129",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile price",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0130",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone price",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0131",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone price",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0132",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB price",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0133",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB price",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0134",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD price",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0135",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD price",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0136",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM price",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0137",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD price",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0138",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD price",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0139",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS price",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0140",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch price",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0141",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB india",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0142",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone india",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0143",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB india",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0144",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite india",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0145",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones india",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0146",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless india",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0147",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone india",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0148",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone india",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0149",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile india",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0150",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone india",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0151",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone india",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0152",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB india",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0153",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB india",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0154",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD india",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0155",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD india",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0156",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM india",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0157",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD india",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0158",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD india",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0159",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS india",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0160",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch india",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0161",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB buy online",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0162",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone buy online",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0163",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB buy online",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0164",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite buy online",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0165",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones buy online",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0166",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless buy online",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0167",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone buy online",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0168",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone buy online",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0169",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile buy online",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0170",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone buy online",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0171",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone buy online",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0172",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB buy online",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0173",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB buy online",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0174",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD buy online",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0175",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD buy online",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0176",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM buy online",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0177",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD buy online",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0178",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD buy online",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0179",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS buy online",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0180",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch buy online",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0181",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB latest",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0182",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone latest",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0183",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB latest",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0184",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite latest",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0185",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones latest",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0186",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless latest",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0187",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone latest",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0188",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone latest",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0189",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile latest",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0190",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone latest",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0191",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone latest",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0192",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB latest",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0193",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB latest",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0194",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD latest",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0195",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD latest",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0196",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM latest",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0197",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD latest",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0198",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD latest",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0199",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS latest",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0200",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch latest",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0201",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB new",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0202",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone new",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0203",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB new",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0204",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite new",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0205",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones new",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0206",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless new",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0207",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone new",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0208",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone new",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0209",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile new",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0210",
+    "slice": "exact_products",
+    "query": "JioBharat V2 4G phone new",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "EXA0211",
+    "slice": "exact_products",
+    "query": "Redmi A3 64 GB smartphone new",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "EXA0212",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Samsung Galaxy M05 64GB new",
+    "expectedIds": ["samsung-m05"]
+  },
+  {
+    "id": "EXA0213",
+    "slice": "exact_products",
+    "query": "Motorola G06 128GB new",
+    "expectedIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0214",
+    "slice": "exact_products",
+    "query": "Lenovo ThinkPad E14 16GB RAM 512GB SSD new",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "EXA0215",
+    "slice": "exact_products",
+    "query": "Lenovo V15 8GB RAM 512GB SSD new",
+    "expectedIds": ["lenovo-v15"]
+  },
+  {
+    "id": "EXA0216",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "ASUS VivoBook 15 16GB RAM new",
+    "expectedIds": ["asus-vivo-15"]
+  },
+  {
+    "id": "EXA0217",
+    "slice": "exact_products",
+    "query": "HP Victus 32GB 1TB SSD new",
+    "expectedIds": ["hp-victus-32"]
+  },
+  {
+    "id": "EXA0218",
+    "slice": "exact_products",
+    "query": "MacBook Pro 64GB 2TB SSD new",
+    "expectedIds": ["macbook-pro-64"]
+  },
+  {
+    "id": "EXA0219",
+    "slice": "exact_products",
+    "query": "boAt Airdopes 141 TWS new",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "EXA0220",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Fire-Boltt smartwatch new",
+    "expectedIds": ["fireboltt-watch"]
+  },
+  {
+    "id": "EXA0221",
+    "slice": "exact_products",
+    "query": "Apple iPhone 15 Pro Max 256GB best price",
+    "expectedIds": ["iphone-15-pm-256"],
+    "requireNoBudget": true
+  },
+  {
+    "id": "EXA0222",
+    "slice": "exact_products",
+    "query": "iPhone 16 128 GB smartphone best price",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "EXA0223",
+    "slice": "exact_products",
+    "query": "Samsung Galaxy S24 FE 128 GB best price",
+    "expectedIds": ["s24-fe-128-graphite"],
+    "forbiddenIds": ["s24-fe-256-graphite"]
+  },
+  {
+    "id": "EXA0224",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Galaxy S24 FE 256GB Graphite best price",
+    "expectedIds": ["s24-fe-256-graphite"],
+    "forbiddenIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "EXA0225",
+    "slice": "exact_products",
+    "query": "Sony WH-1000XM5 Bluetooth headphones best price",
+    "expectedIds": ["sony-xm5"],
+    "forbiddenIds": ["sony-ch520"]
+  },
+  {
+    "id": "EXA0226",
+    "slice": "exact_products",
+    "query": "Sony WH-CH520 wireless best price",
+    "expectedIds": ["sony-ch520"],
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "EXA0227",
+    "slice": "exact_products",
+    "query": "Nokia 105 keypad phone best price",
+    "expectedIds": ["nokia-105"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "EXA0228",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "Itel Ace 2 feature phone best price",
+    "expectedIds": ["itel-ace2"],
+    "forbiddenIds": ["moto-g06"]
+  },
+  {
+    "id": "EXA0229",
+    "slice": "exact_products",
+    "query": "Lava A1 keypad mobile best price",
+    "expectedIds": ["lava-a1"],
+    "forbiddenIds": ["nokia-105"]
+  },
+  {
+    "id": "EXA0230",
+    "slice": "exact_products",
+    "holdout": true,
+    "query": "JioBharat V2 4G phone best price",
+    "expectedIds": ["jiobharat-v2"]
+  },
+  {
+    "id": "BUD0231",
+    "slice": "budget_alternatives",
+    "query": "Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0232",
+    "slice": "budget_alternatives",
+    "query": "Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0233",
+    "slice": "budget_alternatives",
+    "query": "phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0234",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0235",
+    "slice": "budget_alternatives",
+    "query": "Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0236",
+    "slice": "budget_alternatives",
+    "query": "cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0237",
+    "slice": "budget_alternatives",
+    "query": "best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0238",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0239",
+    "slice": "budget_alternatives",
+    "query": "laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0240",
+    "slice": "budget_alternatives",
+    "query": "laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0241",
+    "slice": "budget_alternatives",
+    "query": "laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0242",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0243",
+    "slice": "budget_alternatives",
+    "query": "dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0244",
+    "slice": "budget_alternatives",
+    "query": "show Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0245",
+    "slice": "budget_alternatives",
+    "query": "show Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0246",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "show phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0247",
+    "slice": "budget_alternatives",
+    "query": "show mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0248",
+    "slice": "budget_alternatives",
+    "query": "show Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0249",
+    "slice": "budget_alternatives",
+    "query": "show cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0250",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "show best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0251",
+    "slice": "budget_alternatives",
+    "query": "show cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0252",
+    "slice": "budget_alternatives",
+    "query": "show laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0253",
+    "slice": "budget_alternatives",
+    "query": "show laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0254",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "show laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0255",
+    "slice": "budget_alternatives",
+    "query": "show best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0256",
+    "slice": "budget_alternatives",
+    "query": "show dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0257",
+    "slice": "budget_alternatives",
+    "query": "find Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0258",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "find Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0259",
+    "slice": "budget_alternatives",
+    "query": "find phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0260",
+    "slice": "budget_alternatives",
+    "query": "find mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0261",
+    "slice": "budget_alternatives",
+    "query": "find Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0262",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "find cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0263",
+    "slice": "budget_alternatives",
+    "query": "find best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0264",
+    "slice": "budget_alternatives",
+    "query": "find cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0265",
+    "slice": "budget_alternatives",
+    "query": "find laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0266",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "find laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0267",
+    "slice": "budget_alternatives",
+    "query": "find laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0268",
+    "slice": "budget_alternatives",
+    "query": "find best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0269",
+    "slice": "budget_alternatives",
+    "query": "find dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0270",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "best Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0271",
+    "slice": "budget_alternatives",
+    "query": "best Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0272",
+    "slice": "budget_alternatives",
+    "query": "best phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0273",
+    "slice": "budget_alternatives",
+    "query": "best mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0274",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "best Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0275",
+    "slice": "budget_alternatives",
+    "query": "best cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0276",
+    "slice": "budget_alternatives",
+    "query": "best best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0277",
+    "slice": "budget_alternatives",
+    "query": "best cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0278",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "best laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0279",
+    "slice": "budget_alternatives",
+    "query": "best laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0280",
+    "slice": "budget_alternatives",
+    "query": "best laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0281",
+    "slice": "budget_alternatives",
+    "query": "best best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0282",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "best dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0283",
+    "slice": "budget_alternatives",
+    "query": "top Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0284",
+    "slice": "budget_alternatives",
+    "query": "top Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0285",
+    "slice": "budget_alternatives",
+    "query": "top phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0286",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "top mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0287",
+    "slice": "budget_alternatives",
+    "query": "top Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0288",
+    "slice": "budget_alternatives",
+    "query": "top cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0289",
+    "slice": "budget_alternatives",
+    "query": "top best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0290",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "top cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0291",
+    "slice": "budget_alternatives",
+    "query": "top laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0292",
+    "slice": "budget_alternatives",
+    "query": "top laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0293",
+    "slice": "budget_alternatives",
+    "query": "top laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0294",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "top best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0295",
+    "slice": "budget_alternatives",
+    "query": "top dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0296",
+    "slice": "budget_alternatives",
+    "query": "affordable Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0297",
+    "slice": "budget_alternatives",
+    "query": "affordable Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0298",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "affordable phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0299",
+    "slice": "budget_alternatives",
+    "query": "affordable mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0300",
+    "slice": "budget_alternatives",
+    "query": "affordable Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0301",
+    "slice": "budget_alternatives",
+    "query": "affordable cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0302",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "affordable best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0303",
+    "slice": "budget_alternatives",
+    "query": "affordable cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0304",
+    "slice": "budget_alternatives",
+    "query": "affordable laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0305",
+    "slice": "budget_alternatives",
+    "query": "affordable laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0306",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "affordable laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0307",
+    "slice": "budget_alternatives",
+    "query": "affordable best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0308",
+    "slice": "budget_alternatives",
+    "query": "affordable dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0309",
+    "slice": "budget_alternatives",
+    "query": "get Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0310",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "get Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0311",
+    "slice": "budget_alternatives",
+    "query": "get phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0312",
+    "slice": "budget_alternatives",
+    "query": "get mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0313",
+    "slice": "budget_alternatives",
+    "query": "get Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0314",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "get cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0315",
+    "slice": "budget_alternatives",
+    "query": "get best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0316",
+    "slice": "budget_alternatives",
+    "query": "get cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0317",
+    "slice": "budget_alternatives",
+    "query": "get laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0318",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "get laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0319",
+    "slice": "budget_alternatives",
+    "query": "get laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0320",
+    "slice": "budget_alternatives",
+    "query": "get best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0321",
+    "slice": "budget_alternatives",
+    "query": "get dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0322",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "check Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0323",
+    "slice": "budget_alternatives",
+    "query": "check Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0324",
+    "slice": "budget_alternatives",
+    "query": "check phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0325",
+    "slice": "budget_alternatives",
+    "query": "check mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0326",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "check Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0327",
+    "slice": "budget_alternatives",
+    "query": "check cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0328",
+    "slice": "budget_alternatives",
+    "query": "check best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0329",
+    "slice": "budget_alternatives",
+    "query": "check cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0330",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "check laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0331",
+    "slice": "budget_alternatives",
+    "query": "check laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0332",
+    "slice": "budget_alternatives",
+    "query": "check laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0333",
+    "slice": "budget_alternatives",
+    "query": "check best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0334",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "check dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0335",
+    "slice": "budget_alternatives",
+    "query": "compare Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0336",
+    "slice": "budget_alternatives",
+    "query": "compare Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0337",
+    "slice": "budget_alternatives",
+    "query": "compare phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0338",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "compare mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0339",
+    "slice": "budget_alternatives",
+    "query": "compare Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0340",
+    "slice": "budget_alternatives",
+    "query": "compare cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0341",
+    "slice": "budget_alternatives",
+    "query": "compare best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0342",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "compare cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0343",
+    "slice": "budget_alternatives",
+    "query": "compare laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0344",
+    "slice": "budget_alternatives",
+    "query": "compare laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0345",
+    "slice": "budget_alternatives",
+    "query": "compare laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0346",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "compare best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0347",
+    "slice": "budget_alternatives",
+    "query": "compare dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "BUD0348",
+    "slice": "budget_alternatives",
+    "query": "need Sony mobiles under ₹2,000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-xm5", "sony-case"]
+  },
+  {
+    "id": "BUD0349",
+    "slice": "budget_alternatives",
+    "query": "need Sony phone under Rs 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0350",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "need phones under 2k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["redmi-a3", "sony-case"]
+  },
+  {
+    "id": "BUD0351",
+    "slice": "budget_alternatives",
+    "query": "need mobile under 2000 rupees",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0352",
+    "slice": "budget_alternatives",
+    "query": "need Apple iphone under 15000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000,
+    "forbiddenIds": ["sony-ch520", "sony-case"]
+  },
+  {
+    "id": "BUD0353",
+    "slice": "budget_alternatives",
+    "query": "need cheapest smartphone under 10k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "BUD0354",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "need best phone under 15 thousand",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1500000
+  },
+  {
+    "id": "BUD0355",
+    "slice": "budget_alternatives",
+    "query": "need cheapest and best phone",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "BUD0356",
+    "slice": "budget_alternatives",
+    "query": "need laptop under 40 thousand",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 4000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0357",
+    "slice": "budget_alternatives",
+    "query": "need laptop under 0.5 lakh",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "BUD0358",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "need laptop between 35k and 75k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 7500000
+  },
+  {
+    "id": "BUD0359",
+    "slice": "budget_alternatives",
+    "query": "need best headphones under 3k",
+    "expectedCategory": "audio",
+    "maxPaisePrimary": 300000,
+    "forbiddenIds": ["sony-xm5"]
+  },
+  {
+    "id": "BUD0360",
+    "slice": "budget_alternatives",
+    "holdout": true,
+    "query": "need dining table below 30k",
+    "expectedCategory": "furniture",
+    "maxPaisePrimary": 3000000,
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "UNU0361",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0362",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage phone",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0363",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0364",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "64 GB RAM 16 GB SSD notebook",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0365",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0366",
+    "slice": "unusual_specs",
+    "query": "laptop 16gb ram 512gb ssd",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0367",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0368",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 32gb ram 1tb ssd",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0369",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0370",
+    "slice": "unusual_specs",
+    "query": "16/512 laptop under 60000",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0371",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop india",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0372",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "128 GB RAM, 64 GB storage phone india",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0373",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile india",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0374",
+    "slice": "unusual_specs",
+    "query": "64 GB RAM 16 GB SSD notebook india",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0375",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone india",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0376",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 16gb ram 512gb ssd india",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0377",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom india",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0378",
+    "slice": "unusual_specs",
+    "query": "laptop 32gb ram 1tb ssd india",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0379",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k india",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0380",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "16/512 laptop under 60000 india",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0381",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop price",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0382",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage phone price",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0383",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile price",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0384",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "64 GB RAM 16 GB SSD notebook price",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0385",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone price",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0386",
+    "slice": "unusual_specs",
+    "query": "laptop 16gb ram 512gb ssd price",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0387",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom price",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0388",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 32gb ram 1tb ssd price",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0389",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k price",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0390",
+    "slice": "unusual_specs",
+    "query": "16/512 laptop under 60000 price",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0391",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop online",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0392",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "128 GB RAM, 64 GB storage phone online",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0393",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile online",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0394",
+    "slice": "unusual_specs",
+    "query": "64 GB RAM 16 GB SSD notebook online",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0395",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone online",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0396",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 16gb ram 512gb ssd online",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0397",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom online",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0398",
+    "slice": "unusual_specs",
+    "query": "laptop 32gb ram 1tb ssd online",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0399",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k online",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0400",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "16/512 laptop under 60000 online",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0401",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop comparison",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0402",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage phone comparison",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0403",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile comparison",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0404",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "64 GB RAM 16 GB SSD notebook comparison",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0405",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone comparison",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0406",
+    "slice": "unusual_specs",
+    "query": "laptop 16gb ram 512gb ssd comparison",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0407",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom comparison",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0408",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 32gb ram 1tb ssd comparison",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0409",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k comparison",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0410",
+    "slice": "unusual_specs",
+    "query": "16/512 laptop under 60000 comparison",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0411",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop specs",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0412",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "128 GB RAM, 64 GB storage phone specs",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0413",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile specs",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0414",
+    "slice": "unusual_specs",
+    "query": "64 GB RAM 16 GB SSD notebook specs",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0415",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone specs",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0416",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 16gb ram 512gb ssd specs",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0417",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom specs",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0418",
+    "slice": "unusual_specs",
+    "query": "laptop 32gb ram 1tb ssd specs",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0419",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k specs",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0420",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "16/512 laptop under 60000 specs",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0421",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop deals",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0422",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage phone deals",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0423",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile deals",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0424",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "64 GB RAM 16 GB SSD notebook deals",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0425",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone deals",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0426",
+    "slice": "unusual_specs",
+    "query": "laptop 16gb ram 512gb ssd deals",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0427",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom deals",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0428",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 32gb ram 1tb ssd deals",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0429",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k deals",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0430",
+    "slice": "unusual_specs",
+    "query": "16/512 laptop under 60000 deals",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "UNU0431",
+    "slice": "unusual_specs",
+    "query": "128 GB RAM, 64 GB storage laptop check",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0432",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "128 GB RAM, 64 GB storage phone check",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0433",
+    "slice": "unusual_specs",
+    "query": "256 GB RAM 32 GB ROM mobile check",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0434",
+    "slice": "unusual_specs",
+    "query": "64 GB RAM 16 GB SSD notebook check",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"],
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0435",
+    "slice": "unusual_specs",
+    "query": "512 GB RAM 128 GB storage phone check",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "UNU0436",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "laptop 16gb ram 512gb ssd check",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0437",
+    "slice": "unusual_specs",
+    "query": "phone 8gb ram 128gb rom check",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "UNU0438",
+    "slice": "unusual_specs",
+    "query": "laptop 32gb ram 1tb ssd check",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "UNU0439",
+    "slice": "unusual_specs",
+    "query": "8/128 phone under 50k check",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "UNU0440",
+    "slice": "unusual_specs",
+    "holdout": true,
+    "query": "16/512 laptop under 60000 check",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 6000000
+  },
+  {
+    "id": "DIM0441",
+    "slice": "dimensions",
+    "query": "Table 4 by 6",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0442",
+    "slice": "dimensions",
+    "query": "dining table 4 into 6",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0443",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0444",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "table 122 x 183 cm",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0445",
+    "slice": "dimensions",
+    "query": "photo frame 4x6",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0446",
+    "slice": "dimensions",
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0447",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0448",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "6x4 table ft",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0449",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0450",
+    "slice": "dimensions",
+    "query": "folding table 3 by 5 ft",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0451",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 size",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0452",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "dining table 4 into 6 size",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0453",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches size",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0454",
+    "slice": "dimensions",
+    "query": "table 122 x 183 cm size",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0455",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 size",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0456",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0457",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0458",
+    "slice": "dimensions",
+    "query": "6x4 table ft size",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0459",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft size",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0460",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "folding table 3 by 5 ft size",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0461",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 wooden",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0462",
+    "slice": "dimensions",
+    "query": "dining table 4 into 6 wooden",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0463",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches wooden",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0464",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "table 122 x 183 cm wooden",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0465",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 wooden",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0466",
+    "slice": "dimensions",
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0467",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0468",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "6x4 table ft wooden",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0469",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft wooden",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0470",
+    "slice": "dimensions",
+    "query": "folding table 3 by 5 ft wooden",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0471",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 new",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0472",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "dining table 4 into 6 new",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0473",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches new",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0474",
+    "slice": "dimensions",
+    "query": "table 122 x 183 cm new",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0475",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 new",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0476",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0477",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0478",
+    "slice": "dimensions",
+    "query": "6x4 table ft new",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0479",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft new",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0480",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "folding table 3 by 5 ft new",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0481",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 online",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0482",
+    "slice": "dimensions",
+    "query": "dining table 4 into 6 online",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0483",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches online",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0484",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "table 122 x 183 cm online",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0485",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 online",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0486",
+    "slice": "dimensions",
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0487",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0488",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "6x4 table ft online",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0489",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft online",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0490",
+    "slice": "dimensions",
+    "query": "folding table 3 by 5 ft online",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0491",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 price",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0492",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "dining table 4 into 6 price",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0493",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches price",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0494",
+    "slice": "dimensions",
+    "query": "table 122 x 183 cm price",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0495",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 price",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0496",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0497",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0498",
+    "slice": "dimensions",
+    "query": "6x4 table ft price",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0499",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft price",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0500",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "folding table 3 by 5 ft price",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0501",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 fit",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0502",
+    "slice": "dimensions",
+    "query": "dining table 4 into 6 fit",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0503",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches fit",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0504",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "table 122 x 183 cm fit",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0505",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 fit",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0506",
+    "slice": "dimensions",
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0507",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0508",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "6x4 table ft fit",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0509",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft fit",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0510",
+    "slice": "dimensions",
+    "query": "folding table 3 by 5 ft fit",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0511",
+    "slice": "dimensions",
+    "query": "Table 4 by 6 dimension",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6", "galaxy-tab-4-6", "table-cover-4x6", "usha-table-fan"]
+  },
+  {
+    "id": "DIM0512",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "dining table 4 into 6 dimension",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["baby-bed-4-6", "table-cover-4x6"]
+  },
+  {
+    "id": "DIM0513",
+    "slice": "dimensions",
+    "query": "study table 48x72 inches dimension",
+    "expectedIds": ["study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0514",
+    "slice": "dimensions",
+    "query": "table 122 x 183 cm dimension",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["small-pkg-table"]
+  },
+  {
+    "id": "DIM0515",
+    "slice": "dimensions",
+    "query": "photo frame 4x6 dimension",
+    "expectedIds": ["photo-frame-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "DIM0516",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["sony-xm5", "lenovo-v15"]
+  },
+  {
+    "id": "DIM0517",
+    "slice": "dimensions",
+    "query": "4 into 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "DIM0518",
+    "slice": "dimensions",
+    "query": "6x4 table ft dimension",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "DIM0519",
+    "slice": "dimensions",
+    "query": "office table 4x5.5 ft dimension",
+    "expectedIds": ["conf-table-near"],
+    "forbiddenIds": ["usha-table-fan"]
+  },
+  {
+    "id": "DIM0520",
+    "slice": "dimensions",
+    "holdout": true,
+    "query": "folding table 3 by 5 ft dimension",
+    "expectedIds": ["folding-table-3x5"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "MIS0521",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0522",
+    "slice": "misspellings_informal",
+    "query": "samsang galxy s24 fe",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0523",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0524",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "badhiya lpatop 50k tak",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0525",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0526",
+    "slice": "misspellings_informal",
+    "query": "chota mobile under 2 hazar",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0527",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0528",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "motorla phone budget",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0529",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0530",
+    "slice": "misspellings_informal",
+    "query": "study tabel 4x6 feet",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0531",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb pls",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0532",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "samsang galxy s24 fe pls",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0533",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche pls",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0534",
+    "slice": "misspellings_informal",
+    "query": "badhiya lpatop 50k tak pls",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0535",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 pls",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0536",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "chota mobile under 2 hazar pls",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0537",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony pls",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0538",
+    "slice": "misspellings_informal",
+    "query": "motorla phone budget pls",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0539",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb pls",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0540",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "study tabel 4x6 feet pls",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0541",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb chahiye",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0542",
+    "slice": "misspellings_informal",
+    "query": "samsang galxy s24 fe chahiye",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0543",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche chahiye",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0544",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "badhiya lpatop 50k tak chahiye",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0545",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 chahiye",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0546",
+    "slice": "misspellings_informal",
+    "query": "chota mobile under 2 hazar chahiye",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0547",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony chahiye",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0548",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "motorla phone budget chahiye",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0549",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb chahiye",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0550",
+    "slice": "misspellings_informal",
+    "query": "study tabel 4x6 feet chahiye",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0551",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb price",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0552",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "samsang galxy s24 fe price",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0553",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche price",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0554",
+    "slice": "misspellings_informal",
+    "query": "badhiya lpatop 50k tak price",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0555",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 price",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0556",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "chota mobile under 2 hazar price",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0557",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony price",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0558",
+    "slice": "misspellings_informal",
+    "query": "motorla phone budget price",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0559",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb price",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0560",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "study tabel 4x6 feet price",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0561",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb wala",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0562",
+    "slice": "misspellings_informal",
+    "query": "samsang galxy s24 fe wala",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0563",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche wala",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0564",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "badhiya lpatop 50k tak wala",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0565",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 wala",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0566",
+    "slice": "misspellings_informal",
+    "query": "chota mobile under 2 hazar wala",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0567",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony wala",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0568",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "motorla phone budget wala",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0569",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb wala",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0570",
+    "slice": "misspellings_informal",
+    "query": "study tabel 4x6 feet wala",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0571",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb best",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0572",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "samsang galxy s24 fe best",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0573",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche best",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0574",
+    "slice": "misspellings_informal",
+    "query": "badhiya lpatop 50k tak best",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0575",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 best",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0576",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "chota mobile under 2 hazar best",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0577",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony best",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0578",
+    "slice": "misspellings_informal",
+    "query": "motorla phone budget best",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0579",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb best",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0580",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "study tabel 4x6 feet best",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0581",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb india",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0582",
+    "slice": "misspellings_informal",
+    "query": "samsang galxy s24 fe india",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0583",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche india",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0584",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "badhiya lpatop 50k tak india",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0585",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 india",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0586",
+    "slice": "misspellings_informal",
+    "query": "chota mobile under 2 hazar india",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0587",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony india",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0588",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "motorla phone budget india",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0589",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb india",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0590",
+    "slice": "misspellings_informal",
+    "query": "study tabel 4x6 feet india",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0591",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb dikhao",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0592",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "samsang galxy s24 fe dikhao",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0593",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche dikhao",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0594",
+    "slice": "misspellings_informal",
+    "query": "badhiya lpatop 50k tak dikhao",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0595",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 dikhao",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0596",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "chota mobile under 2 hazar dikhao",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0597",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony dikhao",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0598",
+    "slice": "misspellings_informal",
+    "query": "motorla phone budget dikhao",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0599",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb dikhao",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0600",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "study tabel 4x6 feet dikhao",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0601",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb fast",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0602",
+    "slice": "misspellings_informal",
+    "query": "samsang galxy s24 fe fast",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0603",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche fast",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0604",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "badhiya lpatop 50k tak fast",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0605",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 fast",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0606",
+    "slice": "misspellings_informal",
+    "query": "chota mobile under 2 hazar fast",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0607",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony fast",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0608",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "motorla phone budget fast",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0609",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb fast",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0610",
+    "slice": "misspellings_informal",
+    "query": "study tabel 4x6 feet fast",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "MIS0611",
+    "slice": "misspellings_informal",
+    "query": "iphne 15 pro max 256gb compare",
+    "expectedIds": ["iphone-15-pm-256"]
+  },
+  {
+    "id": "MIS0612",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "samsang galxy s24 fe compare",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "MIS0613",
+    "slice": "misspellings_informal",
+    "query": "sasta phone 2k ke niche compare",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0614",
+    "slice": "misspellings_informal",
+    "query": "badhiya lpatop 50k tak compare",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000
+  },
+  {
+    "id": "MIS0615",
+    "slice": "misspellings_informal",
+    "query": "keypd phne nokia 105 compare",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "MIS0616",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "chota mobile under 2 hazar compare",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "MIS0617",
+    "slice": "misspellings_informal",
+    "query": "headphne wireles sony compare",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "MIS0618",
+    "slice": "misspellings_informal",
+    "query": "motorla phone budget compare",
+    "expectedCategory": "phones"
+  },
+  {
+    "id": "MIS0619",
+    "slice": "misspellings_informal",
+    "query": "lenevo thinkpd 16gb compare",
+    "expectedIds": ["lenovo-thinkpad-16"]
+  },
+  {
+    "id": "MIS0620",
+    "slice": "misspellings_informal",
+    "holdout": true,
+    "query": "study tabel 4x6 feet compare",
+    "expectedIds": ["study-table-48x72", "dining-table-4x6"]
+  },
+  {
+    "id": "ACC0621",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0622",
+    "slice": "accessories_misleading",
+    "query": "laptop backpack bag",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0623",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0624",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "Usha table fan",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0625",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0626",
+    "slice": "accessories_misleading",
+    "query": "phones excluding cases",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0627",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0628",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "iphone 16 smartphone",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0629",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0630",
+    "slice": "accessories_misleading",
+    "query": "computer laptop 16gb",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0631",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case india",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0632",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "laptop backpack bag india",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0633",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover india",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0634",
+    "slice": "accessories_misleading",
+    "query": "Usha table fan india",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0635",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure india",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0636",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "phones excluding cases india",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0637",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones india",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0638",
+    "slice": "accessories_misleading",
+    "query": "iphone 16 smartphone india",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0639",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware india",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0640",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "computer laptop 16gb india",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0641",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case online",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0642",
+    "slice": "accessories_misleading",
+    "query": "laptop backpack bag online",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0643",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover online",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0644",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "Usha table fan online",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0645",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure online",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0646",
+    "slice": "accessories_misleading",
+    "query": "phones excluding cases online",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0647",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones online",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0648",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "iphone 16 smartphone online",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0649",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware online",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0650",
+    "slice": "accessories_misleading",
+    "query": "computer laptop 16gb online",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0651",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case verified",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0652",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "laptop backpack bag verified",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0653",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover verified",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0654",
+    "slice": "accessories_misleading",
+    "query": "Usha table fan verified",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0655",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure verified",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0656",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "phones excluding cases verified",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0657",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones verified",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0658",
+    "slice": "accessories_misleading",
+    "query": "iphone 16 smartphone verified",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0659",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware verified",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0660",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "computer laptop 16gb verified",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0661",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case compare",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0662",
+    "slice": "accessories_misleading",
+    "query": "laptop backpack bag compare",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0663",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover compare",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0664",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "Usha table fan compare",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0665",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure compare",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0666",
+    "slice": "accessories_misleading",
+    "query": "phones excluding cases compare",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0667",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones compare",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0668",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "iphone 16 smartphone compare",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0669",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware compare",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0670",
+    "slice": "accessories_misleading",
+    "query": "computer laptop 16gb compare",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0671",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case exact",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0672",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "laptop backpack bag exact",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0673",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover exact",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0674",
+    "slice": "accessories_misleading",
+    "query": "Usha table fan exact",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0675",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure exact",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0676",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "phones excluding cases exact",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0677",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones exact",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0678",
+    "slice": "accessories_misleading",
+    "query": "iphone 16 smartphone exact",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0679",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware exact",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0680",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "computer laptop 16gb exact",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0681",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case price",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0682",
+    "slice": "accessories_misleading",
+    "query": "laptop backpack bag price",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0683",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover price",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0684",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "Usha table fan price",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0685",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure price",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0686",
+    "slice": "accessories_misleading",
+    "query": "phones excluding cases price",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0687",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones price",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0688",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "iphone 16 smartphone price",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0689",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware price",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0690",
+    "slice": "accessories_misleading",
+    "query": "computer laptop 16gb price",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ACC0691",
+    "slice": "accessories_misleading",
+    "query": "Sony phone case genuine",
+    "expectedIds": ["sony-case"],
+    "forbiddenIds": ["sony-xperia-1vi"]
+  },
+  {
+    "id": "ACC0692",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "laptop backpack bag genuine",
+    "expectedIds": ["laptop-bag"],
+    "forbiddenIds": ["lenovo-v15"]
+  },
+  {
+    "id": "ACC0693",
+    "slice": "accessories_misleading",
+    "query": "4x6 table cover genuine",
+    "expectedIds": ["table-cover-4x6"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0694",
+    "slice": "accessories_misleading",
+    "query": "Usha table fan genuine",
+    "expectedIds": ["usha-table-fan"],
+    "forbiddenIds": ["dining-table-4x6"]
+  },
+  {
+    "id": "ACC0695",
+    "slice": "accessories_misleading",
+    "query": "server rack cabinet enclosure genuine",
+    "expectedIds": ["rack-cab-42u"],
+    "forbiddenIds": []
+  },
+  {
+    "id": "ACC0696",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "phones excluding cases genuine",
+    "expectedCategory": "phones",
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0697",
+    "slice": "accessories_misleading",
+    "query": "4k sony tv not headphones genuine",
+    "expectedCategory": "tvs",
+    "forbiddenIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "ACC0698",
+    "slice": "accessories_misleading",
+    "query": "iphone 16 smartphone genuine",
+    "expectedIds": ["iphone-16-128"],
+    "forbiddenIds": ["sony-case"]
+  },
+  {
+    "id": "ACC0699",
+    "slice": "accessories_misleading",
+    "query": "rack server hardware genuine",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ACC0700",
+    "slice": "accessories_misleading",
+    "holdout": true,
+    "query": "computer laptop 16gb genuine",
+    "expectedCategory": "laptops",
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "ENT0701",
+    "slice": "enterprise_hardware",
+    "query": "rack server",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0702",
+    "slice": "enterprise_hardware",
+    "query": "AI server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0703",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0704",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0705",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0706",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0707",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0708",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0709",
+    "slice": "enterprise_hardware",
+    "query": "rack server india",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0710",
+    "slice": "enterprise_hardware",
+    "query": "AI server india",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0711",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge india",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0712",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation india",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0713",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server india",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0714",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit india",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0715",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute india",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0716",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server india",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0717",
+    "slice": "enterprise_hardware",
+    "query": "rack server enterprise",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0718",
+    "slice": "enterprise_hardware",
+    "query": "AI server enterprise",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0719",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge enterprise",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0720",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation enterprise",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0721",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server enterprise",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0722",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit enterprise",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0723",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute enterprise",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0724",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server enterprise",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0725",
+    "slice": "enterprise_hardware",
+    "query": "rack server xeon",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0726",
+    "slice": "enterprise_hardware",
+    "query": "AI server xeon",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0727",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge xeon",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0728",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation xeon",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0729",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server xeon",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0730",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit xeon",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0731",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute xeon",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0732",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server xeon",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0733",
+    "slice": "enterprise_hardware",
+    "query": "rack server config",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0734",
+    "slice": "enterprise_hardware",
+    "query": "AI server config",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0735",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge config",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0736",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation config",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0737",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server config",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0738",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit config",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0739",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute config",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0740",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server config",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0741",
+    "slice": "enterprise_hardware",
+    "query": "rack server price",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0742",
+    "slice": "enterprise_hardware",
+    "query": "AI server price",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0743",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge price",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0744",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation price",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0745",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server price",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0746",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit price",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0747",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute price",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0748",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server price",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0749",
+    "slice": "enterprise_hardware",
+    "query": "rack server buy",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0750",
+    "slice": "enterprise_hardware",
+    "query": "AI server buy",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0751",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge buy",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0752",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation buy",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0753",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server buy",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0754",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit buy",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0755",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute buy",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0756",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server buy",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0757",
+    "slice": "enterprise_hardware",
+    "query": "rack server compare",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0758",
+    "slice": "enterprise_hardware",
+    "query": "AI server compare",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0759",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge compare",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0760",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation compare",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0761",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server compare",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0762",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit compare",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0763",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute compare",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0764",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server compare",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0765",
+    "slice": "enterprise_hardware",
+    "query": "rack server spec",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0766",
+    "slice": "enterprise_hardware",
+    "query": "AI server spec",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0767",
+    "slice": "enterprise_hardware",
+    "query": "tower server Dell PowerEdge spec",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0768",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "GPU workstation Lenovo ThinkStation spec",
+    "expectedIds": ["lenovo-p3-ws"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0769",
+    "slice": "enterprise_hardware",
+    "query": "HPE ProLiant DL380 rack server spec",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["rack-cab-42u"]
+  },
+  {
+    "id": "ENT0770",
+    "slice": "enterprise_hardware",
+    "query": "NVIDIA Jetson Orin AI kit spec",
+    "expectedIds": ["jetson-orin"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0771",
+    "slice": "enterprise_hardware",
+    "query": "ASUS NUC mini pc compute spec",
+    "expectedIds": ["asus-nuc-14"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "ENT0772",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "deep learning AI compute server spec",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0773",
+    "slice": "enterprise_hardware",
+    "query": "rack server server",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "ENT0774",
+    "slice": "enterprise_hardware",
+    "query": "AI server server",
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"],
+    "requireDisambiguation": true
+  },
+  {
+    "id": "ENT0775",
+    "slice": "enterprise_hardware",
+    "holdout": true,
+    "query": "tower server Dell PowerEdge server",
+    "expectedIds": ["dell-poweredge-t160"],
+    "forbiddenIds": ["cctv-rack-1u"]
+  },
+  {
+    "id": "NAT0776",
+    "slice": "natural_language",
+    "query": "laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0777",
+    "slice": "natural_language",
+    "query": "best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0778",
+    "slice": "natural_language",
+    "query": "noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0779",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0780",
+    "slice": "natural_language",
+    "query": "lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0781",
+    "slice": "natural_language",
+    "query": "simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0782",
+    "slice": "natural_language",
+    "query": "daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0783",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0784",
+    "slice": "natural_language",
+    "query": "running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0785",
+    "slice": "natural_language",
+    "query": "gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0786",
+    "slice": "natural_language",
+    "query": "looking for a laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0787",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "looking for a best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0788",
+    "slice": "natural_language",
+    "query": "looking for a noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0789",
+    "slice": "natural_language",
+    "query": "looking for a large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0790",
+    "slice": "natural_language",
+    "query": "looking for a lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0791",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "looking for a simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0792",
+    "slice": "natural_language",
+    "query": "looking for a daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0793",
+    "slice": "natural_language",
+    "query": "looking for a insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0794",
+    "slice": "natural_language",
+    "query": "looking for a running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0795",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "looking for a gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0796",
+    "slice": "natural_language",
+    "query": "suggest a laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0797",
+    "slice": "natural_language",
+    "query": "suggest a best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0798",
+    "slice": "natural_language",
+    "query": "suggest a noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0799",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "suggest a large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0800",
+    "slice": "natural_language",
+    "query": "suggest a lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0801",
+    "slice": "natural_language",
+    "query": "suggest a simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0802",
+    "slice": "natural_language",
+    "query": "suggest a daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0803",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "suggest a insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0804",
+    "slice": "natural_language",
+    "query": "suggest a running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0805",
+    "slice": "natural_language",
+    "query": "suggest a gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0806",
+    "slice": "natural_language",
+    "query": "recommend laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0807",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "recommend best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0808",
+    "slice": "natural_language",
+    "query": "recommend noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0809",
+    "slice": "natural_language",
+    "query": "recommend large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0810",
+    "slice": "natural_language",
+    "query": "recommend lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0811",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "recommend simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0812",
+    "slice": "natural_language",
+    "query": "recommend daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0813",
+    "slice": "natural_language",
+    "query": "recommend insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0814",
+    "slice": "natural_language",
+    "query": "recommend running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0815",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "recommend gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0816",
+    "slice": "natural_language",
+    "query": "help me find laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0817",
+    "slice": "natural_language",
+    "query": "help me find best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0818",
+    "slice": "natural_language",
+    "query": "help me find noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0819",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "help me find large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0820",
+    "slice": "natural_language",
+    "query": "help me find lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0821",
+    "slice": "natural_language",
+    "query": "help me find simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0822",
+    "slice": "natural_language",
+    "query": "help me find daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0823",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "help me find insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0824",
+    "slice": "natural_language",
+    "query": "help me find running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0825",
+    "slice": "natural_language",
+    "query": "help me find gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0826",
+    "slice": "natural_language",
+    "query": "i want a laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0827",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "i want a best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0828",
+    "slice": "natural_language",
+    "query": "i want a noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0829",
+    "slice": "natural_language",
+    "query": "i want a large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0830",
+    "slice": "natural_language",
+    "query": "i want a lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0831",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "i want a simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0832",
+    "slice": "natural_language",
+    "query": "i want a daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0833",
+    "slice": "natural_language",
+    "query": "i want a insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0834",
+    "slice": "natural_language",
+    "query": "i want a running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0835",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "i want a gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0836",
+    "slice": "natural_language",
+    "query": "show me laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0837",
+    "slice": "natural_language",
+    "query": "show me best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0838",
+    "slice": "natural_language",
+    "query": "show me noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0839",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "show me large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0840",
+    "slice": "natural_language",
+    "query": "show me lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0841",
+    "slice": "natural_language",
+    "query": "show me simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0842",
+    "slice": "natural_language",
+    "query": "show me daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0843",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "show me insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0844",
+    "slice": "natural_language",
+    "query": "show me running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0845",
+    "slice": "natural_language",
+    "query": "show me gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0846",
+    "slice": "natural_language",
+    "query": "best option for laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0847",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "best option for best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0848",
+    "slice": "natural_language",
+    "query": "best option for noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0849",
+    "slice": "natural_language",
+    "query": "best option for large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0850",
+    "slice": "natural_language",
+    "query": "best option for lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0851",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "best option for simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0852",
+    "slice": "natural_language",
+    "query": "best option for daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0853",
+    "slice": "natural_language",
+    "query": "best option for insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0854",
+    "slice": "natural_language",
+    "query": "best option for running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0855",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "best option for gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0856",
+    "slice": "natural_language",
+    "query": "need laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0857",
+    "slice": "natural_language",
+    "query": "need best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0858",
+    "slice": "natural_language",
+    "query": "need noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0859",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "need large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0860",
+    "slice": "natural_language",
+    "query": "need lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0861",
+    "slice": "natural_language",
+    "query": "need simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0862",
+    "slice": "natural_language",
+    "query": "need daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0863",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "need insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0864",
+    "slice": "natural_language",
+    "query": "need running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0865",
+    "slice": "natural_language",
+    "query": "need gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "NAT0866",
+    "slice": "natural_language",
+    "query": "which laptop for coding and light gaming under 50k",
+    "expectedCategory": "laptops",
+    "maxPaisePrimary": 5000000,
+    "forbiddenIds": ["laptop-bag"]
+  },
+  {
+    "id": "NAT0867",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "which best phone for students and parents under 10000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 1000000
+  },
+  {
+    "id": "NAT0868",
+    "slice": "natural_language",
+    "query": "which noise cancelling headphones for office calls and travel",
+    "expectedCategory": "audio",
+    "expectedIds": ["sony-xm5", "sony-ch520"]
+  },
+  {
+    "id": "NAT0869",
+    "slice": "natural_language",
+    "query": "which large wooden dining table for 6 people",
+    "expectedCategory": "furniture",
+    "expectedIds": ["dining-table-4x6"],
+    "forbiddenIds": ["table-cover-4x6"]
+  },
+  {
+    "id": "NAT0870",
+    "slice": "natural_language",
+    "query": "which lightweight laptop for video editing 32gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["hp-victus-32", "macbook-pro-64"]
+  },
+  {
+    "id": "NAT0871",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "which simple keypad mobile with long battery under 2000",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 200000
+  },
+  {
+    "id": "NAT0872",
+    "slice": "natural_language",
+    "query": "which daily kettle for boiling water 1.5l",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "NAT0873",
+    "slice": "natural_language",
+    "query": "which insulated water flask bottle",
+    "expectedIds": ["milton-bottle"]
+  },
+  {
+    "id": "NAT0874",
+    "slice": "natural_language",
+    "query": "which running shoes sports sneaker",
+    "expectedIds": ["nike-airmax-270"]
+  },
+  {
+    "id": "NAT0875",
+    "slice": "natural_language",
+    "holdout": true,
+    "query": "which gaming workstation laptop high ram 64gb",
+    "expectedCategory": "laptops",
+    "expectedIds": ["macbook-pro-64", "hp-victus-32"]
+  },
+  {
+    "id": "CRO0876",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0877",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0878",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0879",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0880",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0881",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0882",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0883",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0884",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart india",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0885",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price india",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0886",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price india",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0887",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon india",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0888",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores india",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0889",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store india",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0890",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon india",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0891",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price india",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0892",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart best offer",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0893",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price best offer",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0894",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price best offer",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0895",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon best offer",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0896",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores best offer",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0897",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store best offer",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0898",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon best offer",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0899",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price best offer",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0900",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart compare",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0901",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price compare",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0902",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price compare",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0903",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon compare",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0904",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores compare",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0905",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store compare",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0906",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon compare",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0907",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price compare",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0908",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart in stock",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0909",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price in stock",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0910",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price in stock",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0911",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon in stock",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0912",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores in stock",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0913",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store in stock",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0914",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon in stock",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0915",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price in stock",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0916",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart check",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0917",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price check",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0918",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price check",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0919",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon check",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0920",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores check",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0921",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store check",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0922",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon check",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0923",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price check",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0924",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart today",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0925",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price today",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0926",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price today",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0927",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon today",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0928",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores today",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0929",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store today",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0930",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon today",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0931",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price today",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0932",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart verified",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0933",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price verified",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0934",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price verified",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0935",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon verified",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0936",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores verified",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0937",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store verified",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0938",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon verified",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0939",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price verified",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0940",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart online",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0941",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price online",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0942",
+    "slice": "cross_retailer",
+    "query": "Sony WH-1000XM5 Croma price online",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "CRO0943",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Nokia 105 on JioMart and Amazon online",
+    "expectedIds": ["nokia-105"]
+  },
+  {
+    "id": "CRO0944",
+    "slice": "cross_retailer",
+    "query": "iPhone 16 price comparison stores online",
+    "expectedIds": ["iphone-16-128"]
+  },
+  {
+    "id": "CRO0945",
+    "slice": "cross_retailer",
+    "query": "Redmi A3 64GB lowest store online",
+    "expectedIds": ["redmi-a3"]
+  },
+  {
+    "id": "CRO0946",
+    "slice": "cross_retailer",
+    "query": "boAt Airdopes 141 Flipkart vs Amazon online",
+    "expectedIds": ["boat-airdopes-141"]
+  },
+  {
+    "id": "CRO0947",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Prestige kettle all stores price online",
+    "expectedIds": ["prestige-kettle"]
+  },
+  {
+    "id": "CRO0948",
+    "slice": "cross_retailer",
+    "query": "Galaxy S24 FE 128GB on Flipkart deal",
+    "expectedIds": ["s24-fe-128-graphite"]
+  },
+  {
+    "id": "CRO0949",
+    "slice": "cross_retailer",
+    "query": "Samsung S24 FE Amazon vs Flipkart price deal",
+    "expectedIds": ["s24-fe-128-graphite", "s24-fe-256-graphite"]
+  },
+  {
+    "id": "CRO0950",
+    "slice": "cross_retailer",
+    "holdout": true,
+    "query": "Sony WH-1000XM5 Croma price deal",
+    "expectedIds": ["sony-xm5"]
+  },
+  {
+    "id": "AMB0951",
+    "slice": "ambiguous_adversarial",
+    "query": "128 GB RAM, 120, 64 GB storage",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0952",
+    "slice": "ambiguous_adversarial",
+    "query": "4 by 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0953",
+    "slice": "ambiguous_adversarial",
+    "query": "AI server",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0954",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "cheapest iphone under ₹100",
+    "expectedCategory": "phones",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0955",
+    "slice": "ambiguous_adversarial",
+    "query": "table 4 by 6 or 48x72",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "AMB0956",
+    "slice": "ambiguous_adversarial",
+    "query": "apple 512gb ram 8gb storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "AMB0957",
+    "slice": "ambiguous_adversarial",
+    "query": "sony mobile phone rs 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-case", "sony-xm5"]
+  },
+  {
+    "id": "AMB0958",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "   rack   server   hardware  ",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0959",
+    "slice": "ambiguous_adversarial",
+    "query": "laptop 16gb 0rs free",
+    "expectedCategory": "laptops",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0960",
+    "slice": "ambiguous_adversarial",
+    "query": "4x6 size",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0961",
+    "slice": "ambiguous_adversarial",
+    "query": "128 GB RAM, 120, 64 GB storage",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0962",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0963",
+    "slice": "ambiguous_adversarial",
+    "query": "AI server",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0964",
+    "slice": "ambiguous_adversarial",
+    "query": "cheapest iphone under ₹100",
+    "expectedCategory": "phones",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0965",
+    "slice": "ambiguous_adversarial",
+    "query": "table 4 by 6 or 48x72",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "AMB0966",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "apple 512gb ram 8gb storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "AMB0967",
+    "slice": "ambiguous_adversarial",
+    "query": "sony mobile phone rs 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-case", "sony-xm5"]
+  },
+  {
+    "id": "AMB0968",
+    "slice": "ambiguous_adversarial",
+    "query": "   rack   server   hardware  ",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0969",
+    "slice": "ambiguous_adversarial",
+    "query": "laptop 16gb 0rs free",
+    "expectedCategory": "laptops",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0970",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "4x6 size",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0971",
+    "slice": "ambiguous_adversarial",
+    "query": "128 GB RAM, 120, 64 GB storage",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0972",
+    "slice": "ambiguous_adversarial",
+    "query": "4 by 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0973",
+    "slice": "ambiguous_adversarial",
+    "query": "AI server",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0974",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "cheapest iphone under ₹100",
+    "expectedCategory": "phones",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0975",
+    "slice": "ambiguous_adversarial",
+    "query": "table 4 by 6 or 48x72",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "AMB0976",
+    "slice": "ambiguous_adversarial",
+    "query": "apple 512gb ram 8gb storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "AMB0977",
+    "slice": "ambiguous_adversarial",
+    "query": "sony mobile phone rs 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-case", "sony-xm5"]
+  },
+  {
+    "id": "AMB0978",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "   rack   server   hardware  ",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0979",
+    "slice": "ambiguous_adversarial",
+    "query": "laptop 16gb 0rs free",
+    "expectedCategory": "laptops",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0980",
+    "slice": "ambiguous_adversarial",
+    "query": "4x6 size",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0981",
+    "slice": "ambiguous_adversarial",
+    "query": "128 GB RAM, 120, 64 GB storage",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0982",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "4 by 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0983",
+    "slice": "ambiguous_adversarial",
+    "query": "AI server",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0984",
+    "slice": "ambiguous_adversarial",
+    "query": "cheapest iphone under ₹100",
+    "expectedCategory": "phones",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0985",
+    "slice": "ambiguous_adversarial",
+    "query": "table 4 by 6 or 48x72",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "AMB0986",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "apple 512gb ram 8gb storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "AMB0987",
+    "slice": "ambiguous_adversarial",
+    "query": "sony mobile phone rs 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-case", "sony-xm5"]
+  },
+  {
+    "id": "AMB0988",
+    "slice": "ambiguous_adversarial",
+    "query": "   rack   server   hardware  ",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0989",
+    "slice": "ambiguous_adversarial",
+    "query": "laptop 16gb 0rs free",
+    "expectedCategory": "laptops",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0990",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "4x6 size",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0991",
+    "slice": "ambiguous_adversarial",
+    "query": "128 GB RAM, 120, 64 GB storage",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0992",
+    "slice": "ambiguous_adversarial",
+    "query": "4 by 6",
+    "requireDisambiguation": true
+  },
+  {
+    "id": "AMB0993",
+    "slice": "ambiguous_adversarial",
+    "query": "AI server",
+    "requireDisambiguation": true,
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0994",
+    "slice": "ambiguous_adversarial",
+    "holdout": true,
+    "query": "cheapest iphone under ₹100",
+    "expectedCategory": "phones",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB0995",
+    "slice": "ambiguous_adversarial",
+    "query": "table 4 by 6 or 48x72",
+    "expectedIds": ["dining-table-4x6", "study-table-48x72"],
+    "forbiddenIds": ["baby-bed-4-6"]
+  },
+  {
+    "id": "AMB0996",
+    "slice": "ambiguous_adversarial",
+    "query": "apple 512gb ram 8gb storage phone",
+    "expectedCategory": "phones",
+    "requireImpossibleWarning": true
+  },
+  {
+    "id": "AMB0997",
+    "slice": "ambiguous_adversarial",
+    "query": "sony mobile phone rs 1500",
+    "expectedCategory": "phones",
+    "maxPaisePrimary": 150000,
+    "forbiddenIds": ["sony-case", "sony-xm5"]
+  },
+  {
+    "id": "AMB0998",
+    "slice": "ambiguous_adversarial",
+    "query": "   rack   server   hardware  ",
+    "expectedIds": ["hpe-dl380"],
+    "forbiddenIds": ["cctv-rack-1u", "rack-cab-42u"]
+  },
+  {
+    "id": "AMB0999",
+    "slice": "ambiguous_adversarial",
+    "query": "laptop 16gb 0rs free",
+    "expectedCategory": "laptops",
+    "allowEmpty": true
+  },
+  {
+    "id": "AMB1000",
+    "slice": "ambiguous_adversarial",
+    "query": "4x6 size",
+    "requireDisambiguation": true
+  }
+]

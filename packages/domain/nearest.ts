@@ -6,7 +6,15 @@ import type { Category, Offer, Product, Store } from './index';
 import { bundleMismatch, editDistance, normalizeQuery } from './search';
 import { knownPrice, parseQueryIntent, sameBrand, soldAt, type KnownPrice } from './query-intent';
 import { retailers, storesForCategory } from './retailers';
-import { categoryFor } from '../matching/index';
+import { categoryFor, hasPositiveCategoryEvidence } from '../matching/index';
+import { extractPhysicalMemory, stripNonPhysicalMemoryText } from './specs';
+import {
+  compareDimensions,
+  extractProductDimensions,
+  stripDimensionTokens,
+  type DimensionSpec,
+  type DimUnit,
+} from './dimensions';
 
 export type SpecQuantity = {
   /** Normalized numeric value (TB -> GB * 1024, L -> ml * 1000, kg -> g * 1000). */
@@ -14,6 +22,13 @@ export type SpecQuantity = {
   unit: 'gb' | 'ml' | 'g' | 'inch' | 'mah' | 'w' | 'hz' | 'mp' | 'mcg' | 'mg' | '%';
   role?: 'ram' | 'storage';
   raw: string;
+};
+
+export type ImpossibleSpecWarning = {
+  raw: string;
+  role?: 'ram' | 'storage';
+  reason: string;
+  suggestedRewrites: { label: string; query: string }[];
 };
 
 export type NearestQuery = {
@@ -24,6 +39,8 @@ export type NearestQuery = {
   category?: Category;
   brand?: string;
   specs: SpecQuantity[];
+  dimension?: DimensionSpec | null;
+  impossibleSpec?: ImpossibleSpecWarning | null;
   /** Non-spec identity words (brand, product line, key traits). */
   coreTokens: string[];
   /** Feature traits like ssd, gaming, wireless, 5g, oled. */
@@ -129,6 +146,9 @@ const CATEGORY_NOUN: Partial<Record<Category, string>> = {
   wearables: 'smartwatch',
   audio: 'headphones',
   monitors: 'monitor',
+  tvs: 'tv',
+  computers: 'server',
+  furniture: 'table',
   beauty: 'makeup',
   'personal-care': 'skincare',
   books: 'book',
@@ -262,7 +282,8 @@ function unitFamily(rawUnit: string): { unit: SpecQuantity['unit']; factor: numb
 
 /** Extract numeric spec quantities (with RAM vs storage role hints) from free text. */
 export function extractSpecQuantities(text: string): SpecQuantity[] {
-  const normalized = normalizeQuery(text.replace(/%/g, ' %'));
+  const cleaned = stripNonPhysicalMemoryText(text);
+  const normalized = normalizeQuery(cleaned.replace(/%/g, ' %'));
   const tokens = normalized.split(' ').filter(Boolean);
   const out: SpecQuantity[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -347,12 +368,91 @@ function displayBrand(brand: string) {
   return brand[0].toUpperCase() + brand.slice(1);
 }
 
+export function detectImpossibleSpecs(
+  specs: SpecQuantity[],
+  category?: Category,
+  brand?: string,
+): ImpossibleSpecWarning | null {
+  const ram = specs.find((s) => s.unit === 'gb' && s.role === 'ram');
+  const storage = specs.find((s) => s.unit === 'gb' && s.role === 'storage');
+  const brandPrefix = brand ? `${displayBrand(brand)} ` : '';
+
+  if (category === 'laptops' && ram && ram.value > 128) {
+    return {
+      raw: ram.raw,
+      role: 'ram',
+      reason: `No verified consumer laptop listings combine ${ram.raw.toUpperCase()} RAM (typical laptops ship with 8–64 GB RAM; 128 GB+ memory is primarily found in workstations and servers). Showing closest real laptops.`,
+      suggestedRewrites: [
+        {
+          label: '16 GB RAM / 512 GB SSD',
+          query: `${brandPrefix}laptop 16gb ram 512gb ssd`.trim(),
+        },
+        { label: '32 GB RAM / 1 TB SSD', query: `${brandPrefix}laptop 32gb ram 1tb ssd`.trim() },
+        { label: '64 GB RAM / 2 TB SSD', query: `${brandPrefix}laptop 64gb ram 2tb ssd`.trim() },
+        { label: 'Switch to Workstation', query: `workstation 128gb ram`.trim() },
+      ],
+    };
+  }
+  if ((category === 'phones' || category === 'tablets') && ram && ram.value > 24) {
+    return {
+      raw: ram.raw,
+      role: 'ram',
+      reason: `No verified ${category === 'phones' ? 'phone' : 'tablet'} listings ship with ${ram.raw.toUpperCase()} physical RAM (current models carry 4–24 GB RAM). Showing closest matches and workstation options.`,
+      suggestedRewrites: [
+        {
+          label: '8 GB RAM / 128 GB',
+          query: `${brandPrefix}${category === 'phones' ? 'phone' : 'tablet'} 8gb 128gb`.trim(),
+        },
+        {
+          label: '12 GB RAM / 256 GB',
+          query: `${brandPrefix}${category === 'phones' ? 'phone' : 'tablet'} 12gb 256gb`.trim(),
+        },
+        {
+          label: '16 GB RAM / 512 GB',
+          query: `${brandPrefix}${category === 'phones' ? 'phone' : 'tablet'} 16gb 512gb`.trim(),
+        },
+      ],
+    };
+  }
+  if (ram && storage && ram.value > storage.value) {
+    const fmtGb = (v: number) => (v >= 1024 && v % 1024 === 0 ? `${v / 1024}tb` : `${v}gb`);
+    const storageUnitLabel = category === 'laptops' || !category ? 'SSD' : 'storage';
+    const storageUnitQuery = category === 'laptops' || !category ? 'ssd' : 'storage';
+    return {
+      raw: `${ram.raw} RAM / ${storage.raw} storage`,
+      role: 'ram',
+      reason: `No verified retail ${category || 'device'} pairs ${ram.raw.toUpperCase()} RAM with only ${storage.raw.toUpperCase()} storage — did you mean ${storage.raw.toUpperCase()} RAM and ${ram.raw.toUpperCase()} storage, or a 1 TB+ ${category || 'system'}?`,
+      suggestedRewrites: [
+        {
+          label: `${fmtGb(storage.value).toUpperCase()} RAM / ${fmtGb(ram.value).toUpperCase()} ${storageUnitLabel}`,
+          query:
+            `${brandPrefix}${CATEGORY_NOUN[category || 'laptops'] || 'laptop'} ${fmtGb(storage.value)} ram ${fmtGb(ram.value)} ${storageUnitQuery}`.trim(),
+        },
+        {
+          label: `16 GB RAM / 512 GB ${storageUnitLabel}`,
+          query:
+            `${brandPrefix}${CATEGORY_NOUN[category || 'laptops'] || 'laptop'} 16gb ram 512gb ${storageUnitQuery}`.trim(),
+        },
+      ],
+    };
+  }
+  return null;
+}
+
 /** Build a clean, relaxed store-search query from a user's exact query. */
-export function buildNearestQuery(raw: string): NearestQuery {
+export function buildNearestQuery(
+  raw: string,
+  options: { defaultDimUnit?: DimUnit } = {},
+): NearestQuery {
+  const { residual: dimResidual, dimension } = stripDimensionTokens(raw, {
+    defaultUnit: options.defaultDimUnit,
+  });
   const intent = parseQueryIntent(raw);
   const correctedBase =
     [intent.text, ...(intent.categoryWords || [])].filter(Boolean).join(' ').trim() || raw.trim();
-  const normalizedCorrected = normalizeQuery(correctedBase);
+  const normalizedCorrected = normalizeQuery(
+    dimension ? parseQueryIntent(dimResidual).text || dimResidual : correctedBase,
+  );
   const specs = extractSpecQuantities(correctedBase);
   const brand = detectBrand(correctedBase);
 
@@ -365,6 +465,7 @@ export function buildNearestQuery(raw: string): NearestQuery {
     )
       category = 'laptops';
   }
+  const impossibleSpec = detectImpossibleSpecs(specs, category, brand);
 
   const tokens = normalizedCorrected.split(' ').filter(Boolean);
   const specRawSet = new Set(specs.map((s) => normalizeQuery(s.raw)));
@@ -466,6 +567,8 @@ export function buildNearestQuery(raw: string): NearestQuery {
     category,
     brand,
     specs,
+    dimension,
+    impossibleSpec,
     coreTokens,
     featureTokens,
     maxPaise: intent.maxPaise,
@@ -493,8 +596,40 @@ export function nearestConflict(title: string, nearest: NearestQuery, rawQuery: 
   return false;
 }
 
-function tokenMatchesHaystack(token: string, haystack: string, words: string[]): boolean {
-  if (haystack.includes(token)) return true;
+const NEAR_NO_FUZZY = new Set([
+  'rack',
+  'server',
+  'ai',
+  'ram',
+  'rom',
+  'ssd',
+  'hdd',
+  'gpu',
+  'cpu',
+  'table',
+  'tablet',
+  'phone',
+  'mobile',
+  'pen',
+  'watch',
+  'bed',
+  'fan',
+  'rug',
+  'mat',
+  'box',
+]);
+
+function tokenMatchesHaystack(token: string, _haystack: string, words: string[]): boolean {
+  const tokenSet = new Set(words);
+  if (tokenSet.has(token)) return true;
+  if (
+    tokenSet.has(`${token}s`) ||
+    tokenSet.has(`${token}es`) ||
+    (token.endsWith('s') && token.length > 3 && tokenSet.has(token.slice(0, -1)))
+  ) {
+    return true;
+  }
+  if (NEAR_NO_FUZZY.has(token)) return false;
   if (token.length >= 5 && !/\d/.test(token)) {
     return words.some(
       (w) =>
@@ -512,15 +647,23 @@ function tokenMatchesHaystack(token: string, haystack: string, words: string[]):
 function productSpecs(
   product: Pick<Product, 'name' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
 ) {
-  const attrText = [
-    product.attributes?.RAM ? `${product.attributes.RAM} ram` : '',
-    product.attributes?.Storage ? `${product.attributes.Storage} storage` : '',
-    product.attributes?.Size || '',
-    product.attributes?.Capacity || '',
-  ]
+  const mem = extractPhysicalMemory(product);
+  const out: SpecQuantity[] = [];
+  if (mem.ramGB != null) {
+    out.push({ value: mem.ramGB, unit: 'gb', role: 'ram', raw: `${mem.ramGB}gb` });
+  }
+  if (mem.storageGB != null) {
+    out.push({ value: mem.storageGB, unit: 'gb', role: 'storage', raw: `${mem.storageGB}gb` });
+  }
+  const hasExplicitGb = mem.ramGB != null || mem.storageGB != null;
+  const attrText = [product.attributes?.Size || '', product.attributes?.Capacity || '']
     .filter(Boolean)
     .join(' ');
-  return extractSpecQuantities(`${product.name} ${product.subtitle} ${attrText}`);
+  for (const s of extractSpecQuantities(`${product.name} ${product.subtitle} ${attrText}`)) {
+    if (s.unit === 'gb' && hasExplicitGb) continue;
+    out.push(s);
+  }
+  return out;
 }
 
 function formatSpecSummary(specs: SpecQuantity[]): string {
@@ -540,27 +683,77 @@ function formatSpecSummary(specs: SpecQuantity[]): string {
   return first.raw.toUpperCase();
 }
 
-function specClosenessScore(requested: SpecQuantity[], candidate: SpecQuantity[]): number {
-  if (!requested.length || !candidate.length) return 0;
-  let total = 0;
+/**
+ * Symmetric logarithmic spec distance: |log2(actual / asked)|.
+ * 64 GB and 256 GB are equally distant (1.0) from an asked 128 GB.
+ */
+export function specDistanceLog2(asked: number, actual: number): number {
+  if (!(asked > 0) || !(actual > 0)) return Infinity;
+  return Math.abs(Math.log2(actual / asked));
+}
+
+/** Sum of minimum per-field log2 spec distances across matching requested specs. */
+export function totalSpecDistance(requested: SpecQuantity[], candidate: SpecQuantity[]): number {
+  if (!requested.length || !candidate.length) return Infinity;
+  let totalDist = 0;
   let matched = 0;
   for (const req of requested) {
+    // Strictly prevent confirmed storage specs from satisfying RAM (and vice versa).
     const pool = candidate.filter(
       (c) => c.unit === req.unit && (!req.role || !c.role || c.role === req.role),
     );
-    const fallbackPool = pool.length ? pool : candidate.filter((c) => c.unit === req.unit);
-    if (!fallbackPool.length) continue;
+    if (!pool.length) continue;
+    let minFieldDist = Infinity;
+    for (const c of pool) {
+      const dist = specDistanceLog2(req.value, c.value);
+      if (dist < minFieldDist) minFieldDist = dist;
+    }
+    if (Number.isFinite(minFieldDist)) {
+      totalDist += minFieldDist;
+      matched++;
+    }
+  }
+  return matched > 0 ? totalDist : Infinity;
+}
+
+function specClosenessScore(requested: SpecQuantity[], candidate: SpecQuantity[]): number {
+  if (!requested.length || !candidate.length) return 0;
+  let weightedTotal = 0;
+  let weightSum = 0;
+  let matched = 0;
+  for (const req of requested) {
+    const exactRolePool = candidate.filter(
+      (c) => c.unit === req.unit && (!req.role || c.role === req.role),
+    );
+    const unlabelledPool = req.role ? candidate.filter((c) => c.unit === req.unit && !c.role) : [];
+    const pool = exactRolePool.length ? exactRolePool : unlabelledPool;
+    const roleConfidence = exactRolePool.length ? 1.0 : 0.65;
+    if (!pool.length) continue;
     let best = 0;
-    for (const c of fallbackPool) {
-      const ratio = Math.max(c.value, req.value) / Math.max(0.001, Math.min(c.value, req.value));
-      const proximity = 1 / (1 + Math.log2(ratio));
+    for (const c of pool) {
+      const dist = specDistanceLog2(req.value, c.value);
+      const proximity = (1 / (1 + dist)) * roleConfidence;
       if (proximity > best) best = proximity;
     }
-    total += best;
+    const weight = req.role === 'ram' ? 2.6 : req.role === 'storage' ? 0.65 : 1.0;
+    weightedTotal += best * weight;
+    weightSum += weight;
     matched++;
   }
-  return matched ? (total / requested.length) * 18 : 0;
+  return matched && weightSum > 0 ? (weightedTotal / weightSum) * 24 : 0;
 }
+
+const MIXED_CATEGORY_SET = new Set([
+  'fashion',
+  'appliances',
+  'furniture',
+  'personal-care',
+  'beauty',
+  'accessories',
+  'books',
+  'stationery',
+  'other',
+]);
 
 export function scoreNearestCandidate(
   product: Pick<Product, 'name' | 'brand' | 'subtitle' | 'category'> &
@@ -571,6 +764,7 @@ export function scoreNearestCandidate(
   if (nearestConflict(product.name, nearest, rawQuery)) return null;
   if (product.category === 'accessories' && nearest.category && nearest.category !== 'accessories')
     return null;
+  if (nearest.category === 'accessories' && product.category !== 'accessories') return null;
   if (product.category === 'services' && nearest.category && nearest.category !== 'services')
     return null;
 
@@ -593,17 +787,15 @@ export function scoreNearestCandidate(
     product.category && product.category !== 'other'
       ? product.category
       : categoryFor(product.name, product.attributes || {});
-  const hasCategoryMatch = Boolean(nearest.category && effectiveCat === nearest.category);
-
-  // If the query names a clear category (like laptops/phones), never suggest a different
-  // specific category unless there is strong model-name identity (like "b12 tablet" under other).
-  if (
+  const hasCategoryMatch = Boolean(
     nearest.category &&
-    nearest.category !== 'other' &&
-    effectiveCat !== 'other' &&
-    effectiveCat !== nearest.category
-  ) {
-    return null;
+    (effectiveCat === nearest.category || hasPositiveCategoryEvidence(product, nearest.category)),
+  );
+
+  // Never let 'other' or mismatched categories slip into a typed product search without
+  // explicit positive evidence for the requested product type.
+  if (nearest.category && nearest.category !== 'other') {
+    if (!hasPositiveCategoryEvidence(product, nearest.category)) return null;
   }
 
   const identityTokens = nearest.coreTokens.filter(
@@ -614,10 +806,32 @@ export function scoreNearestCandidate(
     tokenMatchesHaystack(t, haystack, words),
   );
 
-  // Relevance floor: avoid showing unrelated items for gibberish or unknown non-category words.
+  // Never mix unrelated subtypes inside broad categories (e.g. denim shirts for "running shoes").
+  if (
+    nearest.category &&
+    MIXED_CATEGORY_SET.has(nearest.category) &&
+    identityTokens.length > 0 &&
+    matchedIdentity.length === 0
+  ) {
+    return null;
+  }
+
+  // Relevance floor: avoid showing unrelated items (like Biotin tablets for "128 GB RAM, 120, 64 GB storage").
+  // Require at least one compute/electronics category or spec match when the query specifies memory/storage specs.
+  if (nearest.specs.some((s) => s.unit === 'gb') && !hasCategoryMatch) {
+    if (!['phones', 'laptops', 'tablets', 'computers', 'accessories'].includes(effectiveCat)) {
+      return null;
+    }
+  }
+  // Compute spec fit early so spec-only searches ("128 GB RAM 64 GB storage") without an
+  // explicit category noun still match genuine compute hardware with nearby RAM/storage specs.
+  const pSpecs = productSpecs(product);
+  const specScore = specClosenessScore(nearest.specs, pSpecs);
+
   const hasAnySignal =
     hasBrandMatch ||
     matchedIdentity.length > 0 ||
+    specScore > 0 ||
     (hasCategoryMatch &&
       (nearest.brand ||
         nearest.specs.length > 0 ||
@@ -628,10 +842,13 @@ export function scoreNearestCandidate(
   if (!hasAnySignal) return null;
 
   // If the query had specific non-brand identity words and no category match, require at least
-  // brand + 1 identity match or >= 50% of identity words.
+  // brand + 1 identity match or >= 50% of identity words (unless spec-only matching applied).
   if (!hasCategoryMatch && !hasBrandMatch) {
-    if (identityTokens.length === 0) return null;
-    if (matchedIdentity.length / identityTokens.length < 0.5) return null;
+    if (identityTokens.length === 0) {
+      if (!(specScore > 0)) return null;
+    } else if (matchedIdentity.length / identityTokens.length < 0.5) {
+      return null;
+    }
   }
 
   let score = 0;
@@ -644,14 +861,23 @@ export function scoreNearestCandidate(
     score += (matchedFeatures.length / nearest.featureTokens.length) * 10;
   }
 
-  const pSpecs = productSpecs(product);
-  const specScore = specClosenessScore(nearest.specs, pSpecs);
   score += specScore;
+
+  let dimDeltaLabel = '';
+  if (nearest.dimension) {
+    const candDim = extractProductDimensions(product);
+    if (!candDim) return null;
+    const cmp = compareDimensions(nearest.dimension, candDim);
+    score += 35 / (1 + cmp.maxAxisDeltaRatio * 3);
+    dimDeltaLabel = cmp.deltaLabel;
+  }
 
   // Build an honest, concise reason badge.
   const specLabel = formatSpecSummary(pSpecs);
   let reason = 'Closest match';
-  if (nearest.specs.length > 0 && specLabel) {
+  if (nearest.dimension && dimDeltaLabel) {
+    reason = dimDeltaLabel;
+  } else if (nearest.specs.length > 0 && specLabel) {
     reason = hasBrandMatch
       ? `Different specs · ${specLabel}`
       : nearest.brand
@@ -682,9 +908,11 @@ export function findNearestProducts(
     brand?: string;
     now?: number;
     limit?: number;
+    defaultDimUnit?: DimUnit;
+    mustFit?: boolean;
   } = {},
 ): { items: NearestMatch[]; nearest: NearestQuery; brandFallback: boolean } {
-  const nearest = buildNearestQuery(rawQuery);
+  const nearest = buildNearestQuery(rawQuery, { defaultDimUnit: options.defaultDimUnit });
   const limit = options.limit ?? 12;
   if (normalizeQuery(rawQuery).length < 2 || /^https?:\/\//i.test(rawQuery.trim())) {
     return { items: [], nearest, brandFallback: false };
@@ -707,40 +935,78 @@ export function findNearestProducts(
   for (const p of products) {
     if (options.brand && !sameBrand(p.brand, options.brand)) continue;
     if (options.category && p.category !== options.category) continue;
+    if (options.mustFit && scopedNearest.dimension) {
+      const candDim = extractProductDimensions(p);
+      if (candDim && !compareDimensions(scopedNearest.dimension, candDim, { mustFit: true }).fits)
+        continue;
+    }
     const po = byProduct.get(p.id) || [];
     if (store && store !== 'all' && !soldAt(p, po, store)) continue;
     const match = scoreNearestCandidate(p, scopedNearest, rawQuery);
     if (!match) continue;
     const price = knownPrice(p.id, po, store, options.now, true);
-    // Slight tie-breaker for priced & in-stock items so actionable options sit near the top.
-    const priceBonus = price ? (price.inStock ? 3 : 1) : 0;
+    const inBudget = Boolean(
+      price &&
+      price.inStock &&
+      (nearest.maxPaise == null || price.paise <= nearest.maxPaise) &&
+      (nearest.minPaise == null || price.paise >= nearest.minPaise),
+    );
+    const priceBonus = price ? (price.inStock ? 6 : 2) : nearest.maxPaise != null ? -25 : -5;
     const budgetPenalty =
       nearest.maxPaise != null && price && price.paise > nearest.maxPaise
-        ? -Math.min(10, ((price.paise - nearest.maxPaise) / Math.max(1, nearest.maxPaise)) * 10)
+        ? -Math.min(18, ((price.paise - nearest.maxPaise) / Math.max(1, nearest.maxPaise)) * 10)
         : 0;
     scored.push({
       p,
       price,
-      score: match.score + priceBonus + budgetPenalty,
+      score:
+        match.score + priceBonus + budgetPenalty + (nearest.maxPaise != null && inBudget ? 100 : 0),
       sameBrand: match.sameBrand,
       sameCategory: match.sameCategory,
-      reason: match.reason,
+      reason:
+        nearest.maxPaise != null && !match.sameBrand && inBudget
+          ? `Under ${Math.round(nearest.maxPaise / 100).toLocaleString('en-IN')} · other brand`
+          : match.reason,
     });
   }
 
+  const fitsBudget = (s: NearestMatch) =>
+    Boolean(
+      s.price &&
+      s.price.inStock &&
+      (nearest.maxPaise == null || s.price.paise <= nearest.maxPaise) &&
+      (nearest.minPaise == null || s.price.paise >= nearest.minPaise),
+    );
   const hasSameBrand = Boolean(nearest.brand && scored.some((s) => s.sameBrand));
-  const pool = hasSameBrand ? scored.filter((s) => s.sameBrand) : scored;
-  pool.sort(
-    (a, b) =>
-      b.score - a.score ||
-      (a.price?.paise ?? Infinity) - (b.price?.paise ?? Infinity) ||
-      a.p.name.localeCompare(b.p.name),
+  const hasInBudgetSameBrand = Boolean(
+    nearest.brand && scored.some((s) => s.sameBrand && fitsBudget(s)),
   );
+  const hasInBudgetAny = Boolean(nearest.maxPaise != null && scored.some(fitsBudget));
+  const keepBrandOnly = hasSameBrand && (!hasInBudgetAny || hasInBudgetSameBrand);
+  const pool = keepBrandOnly ? scored.filter((s) => s.sameBrand) : scored;
+  if (nearest.maxPaise != null) {
+    pool.sort((a, b) => {
+      const aPriced = a.price ? 0 : 1;
+      const bPriced = b.price ? 0 : 1;
+      if (aPriced !== bPriced) return aPriced - bPriced;
+      const aDiff = a.price ? Math.abs(a.price.paise - nearest.maxPaise!) : Infinity;
+      const bDiff = b.price ? Math.abs(b.price.paise - nearest.maxPaise!) : Infinity;
+      if (b.score !== a.score && Math.abs(b.score - a.score) > 15) return b.score - a.score;
+      return aDiff - bDiff || (a.price?.paise ?? Infinity) - (b.price?.paise ?? Infinity);
+    });
+  } else {
+    pool.sort(
+      (a, b) =>
+        b.score - a.score ||
+        (a.price?.paise ?? Infinity) - (b.price?.paise ?? Infinity) ||
+        a.p.name.localeCompare(b.p.name),
+    );
+  }
 
   return {
     items: pool.slice(0, limit),
     nearest: scopedNearest,
-    brandFallback: Boolean(nearest.brand && !hasSameBrand && pool.length > 0),
+    brandFallback: Boolean(nearest.brand && (!keepBrandOnly || !hasSameBrand) && pool.length > 0),
   };
 }
 
@@ -755,7 +1021,9 @@ export function nearestStoresFor(category?: Category): Store[] {
       ? ['Nykaa', 'Amazon', 'Flipkart', 'Myntra']
       : category && ['fashion'].includes(category)
         ? ['Myntra', 'AJIO', 'Amazon', 'Flipkart']
-        : ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital', 'Meesho'];
+        : category === 'furniture'
+          ? ['Amazon', 'Flipkart', 'Meesho', 'AJIO']
+          : ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital', 'Meesho'];
   const ordered = [
     ...preferredOrder.filter((s) => candidates.includes(s)),
     ...candidates.filter((s) => !preferredOrder.includes(s)),

@@ -56,3 +56,35 @@ it('has category GST slabs', () => {
   expect(gstRate('fashion', 200000)).toBe(5);
   expect(gstRate('fashion', 300000)).toBe(18);
 });
+it('models domestic delivery rules across Indian stores without inventing unknown totals', () => {
+  expect(landedCost(offer({ store: 'Flipkart', itemPrice: 30000 }), 'phones')).toMatchObject({
+    deliveryPaise: 4000,
+    totalPaise: 34000,
+  });
+  expect(landedCost(offer({ store: 'Flipkart', itemPrice: 60000 }), 'phones')).toMatchObject({
+    deliveryPaise: 0,
+    totalPaise: 60000,
+  });
+  expect(landedCost(offer({ store: 'Croma', itemPrice: 120000 }), 'laptops')).toMatchObject({
+    deliveryPaise: 0,
+    totalPaise: 120000,
+  });
+  expect(
+    landedCost(offer({ store: 'Reliance Digital', itemPrice: 80000 }), 'phones'),
+  ).toMatchObject({
+    deliveryPaise: 0,
+    totalPaise: 80000,
+  });
+  expect(landedCost(offer({ store: 'Myntra', itemPrice: 80000 }), 'fashion')).toMatchObject({
+    deliveryPaise: 7900,
+    totalPaise: 87900,
+  });
+  expect(landedCost(offer({ store: 'AJIO', itemPrice: 80000 }), 'fashion')).toMatchObject({
+    deliveryPaise: 9900,
+    totalPaise: 89900,
+  });
+  expect(landedCost(offer({ store: 'Meesho', itemPrice: 49900 }), 'furniture')).toMatchObject({
+    deliveryPaise: null,
+    totalPaise: null,
+  });
+});

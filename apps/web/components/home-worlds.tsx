@@ -46,11 +46,14 @@ const ICONS: Record<string, string> = {
     'M10 28v-4a14 14 0 0 1 28 0v4M10 27h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM34 27h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
   monitors:
     'M8 9h32a2 2 0 0 1 2 2v19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2zM18 40h12M24 32v8',
+  tvs: 'M6 10h36a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2zM14 40h20M20 34v6M28 34v6',
   beauty: 'M17 26h14v16H17zM19 26V15l10-6v17',
   'personal-care':
     'M20 16h8a5 5 0 0 1 5 5v16a5 5 0 0 1-5 5h-8a5 5 0 0 1-5-5V21a5 5 0 0 1 5-5zM20 16v-5h8v5M15 28h18',
   'home-kitchen': 'M9 26a11 11 0 1 0 22 0a11 11 0 1 0-22 0M31 26h12',
+  furniture: 'M8 22h32v6H8zM12 28v12M36 28v12M16 14h16v8H16z',
   appliances: 'M14 18h18l3 22H11zM32 22c6 0 7 9 1 11M18 18c0-6 10-6 10 0',
+  computers: 'M10 10h28v10H10zM10 26h28v10H10zM14 15h4M14 31h4',
   accessories: 'M24 8a9 9 0 0 1 9 9v14a9 9 0 0 1-18 0V17a9 9 0 0 1 9-9zM24 8v10',
   fashion: 'M17 8l-9 6 4 7 4-2v21h16V19l4 2 4-7-9-6c-1 3-4 5-7 5s-6-2-7-5z',
   books: 'M10 9h12a4 4 0 0 1 4 4v27a3 3 0 0 0-3-3H10zM38 9H26v31a3 3 0 0 1 3-3h9z',
@@ -66,10 +69,13 @@ const CAT: Record<string, string> = {
   wearables: 'Smartwatches',
   audio: 'Audio',
   monitors: 'Monitors',
+  tvs: 'TVs',
   beauty: 'Beauty',
   'personal-care': 'Skin & hair',
   'home-kitchen': 'Home & kitchen',
+  furniture: 'Furniture',
   appliances: 'Appliances',
+  computers: 'Servers & computers',
   accessories: 'Accessories',
   fashion: 'Fashion',
   books: 'Books',
@@ -1222,20 +1228,10 @@ export function HomeWorlds({
         }
       }
     };
-    const io = new IntersectionObserver(
-      (es) => {
-        if (es.some((e) => e.isIntersecting)) {
-          io.disconnect();
-          void load();
-        }
-      },
-      { rootMargin: '400px' },
-    );
-    io.observe(el);
+    void load();
     return () => {
       alive = false;
       controller.abort();
-      io.disconnect();
     };
   }, [ids, historyVersion]);
   const ridges = tideProducts.map((p) => ({

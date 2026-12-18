@@ -41,6 +41,9 @@ import {
   Moon,
   Target,
   Watch,
+  Armchair,
+  Server,
+  Tv,
 } from 'lucide-react';
 import {
   money,
@@ -121,6 +124,19 @@ import { unitPrice } from '../../../packages/domain/unit-price';
 import { categoryRegistry } from '../../../packages/matching/index';
 import { FxNote, FxPrice } from './fx-note';
 import { GeminiBadge, GeminiFinds } from './gemini-finds';
+import { SearchIntelligence } from './search-intelligence';
+import { AtlasPicks } from './atlas-picks';
+import { SearchBar } from './search-bar';
+import { BudgetExplorer } from './budget-explorer';
+import { ProductCard } from './product-card';
+import { FilterSidebar } from './filter-sidebar';
+import { CompareTray, CompareToolsBar } from './compare-tray';
+import { ProductDetailInsights } from './product-detail';
+import { SavedSearchesPanel } from './saved-searches';
+import { RetailerCoverage } from './retailer-coverage';
+import { classifyPhoneFormFactor } from '../../../packages/domain/ranking';
+import { resolveSearchDecision } from '../../../packages/domain/relaxation';
+import type { DimUnit } from '../../../packages/domain/dimensions';
 type User = {
   id: string;
   name: string;
@@ -173,10 +189,13 @@ const categories: { id: Category; name: string; icon: typeof Smartphone }[] = [
   { id: 'tablets', name: 'Tablets', icon: Tablet },
   { id: 'wearables', name: 'Smartwatches', icon: Watch },
   { id: 'monitors', name: 'Monitors', icon: Monitor },
+  { id: 'tvs', name: 'TVs', icon: Tv },
   { id: 'beauty', name: 'Beauty & cosmetics', icon: Sparkles },
   { id: 'personal-care', name: 'Skin & hair care', icon: Droplets },
   { id: 'home-kitchen', name: 'Home & kitchen', icon: House },
+  { id: 'furniture', name: 'Furniture', icon: Armchair },
   { id: 'appliances', name: 'Appliances', icon: Plug },
+  { id: 'computers', name: 'Servers & computers', icon: Server },
   { id: 'accessories', name: 'Computer accessories', icon: Mouse },
   { id: 'fashion', name: 'Fashion', icon: Shirt },
   { id: 'books', name: 'Books', icon: BookOpen },
@@ -226,7 +245,7 @@ function LandedLine({
       </span>
       <span title={c.deliveryNote}>
         {c.deliveryPaise === null
-          ? 'Delivery: shown at checkout'
+          ? 'Delivery unconfirmed — check retailer'
           : c.deliveryPaise === 0
             ? 'Free delivery'
             : `+ ${money(c.deliveryPaise)} delivery`}
@@ -251,18 +270,32 @@ const HIDDEN_SPECS = new Set([
   'Parser version',
   'Extraction method',
 ]);
+import type { ServerSearchResult } from '../../../packages/database/hybrid-search';
+
 export default function Atlas({
   route,
   mode = 'demo',
   initialProducts,
   initialOffers,
   initialHistory,
+  initialSearch = null,
+  initialCategoryCounts = [],
+  initialShortlist = null,
 }: {
   route: string[];
   mode?: 'demo' | 'live';
   initialProducts: Product[];
   initialOffers: Offer[];
   initialHistory: Offer[];
+  initialSearch?: ServerSearchResult | null;
+  initialCategoryCounts?: { id: string; count: number }[];
+  initialShortlist?: {
+    id: string;
+    title: string;
+    query?: string | null;
+    productIds: string[];
+    createdAt: number;
+  } | null;
 }) {
   const demo = mode === 'demo';
   const compareStorageKey = demo ? 'atlas-compare' : 'atlas-compare-live';
@@ -271,6 +304,17 @@ export default function Atlas({
   const page = route[0] || 'home';
   const [products, setProducts] = useState(initialProducts);
   const [offers, setOffers] = useState(() => dedupeOffers(initialOffers));
+  const [extraProducts, setExtraProducts] = useState<Product[]>([]);
+  const [extraOffers, setExtraOffers] = useState<Offer[]>([]);
+  const hydratedIdsRef = useRef<Set<string>>(new Set());
+  const [serverSearch, setServerSearch] = useState<ServerSearchResult | null>(initialSearch);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [phoneFilter, setPhoneFilter] = useState<
+    'all' | 'smartphone' | 'feature-phone' | '4g' | 'dual-sim'
+  >('all');
+  const [visualMatches, setVisualMatches] = useState<{ hint: string; items: Product[] } | null>(
+    null,
+  );
   const [session, setSession] = useState<Session>(empty);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [themeReady, setThemeReady] = useState(false);
@@ -326,15 +370,23 @@ export default function Atlas({
     sources: [],
   });
   const nearestControllerRef = useRef<AbortController | null>(null);
+  const autoNearestRef = useRef<string>('');
   const [pendingMore, setPendingMore] = useState<{
     query: string;
     products: Product[];
     offers: Offer[];
   }>({ query: '', products: [], offers: [] });
   const visibleCountRef = useRef(0);
+  const exactCountRef = useRef(0);
   const bloomRef = useRef(false);
   const productsRef = useRef(products);
-  productsRef.current = products;
+  const allKnownProducts = (() => {
+    if (!extraProducts.length) return products;
+    const seen = new Set(products.map((p) => p.id));
+    return [...products, ...extraProducts.filter((p) => !seen.has(p.id))];
+  })();
+  const allKnownOffers = extraOffers.length ? mergeOffers(offers, extraOffers) : offers;
+  productsRef.current = allKnownProducts;
   bloomRef.current = bloom;
   const pending = useRef<(() => void) | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -346,6 +398,16 @@ export default function Atlas({
   const searchText = params.get('q') || '';
   const searchStore = params.get('store') || 'all';
   const exactSearch = params.get('exact') === '1';
+  const unitParam = params.get('unit');
+  const dimUnit: DimUnit | undefined =
+    unitParam === 'ft' || unitParam === 'in' || unitParam === 'cm' || unitParam === 'mm'
+      ? unitParam
+      : undefined;
+  const mustFit = params.get('fit') === '1';
+  const budgetBasis: 'item' | 'delivered' =
+    params.get('budgetBasis') === 'delivered' ? 'delivered' : 'item';
+  const includeInternational = params.get('intl') === '1';
+  const serverFetchKeyRef = useRef<string | null>(null);
   const collectionLimited =
     lookup.query === searchText &&
     lookup.sources?.some((s) => ['daily_budget', 'monthly_budget'].includes(s.status));
@@ -431,7 +493,7 @@ export default function Atlas({
       const arrivedLate =
         Date.now() - startedAt > 3000 &&
         !bloomRef.current &&
-        visibleCountRef.current > 0 &&
+        exactCountRef.current >= 12 &&
         !/^https?:\/\//i.test(searchText);
       if (arrivedLate && brandNew.length > 0) {
         // Keep the grid stable when slow live checks finish after the shopper is already
@@ -492,6 +554,21 @@ export default function Atlas({
     lookupVersion,
     router,
   ]);
+  // Automatically check stores in the background when exact catalog matches are zero.
+  useEffect(() => {
+    if (
+      demo ||
+      page !== 'search' ||
+      searchText.trim().length < 2 ||
+      /^https?:\/\//i.test(searchText)
+    )
+      return;
+    if (lookup.busy || lookup.query !== searchText || exactCountRef.current > 0) return;
+    const autoKey = `${searchText}:${searchStore}`;
+    if (autoNearestRef.current === autoKey) return;
+    autoNearestRef.current = autoKey;
+    void fetchNearest(false);
+  }, [demo, page, searchText, searchStore, lookup.busy, lookup.query, lookup.ids.length]);
   // A search that found listings at only one store also looks up its top result at the
   // other stores, so the results can be compared across retailers.
   const [related, setRelated] = useState<{ query: string; ids: string[]; busy: boolean }>({
@@ -507,7 +584,7 @@ export default function Atlas({
       offers.filter((o) => lookup.ids.includes(o.productId)).map((o) => o.store),
     );
     const top = products.find((p) => p.id === lookup.ids[0]);
-    if (stores.size > 1 || !top) return;
+    if (stores.size !== 1 || !top) return;
     const query = retailerComparisonQuery(top);
     if (query.trim().length < 2) return;
     const forSearch = searchText;
@@ -540,7 +617,7 @@ export default function Atlas({
         const brandNewIds = new Set(brandNew.map((p) => p.id));
         const existingOffers = incoming.filter((o) => !brandNewIds.has(o.productId));
         if (existingOffers.length) setOffers((prior) => mergeOffers(prior, existingOffers));
-        if (brandNew.length && visibleCountRef.current > 0 && !bloomRef.current) {
+        if (brandNew.length && exactCountRef.current >= 12 && !bloomRef.current) {
           setPendingMore((prior) => {
             const base =
               prior.query === forSearch ? prior : { query: forSearch, products: [], offers: [] };
@@ -621,16 +698,7 @@ export default function Atlas({
     };
     // once per product page: catalog updates from this lookup must not restart it
   }, [demo, page, current?.id]);
-  useEffect(() => {
-    const wantsBloom =
-      !demo &&
-      page === 'search' &&
-      searchText.trim().length >= 2 &&
-      (visibleCountRef.current === 0 ||
-        /^https?:\/\//i.test(searchText) ||
-        params.get('verify') === '1');
-    setBloom(wantsBloom);
-  }, [demo, page, searchText, searchStore]);
+  // Bloom state is managed below after exact/recovery/nearest result counts are computed.
   useEffect(() => {
     nearestControllerRef.current?.abort();
     nearestControllerRef.current = null;
@@ -749,14 +817,25 @@ export default function Atlas({
   async function refresh() {
     const result = await api('session');
     setSession(result);
-    if (result.user && !demo) {
+    if (result.user && !pending.current) {
       const raw = sessionState.getItem('atlas-pending-intent');
       if (raw) {
         sessionState.removeItem('atlas-pending-intent');
         try {
           const intent = JSON.parse(raw);
           if (intent.type === 'pin' || intent.type === 'target') {
-            const product = initialProducts.find((p) => p.id === intent.productId);
+            let product = productsRef.current.find((p) => p.id === intent.productId);
+            if (!product) {
+              try {
+                const loaded = await api(`products/${intent.productId}`);
+                if (loaded?.product) {
+                  product = loaded.product as Product;
+                  setExtraProducts((prev) =>
+                    prev.some((p) => p.id === product!.id) ? prev : [...prev, product!],
+                  );
+                }
+              } catch {}
+            }
             if (product) {
               const draft = {
                 productId: product.id,
@@ -794,7 +873,11 @@ export default function Atlas({
       try {
         const selected = JSON.parse(stored);
         if (Array.isArray(selected))
-          setCompare(selected.filter((id) => initialProducts.some((p) => p.id === id)).slice(0, 4));
+          setCompare(
+            selected
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+              .slice(0, 4),
+          );
       } catch {}
     {
       const saved = localState.getItem('atlas-theme');
@@ -820,9 +903,86 @@ export default function Atlas({
     setHistory(initialHistory);
     setProducts(initialProducts);
     setOffers(dedupeOffers(initialOffers));
-  }, [initialProducts, initialOffers, initialHistory]);
+    setServerSearch(initialSearch);
+    setVisualMatches(null);
+  }, [initialProducts, initialOffers, initialHistory, initialSearch]);
   useEffect(() => {
-    setQuery(params.get('q') || '');
+    if (page !== 'search' && page !== 'category') return;
+    const reqKey = JSON.stringify({
+      q: searchText,
+      c: category,
+      b: brand,
+      s: searchStore,
+      so: sort,
+      m: maximum,
+      ab: params.get('max') === '0',
+      u: dimUnit || '',
+      f: mustFit,
+      bb: budgetBasis,
+      intl: includeInternational,
+      p: Number(params.get('page')) || 1,
+    });
+    if (serverFetchKeyRef.current === null && initialSearch) {
+      serverFetchKeyRef.current = reqKey;
+      return;
+    }
+    if (serverFetchKeyRef.current === reqKey) return;
+    serverFetchKeyRef.current = reqKey;
+    const ctrl = new AbortController();
+    setSearchLoading(true);
+    const qs = new URLSearchParams();
+    if (searchText) qs.set('q', searchText);
+    if (category) qs.set('category', category);
+    if (brand) qs.set('brand', brand);
+    if (searchStore && searchStore !== 'all') qs.set('store', searchStore);
+    if (sort && sort !== 'recommended') qs.set('sort', sort);
+    if (params.get('max') === '0') qs.set('max', '0');
+    else if (maximum > 0) qs.set('max', String(maximum * 100));
+    if (dimUnit) qs.set('unit', dimUnit);
+    if (mustFit) qs.set('fit', '1');
+    if (budgetBasis === 'delivered') qs.set('budgetBasis', 'delivered');
+    if (includeInternational) qs.set('intl', '1');
+    const pageNum = Math.max(1, Math.floor(Number(params.get('page')) || 1));
+    if (pageNum > 1) qs.set('cursor', String((pageNum - 1) * 24));
+    fetch(`/api/v1/search?${qs}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: ServerSearchResult | null) => {
+        if (!res || ctrl.signal.aborted) return;
+        setServerSearch(res);
+        setProducts((prior) =>
+          pageNum > 1
+            ? res.products
+            : [...res.products, ...prior.filter((p) => !res.products.some((np) => np.id === p.id))],
+        );
+        setOffers((prior) => mergeOffers(prior, res.offers));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setSearchLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [
+    page,
+    searchText,
+    category,
+    brand,
+    searchStore,
+    sort,
+    maximum,
+    dimUnit,
+    mustFit,
+    budgetBasis,
+    includeInternational,
+    params,
+    initialSearch,
+  ]);
+  const prevParamsRef = useRef<string | null>(null);
+  useEffect(() => {
+    const nextStr = params.toString();
+    if (prevParamsRef.current !== null && prevParamsRef.current !== nextStr) {
+      setQuery(params.get('q') || '');
+    }
+    prevParamsRef.current = nextStr;
     setRange([7, 30, 90].includes(Number(params.get('days'))) ? Number(params.get('days')) : 30);
     setHistoryBasis(params.get('basis') === 'delivered' ? 'delivered' : 'item');
     setMenu(false);
@@ -836,31 +996,32 @@ export default function Atlas({
           setToast(e.message);
         });
   }, [page]);
-  // Pinned targets refresh every 20 s so a sent alert shows on its card almost live.
+  // Pinned targets or an open product detail page refresh selectively via scoped IDs (never polling full catalog offers).
   const livePins = session.rules.some((r) => r.enabled);
   useEffect(() => {
+    if (!current && !livePins && !session.user) return;
     let active = true;
     const stop = visiblePoll(
       async () => {
-        const result = await api(current ? `products/${current.id}?days=90` : 'offers');
-        if (!active) return;
         if (current) {
+          const result = await api(`products/${current.id}?days=90`);
+          if (!active) return;
           setHistory(result.history);
           setOffers((prior) => [
             ...result.offers,
             ...prior.filter((o) => o.productId !== current.id),
           ]);
-        } else
-          // Merge, never replace: the polled snapshot can be up to 30 s older than offers a
-          // live lookup just added, and replacing would make those cards lose their price.
-          setOffers((prior) => {
-            const fresh = new Set(result.offers.map((o: Offer) => o.id));
-            const covered = new Set(result.offers.map((o: Offer) => o.productId));
-            return [
-              ...result.offers,
-              ...prior.filter((o) => !fresh.has(o.id) && !covered.has(o.productId)),
-            ];
-          });
+        } else if (livePins) {
+          const ids = session.rules
+            .filter((r) => r.enabled)
+            .map((r) => r.productId)
+            .slice(0, 24);
+          if (ids.length) {
+            const result = await api(`offers?ids=${encodeURIComponent(ids.join(','))}`);
+            if (!active) return;
+            setOffers((prior) => mergeOffers(prior, result.offers));
+          }
+        }
         if (session.user) {
           const next = await api('session');
           if (active) setSession(next);
@@ -872,7 +1033,48 @@ export default function Atlas({
       active = false;
       stop();
     };
-  }, [current?.id, session.user?.id, livePins]);
+  }, [current?.id, session.user?.id, livePins, session.rules]);
+  const compareParamItems =
+    page === 'compare' ? params.get('items')?.split(',').filter(Boolean) || [] : [];
+  const neededHydrateKey = [
+    ...compare,
+    ...compareParamItems,
+    ...session.watches.map((w) => w.product_id),
+    ...session.rules.map((r) => r.productId),
+    ...session.notifications.map((n) => n.productId),
+  ]
+    .filter(Boolean)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    if (!neededHydrateKey) return;
+    const present = new Set([...products.map((p) => p.id), ...extraProducts.map((p) => p.id)]);
+    const missing = [...new Set(neededHydrateKey.split(','))]
+      .filter((id) => id && !present.has(id) && !hydratedIdsRef.current.has(id))
+      .slice(0, 50);
+    if (!missing.length) return;
+    for (const id of missing) hydratedIdsRef.current.add(id);
+    let active = true;
+    fetchJson(`/api/v1/products?ids=${encodeURIComponent(missing.join(','))}`, {}, 15000)
+      .then((res: { products?: Product[]; offers?: Offer[] }) => {
+        if (!active) return;
+        const incomingP = Array.isArray(res.products) ? res.products : [];
+        const incomingO = Array.isArray(res.offers) ? res.offers : [];
+        if (incomingP.length) {
+          setExtraProducts((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            return [...prev, ...incomingP.filter((p) => !seen.has(p.id))];
+          });
+        }
+        if (incomingO.length) {
+          setExtraOffers((prev) => mergeOffers(prev, incomingO));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [neededHydrateKey, products, extraProducts]);
   useEffect(() => {
     if (!(auth || reportProduct)) return;
     const previous = document.activeElement as HTMLElement;
@@ -1060,13 +1262,15 @@ export default function Atlas({
     return true;
   }
   function toggleCompare(id: string) {
-    const next = compare.includes(id) ? compare.filter((v) => v !== id) : [...compare, id];
-    if (next.length > 4) {
-      notify('Compare up to four exact variants at a time.');
-      return;
-    }
-    setCompare(next);
-    localState.setItem(compareStorageKey, JSON.stringify(next));
+    setCompare((prev) => {
+      if (!prev.includes(id) && prev.length >= 4) {
+        queueMicrotask(() => notify('Compare up to four exact variants at a time.'));
+        return prev;
+      }
+      const next = prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id];
+      localState.setItem(compareStorageKey, JSON.stringify(next));
+      return next;
+    });
   }
   function navigateFilter(key: string, value: string) {
     const p = new URLSearchParams(params.toString());
@@ -1083,52 +1287,98 @@ export default function Atlas({
   }
   async function search(e: FormEvent) {
     e.preventDefault();
-    const storeParam = heroStore !== 'all' ? `&store=${encodeURIComponent(heroStore)}` : '';
+    const formEl = e.currentTarget instanceof HTMLFormElement ? e.currentTarget : null;
+    const rawFromInput = formEl?.querySelector<HTMLInputElement>('input')?.value;
+    const activeQuery = (
+      rawFromInput !== undefined && rawFromInput !== '' ? rawFromInput : query
+    ).trim();
+    if (rawFromInput && rawFromInput !== query) setQuery(rawFromInput);
+    const storeParam =
+      page === 'home' && heroStore !== 'all' ? `&store=${encodeURIComponent(heroStore)}` : '';
     if (!demo) {
-      router.push(`/search?q=${encodeURIComponent(query.trim())}${storeParam}`);
+      router.push(`/search?q=${encodeURIComponent(activeQuery)}${storeParam}`);
       return;
     }
-    if (/^https?:\/\//i.test(query)) {
+    if (/^https?:\/\//i.test(activeQuery)) {
       if (!demo && !session.user) {
         sessionState.setItem(
           'atlas-pending-intent',
-          JSON.stringify({ type: 'import', url: query }),
+          JSON.stringify({ type: 'import', url: activeQuery }),
         );
         setAuth(true);
         return;
       }
       await perform(async () => {
-        const result = await api('imports', 'POST', { url: query });
+        const result = await api('imports', 'POST', { url: activeQuery });
         if (result.product) router.push(`/p/${result.product.slug}`);
       });
-    } else router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+    } else router.push(`/search?q=${encodeURIComponent(activeQuery)}`);
   }
 
   // Budget, category, store and spelling understood from the query itself
   // ("laptop under 1 lakh", "foxtail dewy on nykaa"); Gemini's validated rewrite and
   // fresh retailer lookups are added on top.
-  const intent = parseQueryIntent(searchText);
-  const assistedIntent = assistedQuery ? parseQueryIntent(assistedQuery) : null;
-  // max=0 means the shopper chose "Any budget" over a budget typed in the search.
   const anyBudget = params.get('max') === '0';
-  if (maximum) intent.maxPaise = maximum * 100;
-  else if (anyBudget) intent.maxPaise = undefined;
+  const assistedIntent = assistedQuery ? parseQueryIntent(assistedQuery) : null;
   const textMatch = (p: Product, text: string) =>
     matchesQuery(p, text) ||
     (lookup.query === searchText && lookup.ids.includes(p.id)) ||
     (related.query === searchText && related.ids.includes(p.id)) ||
     Boolean(assistedIntent?.text && matchesQuery(p, assistedIntent.text));
-  const effectiveStore = searchStore !== 'all' ? searchStore : intent.store || 'all';
-  const filtered = applyIntent(
-    products.filter(
-      (p) => (!category || p.category === category) && (!brand || sameBrand(p.brand, brand)),
-    ),
+  const rawIntent = parseQueryIntent(searchText);
+  const effectiveStore = searchStore !== 'all' ? searchStore : rawIntent.store || 'all';
+  const decision = resolveSearchDecision({
+    products: visualMatches ? visualMatches.items : products,
     offers,
-    { ...intent, category: intent.category || assistedIntent?.category },
-    textMatch,
-    { store: effectiveStore, sort },
-  ).map((row) => row.p);
+    rawQuery: assistedQuery || searchText,
+    category: category || undefined,
+    brand: brand || undefined,
+    store: effectiveStore,
+    sort,
+    maxPaiseOverride: maximum ? maximum * 100 : anyBudget ? null : undefined,
+    unitOverride: dimUnit,
+    mustFit,
+    budgetBasis,
+    extraTextMatch: textMatch,
+  });
+  const intent = decision.intent;
+  const matchesPhoneFilter = (p: Product) => {
+    if (phoneFilter === 'all') return true;
+    const ff = classifyPhoneFormFactor(p);
+    if (phoneFilter === 'smartphone') return ff === 'smartphone';
+    if (phoneFilter === 'feature-phone') return ff === 'feature-phone';
+    if (phoneFilter === '4g')
+      return /\b4g\b/i.test(`${p.name} ${p.subtitle} ${p.attributes?.Connectivity || ''}`);
+    if (phoneFilter === 'dual-sim')
+      return /\bdual\s*sim\b/i.test(`${p.name} ${p.subtitle} ${p.description}`);
+    return true;
+  };
+  const filtered = (
+    visualMatches
+      ? visualMatches.items
+      : decision.tier === 'exact'
+        ? (decision.groups[0]?.items ?? []).map((row) => row.p)
+        : applyIntent(
+            products.filter(
+              (p) =>
+                (!category || p.category === category) && (!brand || sameBrand(p.brand, brand)),
+            ),
+            offers,
+            { ...intent, category: intent.category || assistedIntent?.category },
+            textMatch,
+            { store: effectiveStore, sort, budgetBasis },
+          ).map((row) => row.p)
+  ).filter(matchesPhoneFilter);
+  const exactBadgeById = new Map(
+    decision.tier === 'exact'
+      ? (decision.groups[0]?.items ?? []).filter((i) => i.badge).map((i) => [i.p.id, i.badge!])
+      : [],
+  );
+  const reasonById = new Map<string, string[]>(
+    decision.groups.flatMap((g) => g.items.map((item) => [item.p.id, item.reasons] as const)),
+  );
   visibleCountRef.current = filtered.length;
+  exactCountRef.current = filtered.length;
   const pendingMatches =
     pendingMore.query === searchText && pendingMore.products.length
       ? applyIntent(
@@ -1196,12 +1446,49 @@ export default function Atlas({
           score: 1,
           sameBrand: true,
           sameCategory: true,
-          reason: `Fetched for “${nearestState.query || nearestPlan?.query || searchText}”`,
+          reason: 'Closest available option',
         });
       }
     }
-    return base.slice(0, 16);
+    return base.filter((item) => matchesPhoneFilter(item.p)).slice(0, 16);
   })();
+  const visibleDecisionGroups =
+    decision.tier === 'exact'
+      ? []
+      : decision.groups
+          .map((grp) => ({
+            ...grp,
+            items: grp.items.filter((item) => matchesPhoneFilter(item.p)),
+          }))
+          .filter((grp) => grp.items.length > 0);
+  const hasImmediateResults =
+    filtered.length > 0 ||
+    visibleDecisionGroups.length > 0 ||
+    near.length > 0 ||
+    nearestItems.length > 0;
+  visibleCountRef.current =
+    filtered.length ||
+    visibleDecisionGroups.reduce((s, g) => s + g.items.length, 0) ||
+    near.length ||
+    nearestItems.length;
+  useEffect(() => {
+    const forceVerify = /^https?:\/\//i.test(searchText) || params.get('verify') === '1';
+    if (demo || page !== 'search' || searchText.trim().length < 2) {
+      setBloom(false);
+      return;
+    }
+    if (forceVerify) {
+      setBloom(true);
+      return;
+    }
+    if (hasImmediateResults) {
+      setBloom(false);
+      return;
+    }
+    if (!searchLoading) {
+      setBloom(true);
+    }
+  }, [demo, page, searchText, searchStore, hasImmediateResults, searchLoading, params]);
   const nearestExternalStores = nearestStoresFor(nearestPlan?.category);
   const externalSearchPhrase = nearestPlan?.query || assistedQuery || searchText;
   // Budget searches also list matches that fit the budget but are sold out right now,
@@ -1227,6 +1514,12 @@ export default function Atlas({
   // and budget steps come from the real prices on the page.
   const listingPage = page === 'search' || page === 'category';
   const typedMax = anyBudget ? undefined : parseQueryIntent(searchText).maxPaise;
+  const offersByProduct = new Map<string, Offer[]>();
+  for (const o of offers) {
+    const list = offersByProduct.get(o.productId);
+    if (list) list.push(o);
+    else offersByProduct.set(o.productId, [o]);
+  }
   const resultsWith = (opts: { brand: string; store: string; ignoreMax?: boolean }) =>
     listingPage
       ? applyIntent(
@@ -1245,7 +1538,65 @@ export default function Atlas({
           { store: opts.store },
         )
       : [];
-  const brandPool = resultsWith({ brand: '', store: effectiveStore });
+  const exactBrandPool = resultsWith({ brand: '', store: effectiveStore });
+  const recoveryBaseItems = (() => {
+    if (!listingPage || exactBrandPool.length > 0) return [] as Product[];
+    const hasFilterOverride = Boolean(brand || effectiveStore !== 'all' || maximum > 0);
+    const sourceItems: Product[] = !hasFilterOverride
+      ? decision.groups.flatMap((g) => g.items.map((i) => i.p))
+      : resolveSearchDecision({
+          products: visualMatches ? visualMatches.items : products,
+          offers,
+          rawQuery: assistedQuery || searchText,
+          category: category || undefined,
+          brand: undefined,
+          store: 'all',
+          sort,
+          maxPaiseOverride: anyBudget ? null : undefined,
+          unitOverride: dimUnit,
+          mustFit,
+          budgetBasis,
+          extraTextMatch: textMatch,
+        }).groups.flatMap((g) => g.items.map((i) => i.p));
+    const fallbackItems = sourceItems.length
+      ? sourceItems
+      : !hasFilterOverride
+        ? nearestItems.map((n) => n.p)
+        : searchText && !/^https?:\/\//i.test(searchText)
+          ? findNearestProducts(products, offers, assistedQuery || searchText, {
+              store: 'all',
+              category: category || undefined,
+              brand: undefined,
+              limit: 16,
+            }).items.map((n) => n.p)
+          : [];
+    const seen = new Set<string>();
+    return fallbackItems.filter((p) => {
+      if (seen.has(p.id) || !matchesPhoneFilter(p)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  })();
+  const recoveryWith = (opts: { brand: string; store: string; ignoreMax?: boolean }) =>
+    recoveryBaseItems
+      .filter((p) => {
+        if (opts.brand && !sameBrand(p.brand, opts.brand)) return false;
+        const po = offersByProduct.get(p.id) || [];
+        if (!soldAt(p, po, opts.store)) return false;
+        if (!opts.ignoreMax && maximum > 0) {
+          const pr = knownPrice(p.id, po, opts.store, Date.now(), true);
+          if (!pr || pr.paise > maximum * 100) return false;
+        }
+        return true;
+      })
+      .map((p) => ({
+        p,
+        price: knownPrice(p.id, offersByProduct.get(p.id) || [], opts.store, Date.now(), true),
+      }));
+  const usingRecoveryPools = exactBrandPool.length === 0 && recoveryBaseItems.length > 0;
+  const brandPool = usingRecoveryPools
+    ? recoveryWith({ brand: '', store: effectiveStore })
+    : exactBrandPool;
   // Brands are counted case-insensitively ("SONY" and "Sony" are one option).
   const brandCounts = new Map<string, { name: string; count: number }>();
   for (const { p } of brandPool) {
@@ -1260,18 +1611,18 @@ export default function Atlas({
   const brandOptions = [...brandCounts.values()]
     .map(({ name, count }) => [name, count] as const)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const offersByProduct = new Map<string, Offer[]>();
-  for (const o of offers) {
-    const list = offersByProduct.get(o.productId);
-    if (list) list.push(o);
-    else offersByProduct.set(o.productId, [o]);
-  }
-  const storePool = resultsWith({ brand, store: 'all' });
+  const storePool = usingRecoveryPools
+    ? recoveryWith({ brand, store: 'all' })
+    : resultsWith({ brand, store: 'all' });
   // Same rule as the store filter itself (soldAt), so a chip's count is what choosing it shows.
   const storeCount = (store: string) =>
     storePool.filter(({ p }) => soldAt(p, offersByProduct.get(p.id) || [], store)).length;
   // Same price rule as the budget filter (knownPrice), so "Under ₹X (N)" shows exactly N.
-  const pricePool = resultsWith({ brand, store: effectiveStore, ignoreMax: true })
+  const pricePool = (
+    usingRecoveryPools
+      ? recoveryWith({ brand, store: effectiveStore, ignoreMax: true })
+      : resultsWith({ brand, store: effectiveStore, ignoreMax: true })
+  )
     .map(({ price }) => price?.paise ?? null)
     .filter((v): v is number => v != null && v > 0)
     .sort((a, b) => a - b);
@@ -1293,172 +1644,93 @@ export default function Atlas({
   budgetSteps.sort((a, b) => a - b);
   const budgetCount = (rupees: number) => pricePool.filter((paise) => paise <= rupees * 100).length;
   const filtersActive = Boolean(
-    brand || maximum || searchStore !== 'all' || sort !== 'recommended',
+    brand ||
+    maximum ||
+    searchStore !== 'all' ||
+    sort !== 'recommended' ||
+    phoneFilter !== 'all' ||
+    budgetBasis === 'delivered' ||
+    includeInternational,
   );
   function clearFilters() {
     const p = new URLSearchParams(params.toString());
-    for (const key of ['brand', 'max', 'store', 'sort', 'page']) p.delete(key);
+    for (const key of [
+      'brand',
+      'max',
+      'store',
+      'sort',
+      'page',
+      'budgetBasis',
+      'intl',
+      'fit',
+      'unit',
+    ])
+      p.delete(key);
+    setPhoneFilter('all');
+    setVisualMatches(null);
     window.history.pushState(
       null,
       '',
       `/${page === 'category' ? `category/${category}` : 'search'}${p.size ? `?${p}` : ''}`,
     );
   }
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 24));
+  const serverTotalCount =
+    serverSearch && serverSearch.decision.interpreted.raw === searchText ? serverSearch.total : 0;
+  const effectiveTotalCount = Math.max(filtered.length, serverTotalCount);
+  const pageCount = Math.max(1, Math.ceil(effectiveTotalCount / 24));
   const currentPage = Math.min(pageCount, Math.max(1, Math.floor(Number(params.get('page')) || 1)));
-  function Card({ p, index = 0, badge }: { p: Product; index?: number; badge?: string }) {
-    const po = dedupeOffers(
-      offers.filter(
-        (o) => o.productId === p.id && (effectiveStore === 'all' || o.store === effectiveStore),
-      ),
-    );
-    const known = knownPrice(p.id, po);
-    const r = rank(po);
-    const itemRank = rank(po, Date.now(), 'item');
-    // Same rule as everywhere else: never fall back to a refurbished or other-variant price.
-    const lastObserved = shownOffers(po).sort((a, b) => b.observedAt - a.observedAt)[0];
+  const serverSlicedPage = Boolean(
+    serverSearch &&
+    currentPage > 1 &&
+    serverSearch.decision.interpreted.raw === searchText &&
+    filtered.length <= 24,
+  );
+  const displayedExact = serverSlicedPage
+    ? filtered
+    : filtered.slice((currentPage - 1) * 24, currentPage * 24);
+  function Card({
+    p,
+    index = 0,
+    badge,
+    reasons,
+  }: {
+    p: Product;
+    index?: number;
+    badge?: string;
+    reasons?: string[];
+  }) {
     return (
-      <article key={p.id} className="product-card" style={{ animationDelay: `${index * 45}ms` }}>
-        <div className="card-art">
-          <Link prefetch={false} href={`/p/${p.slug}`} tabIndex={-1} aria-hidden="true">
-            <ProductArt product={p} />
-          </Link>
-          <span className="card-category">{categories.find((c) => c.id === p.category)?.name}</span>
-          <button
-            className={`save-icon ${saved(p.id) ? 'selected' : ''}`}
-            aria-label={`${saved(p.id) ? 'Unsave' : 'Save'} ${p.name}`}
-            onClick={() => save(p)}
-          >
-            <Bookmark size={18} fill={saved(p.id) ? 'currentColor' : 'none'} />
-          </button>
-        </div>
-        <div className="card-body">
-          {badge && <span className="near-match-badge">{badge}</span>}
-          <p className="eyebrow brand">{p.brand}</p>
-          <Link prefetch={false} className="product-name" href={`/p/${p.slug}`}>
-            {p.name}
-          </Link>
-          <p className="variant">{p.subtitle}</p>
-          <div className="card-price-row">
-            <div>
-              <span className="tiny-label">
-                {known
-                  ? `${effectiveStore !== 'all' ? `${effectiveStore} · ` : itemRank.offers.length > 1 ? 'Lowest of ' + itemRank.offers.length + ' · ' : ''}${
-                      known.fresh
-                        ? 'item price'
-                        : `last checked ${new Date(known.observedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}`
-                    }`
-                  : lastObserved
-                    ? `Last observed · ${new Date(lastObserved.observedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`
-                    : p.attributes['Source price']
-                      ? 'Source price · shipping/import fees extra'
-                      : p.basePrice && p.basePrice > 0
-                        ? effectiveStore !== 'all'
-                          ? `${effectiveStore} · catalog price`
-                          : 'Catalog base price'
-                        : effectiveStore !== 'all'
-                          ? `No recent ${effectiveStore} price`
-                          : 'No recent price'}
-              </span>
-              <strong className="card-price">
-                {p.attributes['Source price'] &&
-                !po.length &&
-                p.attributes['Source currency'] &&
-                p.attributes['Source currency'] !== 'INR' ? (
-                  <FxPrice
-                    minor={Math.round(
-                      Number(String(p.attributes['Source price']).replace(/[^0-9.]/g, '')) * 100,
-                    )}
-                    currency={p.attributes['Source currency']}
-                    fallback={p.attributes['Source price']}
-                  />
-                ) : p.attributes['Source price'] && !po.length ? (
-                  p.attributes['Source price']
-                ) : (
-                  money(
-                    known?.paise ??
-                      lastObserved?.itemPrice ??
-                      (p.basePrice && p.basePrice > 0 ? p.basePrice : null),
-                  )
-                )}
-              </strong>
-              {!(p.attributes['Source price'] && !po.length) &&
-                (() => {
-                  const per = unitPrice(
-                    p.name,
-                    p.attributes,
-                    known?.paise ??
-                      lastObserved?.itemPrice ??
-                      (p.basePrice && p.basePrice > 0 ? p.basePrice : null),
-                    p.category,
-                  );
-                  return per ? (
-                    <span className="unit-price">
-                      {money(per.paise)} / {per.per}
-                    </span>
-                  ) : null;
-                })()}
-              {p.attributes['Source price'] &&
-                !po.length &&
-                p.attributes['Source currency'] &&
-                p.attributes['Source currency'] !== 'INR' && (
-                  <FxNote
-                    minor={Math.round(
-                      Number(String(p.attributes['Source price']).replace(/[^0-9.]/g, '')) * 100,
-                    )}
-                    currency={p.attributes['Source currency']}
-                  />
-                )}
-            </div>
-            <span className="micro-trend">
-              <TrendingDown size={22} />
-            </span>
-          </div>
-          {!demo &&
-            (() => {
-              const also = otherRetailerListings(p, products, offers)
-                .slice(0, 3)
-                .map((other) => ({
-                  other,
-                  price: knownPrice(other.id, offers, undefined, Date.now(), true),
-                }))
-                .filter(({ price }) => price && price.store);
-              if (!also.length) return null;
-              return (
-                <p className="card-also">
-                  Also at{' '}
-                  {also.map(({ other, price }, i) => (
-                    <span key={other.id}>
-                      {i > 0 && ' · '}
-                      <Link prefetch={false} href={`/p/${other.slug}`}>
-                        {price!.store} {money(price!.paise)}
-                      </Link>
-                    </span>
-                  ))}{' '}
-                  <em>similar listing{also.length === 1 ? '' : 's'}</em>
-                </p>
-              );
-            })()}
-          <div className="card-bottom">
-            <span>
-              <i className="store-dot" />{' '}
-              {(() => {
-                const n = Math.max(r.offers.length, itemRank.offers.length);
-                return n === 0 ? 'No current offer' : `${n} available offer${n === 1 ? '' : 's'}`;
-              })()}
-            </span>
-            <button
-              className={compare.includes(p.id) ? 'compare-button active' : 'compare-button'}
-              onClick={() => toggleCompare(p.id)}
-              aria-label={`${compare.includes(p.id) ? 'Remove' : 'Add'} ${p.name} ${compare.includes(p.id) ? 'from' : 'to'} comparison`}
-            >
-              {compare.includes(p.id) ? <Check size={14} /> : <Plus size={14} />} Compare
-            </button>
-          </div>
-        </div>
-      </article>
+      <ProductCard
+        key={p.id}
+        p={p}
+        products={products}
+        offers={offers}
+        categoryLabel={categories.find((c) => c.id === p.category)?.name || 'Other'}
+        effectiveStore={effectiveStore}
+        demo={demo}
+        index={index}
+        badge={badge}
+        reasons={reasons ?? reasonById.get(p.id)}
+        saved={saved(p.id)}
+        compared={compare.includes(p.id)}
+        onSave={save}
+        onToggleCompare={toggleCompare}
+      />
     );
   }
+  const homeFeaturedStores = [
+    'all',
+    'Amazon',
+    'Flipkart',
+    'Croma',
+    'Reliance Digital',
+    'Vijay Sales',
+    'Myntra',
+    'Nykaa',
+    'JioMart',
+    'Dell India',
+  ] as const;
+  const countForCat = (id: Category) => initialCategoryCounts.find((c) => c.id === id)?.count ?? 0;
   const heroProduct = products[0];
   return (
     <>
@@ -1562,17 +1834,22 @@ export default function Atlas({
                   The right product. <span>The better price.</span>
                 </h1>
                 <p className="v2-lede">
-                  Search across ten retailers. Compare recorded prices for matching variants.
+                  Describe what you want, discover real alternatives, compare across{' '}
+                  {STORE_NAMES.length} retailers, and verify when to buy.
                 </p>
-                <SearchBox
+                <SearchBar
                   hero
                   query={query}
                   setQuery={setQuery}
                   search={search}
                   products={products}
+                  onVisualResults={(hint, matches) => {
+                    setVisualMatches({ hint, items: matches.map((m) => m.product) });
+                    router.push(`/search?q=${encodeURIComponent(hint)}`);
+                  }}
                 />
                 <div className="v2-stores" role="group" aria-label="Retailer scope">
-                  {['all', ...STORE_NAMES].map((st) => (
+                  {homeFeaturedStores.map((st) => (
                     <button
                       key={st}
                       type="button"
@@ -1583,6 +1860,9 @@ export default function Atlas({
                       {st === 'all' ? 'All' : st === 'Amazon' ? 'Amazon.in' : st}
                     </button>
                   ))}
+                  <Link prefetch={false} href="/help#retailers" className="v2-store">
+                    +{STORE_NAMES.length - (homeFeaturedStores.length - 1)} more
+                  </Link>
                 </div>
                 <p className="v2-hint">
                   {demo
@@ -1602,12 +1882,20 @@ export default function Atlas({
                 </Link>
               </div>
               <div className="v2-cat-grid">
-                {categories.map((c) => (
-                  <Link prefetch={false} className="v2-cat" key={c.id} href={`/category/${c.id}`}>
-                    <c.icon size={30} strokeWidth={1.8} />
-                    <span>{c.name}</span>
-                  </Link>
-                ))}
+                {categories.map((c) => {
+                  const cnt = countForCat(c.id);
+                  return (
+                    <Link prefetch={false} className="v2-cat" key={c.id} href={`/category/${c.id}`}>
+                      <c.icon size={30} strokeWidth={1.8} />
+                      <span>
+                        {c.name}
+                        {cnt > 0 && (
+                          <small className="cat-count"> · {cnt.toLocaleString('en-IN')}</small>
+                        )}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
             </section>
             <HomeWorlds
@@ -1748,95 +2036,21 @@ export default function Atlas({
                     <GeminiBadge />
                   </p>
                 )}
-                {!demo && searchText && (
-                  <RetailerOutcomes
-                    offers={offers.filter((o) =>
-                      products.some((p) => p.id === o.productId && matchesQuery(p, searchText)),
-                    )}
-                    sources={lookup.query === searchText ? lookup.sources || [] : []}
-                    pending={lookup.query !== searchText || lookup.busy}
-                  />
-                )}
               </div>
-              <SearchBox query={query} setQuery={setQuery} search={search} products={products} />
+              <SearchBar
+                query={query}
+                setQuery={setQuery}
+                search={search}
+                products={products}
+                onVisualResults={(hint, matches) => {
+                  setVisualMatches({ hint, items: matches.map((m) => m.product) });
+                  setProducts((prior) => [
+                    ...matches.map((m) => m.product),
+                    ...prior.filter((p) => !matches.some((m) => m.product.id === p.id)),
+                  ]);
+                }}
+              />
             </div>
-            {!demo && searchText && (
-              <section aria-label="Live product lookup">
-                {/* While checking, the search flower carries the single progress status. */}
-                <p role="status" aria-live="polite">
-                  {lookup.query === searchText && !lookup.busy && !filtered.length
-                    ? lookup.message
-                    : ''}
-                </p>
-                {related.query === searchText && related.busy && (
-                  <p className="similar-note" role="status">
-                    Checking the other stores for the top result…
-                  </p>
-                )}
-                {lookup.query === searchText && lookup.candidates.length > 0 && (
-                  <details>
-                    <summary>Discovery links · live prices unverified</summary>
-                    <ul>
-                      {lookup.candidates.map((c) => (
-                        <li key={c.url}>
-                          <Link prefetch={false} href={`/search?q=${encodeURIComponent(c.url)}`}>
-                            Verify details: {c.title}
-                          </Link>{' '}
-                          · {c.store}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="fine-print">
-                      Selecting a product verifies its direct URL. A paid fallback may use up to 10
-                      credits if free fetching fails.
-                    </p>
-                  </details>
-                )}
-                {lookup.query === searchText && !lookup.busy && (
-                  <>
-                    <button
-                      className="outline-button"
-                      onClick={() => {
-                        setBloom(true);
-                        if (params.get('verify') === '1') setLookupVersion((v) => v + 1);
-                        else navigateFilter('verify', '1');
-                      }}
-                    >
-                      {/^https?:\/\//i.test(searchText)
-                        ? 'Deep Verify this URL'
-                        : 'Search more stores for free'}
-                    </button>
-                    <button
-                      className="text-button"
-                      onClick={() => {
-                        const url = new URL(location.href);
-                        url.searchParams.delete('verify');
-                        void navigator.clipboard
-                          .writeText(url.href)
-                          .then(() => notify('Shareable link copied.'))
-                          .catch(() => notify('Copy the link from your address bar.'));
-                      }}
-                    >
-                      Copy Shareable Link
-                    </button>
-                    {Boolean(lookup.searchLinks?.length) && (
-                      <details>
-                        <summary>Search directly on stores · prices unverified</summary>
-                        <ul>
-                          {lookup.searchLinks?.map((link) => (
-                            <li key={link.store}>
-                              <a href={link.url} target="_blank" rel="noopener noreferrer">
-                                Search {link.store}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </>
-                )}
-              </section>
-            )}
             <div className="category-tabs">
               <Link
                 prefetch={false}
@@ -1860,10 +2074,17 @@ export default function Atlas({
             </div>
             {!demo && (
               <div className="retailer-chips-row" role="group" aria-label="Filter by retailer">
-                {(['all', ...STORE_NAMES] as const).map((store) => {
+                {(
+                  [
+                    'all',
+                    ...homeFeaturedStores.filter((s) => s !== 'all'),
+                    ...(searchStore !== 'all' &&
+                    !homeFeaturedStores.includes(searchStore as (typeof homeFeaturedStores)[number])
+                      ? [searchStore]
+                      : []),
+                  ] as const
+                ).map((store) => {
                   const count = store === 'all' ? storePool.length : storeCount(store);
-                  // On a search the store is checked live when chosen, so an empty chip stays
-                  // usable there; a category page can only show what is already recorded.
                   const empty = store !== 'all' && count === 0 && searchStore !== store;
                   return (
                     <button
@@ -1882,93 +2103,102 @@ export default function Atlas({
                       }
                     >
                       {store === 'all' ? 'All Retailers' : store}
-                      <span className="chip-count">{count}</span>
+                      <span className="chip-count" aria-hidden="true">
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             )}
-            <div className="filter-bar">
-              <div className="filter-controls">
-                <SlidersHorizontal size={18} />
-                {!demo && (
-                  <>
-                    <label className="sr-only" htmlFor="retailer">
-                      Retailer
-                    </label>
-                    <select
-                      id="retailer"
-                      value={searchStore}
-                      onChange={(e) =>
-                        navigateFilter('store', e.target.value === 'all' ? '' : e.target.value)
-                      }
-                    >
-                      <option value="all">All retailers ({storePool.length})</option>
-                      {STORE_NAMES.map((store) => (
-                        <option key={store} value={store}>
-                          {store} ({storeCount(store)})
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-                <label className="sr-only" htmlFor="brand">
-                  Brand
-                </label>
-                <select
-                  id="brand"
-                  value={brand}
-                  onChange={(e) => navigateFilter('brand', e.target.value)}
-                >
-                  <option value="">All brands ({brandPool.length})</option>
-                  {brandOptions.map(([name, count]) => (
-                    <option key={name} value={name}>
-                      {name} ({count})
-                    </option>
-                  ))}
-                </select>
-                <label className="sr-only" htmlFor="budget">
-                  Budget
-                </label>
-                <select
-                  id="budget"
-                  value={selectedMax || ''}
-                  onChange={(e) =>
-                    navigateFilter(
-                      'max',
-                      e.target.value || (parseQueryIntent(searchText).maxPaise != null ? '0' : ''),
-                    )
+            <FilterSidebar
+              demo={demo}
+              category={category}
+              searchText={searchText}
+              searchStore={searchStore}
+              brand={brand}
+              sort={sort}
+              selectedMax={selectedMax}
+              budgetSteps={budgetSteps}
+              budgetCount={budgetCount}
+              brandOptions={brandOptions}
+              brandPoolCount={brandPool.length}
+              storePoolCount={storePool.length}
+              storeCount={storeCount}
+              resultSummary={(() => {
+                if (filtered.length > 0) {
+                  return `${effectiveTotalCount} ${effectiveTotalCount === 1 ? 'product' : 'products'}`;
+                }
+                const recoveredCount = visibleDecisionGroups.reduce(
+                  (s, g) => s + g.items.length,
+                  0,
+                );
+                if (recoveredCount > 0) {
+                  return `0 exact · ${recoveredCount} ${recoveredCount === 1 ? 'alternative' : 'alternatives'}`;
+                }
+                if (nearestItems.length > 0) {
+                  return `0 exact · ${nearestItems.length} closest`;
+                }
+                return '0 products';
+              })()}
+              filtersActive={filtersActive}
+              budgetBasis={budgetBasis}
+              phoneFilter={phoneFilter}
+              includeInternational={includeInternational}
+              dimUnit={dimUnit}
+              mustFit={mustFit}
+              hasDimension={Boolean(decision.dimension)}
+              onNavigateFilter={navigateFilter}
+              onClearFilters={clearFilters}
+              onPhoneFilterChange={setPhoneFilter}
+            />
+            {searchText && !/^https?:\/\//i.test(searchText) && (
+              <SearchIntelligence
+                rawQuery={searchText}
+                decision={decision}
+                mustFit={mustFit}
+                onSelectQuery={(nextQ) =>
+                  router.push(
+                    `/search?q=${encodeURIComponent(nextQ)}${searchStore !== 'all' ? `&store=${encodeURIComponent(searchStore)}` : ''}`,
+                  )
+                }
+                onToggleUnit={(unit) => navigateFilter('unit', unit)}
+                onToggleMustFit={() => navigateFilter('fit', mustFit ? '' : '1')}
+                onClearBudget={() => navigateFilter('max', '0')}
+                onWatchSearch={() => {
+                  if (!session.user) {
+                    setAuth(true);
+                    return;
                   }
-                >
-                  <option value="">Any budget</option>
-                  {budgetSteps.map((rupees) => (
-                    <option key={rupees} value={rupees}>
-                      Under {money(rupees * 100)} ({budgetCount(rupees)})
-                    </option>
-                  ))}
-                </select>
-                <span aria-live="polite">
-                  {filtered.length > 0
-                    ? `${filtered.length} ${filtered.length === 1 ? 'product' : 'products'}`
-                    : nearestItems.length > 0
-                      ? `0 exact · ${nearestItems.length} closest`
-                      : '0 products'}
-                </span>
-                {filtersActive && (
-                  <button type="button" className="clear-filters" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                )}
+                  void perform(async () => {
+                    await api('saved-searches', 'POST', {
+                      query: searchText,
+                      maxPaise: decision.intent.maxPaise ?? null,
+                    });
+                    notify(`Watching search "${searchText}" for matching drops.`);
+                  });
+                }}
+              />
+            )}
+            {!bloom && decision.budgetExplorer && decision.budgetExplorer.length > 1 && (
+              <BudgetExplorer
+                steps={decision.budgetExplorer}
+                activeBudgetPaise={decision.intent.maxPaise}
+                onSelectBudget={(rupees) => navigateFilter('max', String(rupees))}
+              />
+            )}
+            {!bloom && decision.topPicks.length > 0 && <AtlasPicks picks={decision.topPicks} />}
+            {searchLoading && !bloom && !hasImmediateResults && (
+              <div
+                className="skeleton-grid"
+                aria-busy="true"
+                aria-label="Updating filtered results"
+              >
+                {[0, 1, 2, 3].map((k) => (
+                  <div key={k} className="skeleton-card" />
+                ))}
               </div>
-              <label className="sort-label">
-                Sort by{' '}
-                <select value={sort} onChange={(e) => navigateFilter('sort', e.target.value)}>
-                  <option value="recommended">Recommended</option>
-                  <option value="price-asc">Price: low to high</option>
-                  <option value="price-desc">Price: high to low</option>
-                </select>
-              </label>
-            </div>
+            )}
             {bloom && (
               <SearchFlower
                 key={`${searchText}:${searchStore}`}
@@ -1993,37 +2223,112 @@ export default function Atlas({
                 </button>
               </div>
             )}
-            {filtered.length ? (
-              <div className="product-grid">
-                {filtered
-                  .slice((currentPage - 1) * 24, currentPage * 24)
-                  .map((p, i) => Card({ p, index: i }))}
-                {soldOut.length > 0 && (
-                  <section aria-label="Sold out right now" className="near-misses sold-out">
-                    <p className="assist-note">
-                      Also under {money(intent.maxPaise)} but out of stock right now:
-                    </p>
-                    <ul className="near-list">
-                      {soldOut.map(({ p, price }) => (
-                        <li key={p.id}>
-                          <Link prefetch={false} href={`/p/${p.slug}`}>
-                            {p.name}
-                          </Link>
-                          <span>
-                            {money(price!.paise)} · {price!.store} · out of stock{' '}
-                            {new Date(price!.observedAt).toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              timeZone: 'Asia/Kolkata',
-                            })}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-              </div>
-            ) : bloom ? null : filtersActive && (brandPool.length || storePool.length) ? (
+            {displayedExact.length ? (
+              <>
+                <div className="product-grid">
+                  {displayedExact.map((p, i) =>
+                    Card({ p, index: i, badge: exactBadgeById.get(p.id) }),
+                  )}
+                  {soldOut.length > 0 && (
+                    <section aria-label="Sold out right now" className="near-misses sold-out">
+                      <p className="assist-note">
+                        Also under {money(intent.maxPaise)} but out of stock right now:
+                      </p>
+                      <ul className="near-list">
+                        {soldOut.map(({ p, price }) => (
+                          <li key={p.id}>
+                            <Link prefetch={false} href={`/p/${p.slug}`}>
+                              {p.name}
+                            </Link>
+                            <span>
+                              {money(price!.paise)} · {price!.store} · out of stock{' '}
+                              {new Date(price!.observedAt).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                timeZone: 'Asia/Kolkata',
+                              })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </div>
+                {decision.tier === 'exact' &&
+                  decision.groups
+                    .slice(1)
+                    .map((grp) => ({
+                      ...grp,
+                      items: grp.items.filter((item) => matchesPhoneFilter(item.p)),
+                    }))
+                    .filter((grp) => grp.items.length > 0)
+                    .map((grp) => (
+                      <section
+                        key={grp.id}
+                        aria-label={grp.label}
+                        className="nearest-section secondary-group"
+                      >
+                        <div className="nearest-banner">
+                          <div className="nearest-header">
+                            <h3>{grp.label}</h3>
+                            <p>{grp.description}</p>
+                          </div>
+                        </div>
+                        <div className="product-grid">
+                          {grp.items.map((item, i) =>
+                            Card({ p: item.p, index: i, badge: item.badge }),
+                          )}
+                        </div>
+                      </section>
+                    ))}
+              </>
+            ) : bloom ? null : visibleDecisionGroups.length > 0 ? (
+              <section aria-label="Closest matching options" className="nearest-section">
+                {visibleDecisionGroups.map((grp, grpIdx) => (
+                  <div key={`${grp.id}-${grpIdx}`} className="nearest-group">
+                    <div className="nearest-banner">
+                      <div className="nearest-header">
+                        <h3>
+                          {grpIdx === 0 &&
+                          (grp.id === 'near_spec' || grp.id === 'category_fallback')
+                            ? `${grp.label} — No exact match for “${searchText}”`
+                            : grp.label}
+                        </h3>
+                        <p>{grp.description}</p>
+                      </div>
+                      {grpIdx === 0 &&
+                        (grp.id === 'near_spec' || grp.id === 'category_fallback') && (
+                          <div className="nearest-actions">
+                            {nearestPlan?.relaxed && nearestPlan.query && (
+                              <Link
+                                prefetch={false}
+                                className="outline-button store-ext-link"
+                                href={`/search?q=${encodeURIComponent(nearestPlan.query)}${searchStore !== 'all' ? `&store=${encodeURIComponent(searchStore)}` : ''}`}
+                              >
+                                Search “{nearestPlan.query}” <ArrowRight size={13} />
+                              </Link>
+                            )}
+                            {nearestExternalStores.map((store) => (
+                              <a
+                                key={store}
+                                className="outline-button store-ext-link"
+                                href={retailerSearchUrl(store, externalSearchPhrase)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                {store} <ArrowUpRight size={13} />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                    </div>
+                    <div className="product-grid">
+                      {grp.items.map((item, i) => Card({ p: item.p, index: i, badge: item.badge }))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ) : filtersActive && (brandPool.length || storePool.length) ? (
               <div className="empty-state compact" role="status">
                 <h3>No results with these filters</h3>
                 <p>
@@ -2066,38 +2371,20 @@ export default function Atlas({
               <section aria-label="Closest matching products" className="nearest-section">
                 <div className="nearest-banner">
                   <div className="nearest-header">
-                    <span className="nearest-badge">
-                      {nearestState?.done && nearestState.ids.length
-                        ? 'Nearest Fetched'
-                        : 'Closest Matches'}
-                    </span>
                     <h3>No exact match for “{searchText}”</h3>
                     <p>
-                      {nearestState?.done && nearestState.ids.length
-                        ? `Showing ${nearestItems.length} closest option${nearestItems.length === 1 ? '' : 's'} (checked stores for “${nearestState.query}”). Specs or variants differ from your exact search.`
-                        : nearestResult?.brandFallback && nearestPlan?.brand
-                          ? `No ${nearestPlan.brand} listings match this in our catalog yet. Showing ${nearestItems.length} closest option${nearestItems.length === 1 ? '' : 's'} in the same category — or fetch nearest from stores.`
-                          : `Showing ${nearestItems.length} closest option${nearestItems.length === 1 ? '' : 's'} in our catalog. Specs or variants differ from your search — check each listing before pinning a target.`}
+                      {nearestResult?.brandFallback && nearestPlan?.brand
+                        ? `No ${nearestPlan.brand} listings match this right now. Showing closest alternatives in the same category.`
+                        : `Showing closest ${
+                            nearestPlan?.category
+                              ? categories
+                                  .find((c) => c.id === nearestPlan.category)
+                                  ?.name.toLowerCase() || 'options'
+                              : 'options'
+                          } available. Specs or variants differ from your search.`}
                     </p>
                   </div>
                   <div className="nearest-actions">
-                    {!demo && (
-                      <button
-                        type="button"
-                        className="primary track-pin-button"
-                        disabled={Boolean(nearestState?.busy)}
-                        onClick={() => void fetchNearest(Boolean(nearestState?.done))}
-                      >
-                        <Search size={16} />
-                        {nearestState?.busy
-                          ? `Fetching nearest (“${nearestState.query}”)…`
-                          : nearestState?.done
-                            ? 'Refresh nearest from stores'
-                            : nearestPlan?.relaxed
-                              ? `Fetch nearest (“${nearestPlan.query}”)`
-                              : 'Fetch nearest from stores'}
-                      </button>
-                    )}
                     {nearestPlan?.relaxed && nearestPlan.query && (
                       <Link
                         prefetch={false}
@@ -2119,82 +2406,31 @@ export default function Atlas({
                       </a>
                     ))}
                   </div>
-                  {nearestState?.busy ? (
+                  {nearestState?.busy && (
                     <p className="nearest-status" role="status" aria-live="polite">
-                      Searching stores for closest matches to “{nearestState.query}”…
+                      Checking stores for more options…
                     </p>
-                  ) : nearestState?.done && nearestState.message ? (
-                    <p className="nearest-status" role="status" aria-live="polite">
-                      {nearestState.message}
-                    </p>
-                  ) : null}
+                  )}
                 </div>
                 <div className="product-grid">
                   {nearestItems.map((item, i) => Card({ p: item.p, index: i, badge: item.reason }))}
                 </div>
-                {nearestState && nearestState.candidates.length > 0 && (
-                  <details className="nearest-links">
-                    <summary>
-                      Nearest store links ({nearestState.candidates.length}) · live prices
-                      unverified
-                    </summary>
-                    <ul>
-                      {nearestState.candidates.map((c) => (
-                        <li key={c.url}>
-                          <Link prefetch={false} href={`/search?q=${encodeURIComponent(c.url)}`}>
-                            Check &amp; track: {c.title}
-                          </Link>{' '}
-                          · {c.store}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
               </section>
             ) : searchText &&
               !/^https?:\/\//i.test(searchText) &&
+              !decision.disambiguation?.blockExactOnAmbiguity &&
+              decision.interpreted.ambiguousNumbers.length === 0 &&
               (!lookup.busy || lookup.query !== searchText) ? (
               <div className="track-unknown-card">
                 <div className="track-unknown-header">
-                  <span className="track-unknown-badge">Track Unknown Product</span>
-                  <h3>“{searchText}” is not in our catalog yet</h3>
+                  <h3>No exact matches for “{searchText}” yet</h3>
                   <p>
-                    No exact match or close product is saved yet. Fetch the nearest options from
-                    stores
-                    {nearestPlan?.relaxed ? ` using “${nearestPlan.query}”` : ''}, retry the exact
-                    store check, or paste the product’s store link into the search box to track it.
+                    No matching product or closest option is saved for this search yet. Try a
+                    broader query below, check stores directly, or paste a product’s store URL above
+                    to start tracking it.
                   </p>
                 </div>
                 <div className="track-unknown-actions">
-                  {!demo && (
-                    <button
-                      type="button"
-                      className="primary track-pin-button"
-                      disabled={Boolean(nearestState?.busy)}
-                      onClick={() => void fetchNearest(Boolean(nearestState?.done))}
-                    >
-                      <Search size={16} />
-                      {nearestState?.busy
-                        ? `Fetching nearest (“${nearestState.query}”)…`
-                        : nearestPlan?.relaxed
-                          ? `Fetch nearest (“${nearestPlan.query}”)`
-                          : 'Fetch nearest from stores'}
-                    </button>
-                  )}
-                  {!demo && (
-                    <button
-                      type="button"
-                      className="outline-button store-ext-link"
-                      disabled={Boolean(nearestState?.busy)}
-                      onClick={() => {
-                        setBloom(true);
-                        if (params.get('verify') === '1') setLookupVersion((v) => v + 1);
-                        else navigateFilter('verify', '1');
-                      }}
-                    >
-                      Check exact across stores
-                    </button>
-                  )}
                   {nearestPlan?.relaxed && nearestPlan.query && (
                     <Link
                       prefetch={false}
@@ -2212,19 +2448,15 @@ export default function Atlas({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Search on {store} <ArrowUpRight size={13} />
+                      {store} <ArrowUpRight size={13} />
                     </a>
                   ))}
                 </div>
-                {nearestState?.busy ? (
+                {nearestState?.busy && (
                   <p className="nearest-status" role="status" aria-live="polite">
-                    Searching stores for closest matches to “{nearestState.query}”…
+                    Checking stores for closest matches…
                   </p>
-                ) : nearestState?.done && nearestState.message ? (
-                  <p className="nearest-status" role="status" aria-live="polite">
-                    {nearestState.message}
-                  </p>
-                ) : null}
+                )}
                 {nearestState && nearestState.candidates.length > 0 && (
                   <details className="nearest-links" open>
                     <summary>
@@ -2267,7 +2499,9 @@ export default function Atlas({
                     ? 'Try a model name, clear a filter, or explore another category. The demo has eight carefully defined variants.'
                     : lookup.query === searchText && lookup.busy
                       ? 'Searching supported retailers and verifying product details. This can take a few seconds.'
-                      : lookup.query === searchText && lookup.message
+                      : lookup.query === searchText &&
+                          lookup.message &&
+                          (!/^https?:\/\//i.test(searchText) || collectionLimited)
                         ? lookup.message
                         : /^https?:\/\//i.test(searchText)
                           ? 'This store page could not be verified. Open the retailer to check its price, retry the link, or search by product name to check other stores. A retry may still be blocked.'
@@ -2356,12 +2590,111 @@ export default function Atlas({
                 </button>
               </nav>
             )}
+            {!demo && searchText && (
+              <section aria-label="Live product lookup" className="post-grid-lookup">
+                <RetailerOutcomes
+                  offers={offers.filter((o) =>
+                    products.some((p) => p.id === o.productId && matchesQuery(p, searchText)),
+                  )}
+                  sources={lookup.query === searchText ? lookup.sources || [] : []}
+                  pending={lookup.query !== searchText || lookup.busy}
+                />
+                {lookup.query === searchText &&
+                  !lookup.busy &&
+                  !hasImmediateResults &&
+                  lookup.message && (
+                    <p role="status" aria-live="polite">
+                      {lookup.message}
+                    </p>
+                  )}
+                {related.query === searchText && related.busy && (
+                  <p className="similar-note" role="status">
+                    Checking the other stores for the top result…
+                  </p>
+                )}
+                {lookup.query === searchText && lookup.candidates.length > 0 && (
+                  <details>
+                    <summary>Discovery links · live prices unverified</summary>
+                    <ul>
+                      {lookup.candidates.map((c) => (
+                        <li key={c.url}>
+                          <Link prefetch={false} href={`/search?q=${encodeURIComponent(c.url)}`}>
+                            Verify details: {c.title}
+                          </Link>{' '}
+                          · {c.store}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {lookup.query === searchText && !lookup.busy && (
+                  <div className="detail-actions">
+                    {/^https?:\/\//i.test(searchText) && (
+                      <button
+                        className="outline-button"
+                        onClick={() => {
+                          setBloom(true);
+                          if (params.get('verify') === '1') setLookupVersion((v) => v + 1);
+                          else navigateFilter('verify', '1');
+                        }}
+                      >
+                        Deep Verify this URL
+                      </button>
+                    )}
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        const url = new URL(location.href);
+                        url.searchParams.delete('verify');
+                        void navigator.clipboard
+                          .writeText(url.href)
+                          .then(() => notify('Shareable link copied.'))
+                          .catch(() => notify('Copy the link from your address bar.'));
+                      }}
+                    >
+                      Copy Shareable Link
+                    </button>
+                    {Boolean(lookup.searchLinks?.length) && (
+                      <details>
+                        <summary>Search directly on stores · prices unverified</summary>
+                        <ul>
+                          {lookup.searchLinks?.map((link) => (
+                            <li key={link.store}>
+                              <a href={link.url} target="_blank" rel="noopener noreferrer">
+                                Search {link.store}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
             {searchText && !/^https?:\/\//i.test(searchText) && effectiveStore === 'all' && (
-              <GeminiFinds key={searchText} query={searchText} />
+              <GeminiFinds
+                key={searchText}
+                query={searchText}
+                hasResults={Boolean(hasImmediateResults)}
+              />
             )}
           </section>
         ) : page === 'p' && current ? (
           ProductDetail()
+        ) : page === 's' && initialShortlist ? (
+          <section className="page-width utility-page">
+            <PageHeading
+              eyebrow="SHARED COMPARISON SHORTLIST"
+              title={initialShortlist.title}
+              description={
+                initialShortlist.query
+                  ? `Saved from search “${initialShortlist.query}” · ${products.length} products`
+                  : `${products.length} products shortlisted for comparison`
+              }
+            />
+            <div className="product-grid">{products.map((p, i) => Card({ p, index: i }))}</div>
+          </section>
         ) : page === 'compare' ? (
           ComparePage()
         ) : page === 'watchlist' ? (
@@ -2388,10 +2721,11 @@ export default function Atlas({
                 {session.watches
                   .filter((w) => collection === 'All collections' || w.collection === collection)
                   .map((w) => {
-                    const p = products.find((p) => p.id === w.product_id)!;
+                    const p = allKnownProducts.find((p) => p.id === w.product_id);
+                    if (!p) return null;
                     // Same price rule as product cards: most stores never show delivery fees, so a
                     // delivered-only price would read "Unavailable" for almost everything.
-                    const known = knownPrice(p.id, offers);
+                    const known = knownPrice(p.id, allKnownOffers);
                     const rule = session.rules.find((r) => r.productId === p.id);
                     return (
                       <article className="watch-card" key={w.id}>
@@ -2464,6 +2798,10 @@ export default function Atlas({
                 }
               />
             )}
+            <SavedSearchesPanel
+              signedIn={Boolean(session.user)}
+              onRequireAuth={() => setAuth(true)}
+            />
           </section>
         ) : page === 'alerts' ? (
           <section className="page-width utility-page">
@@ -2479,11 +2817,11 @@ export default function Atlas({
                     Active targets <span className="count-badge">{session.rules.length}</span>
                   </h2>
                   {session.rules.map((rule) => {
-                    const p = products.find((p) => p.id === rule.productId);
+                    const p = allKnownProducts.find((p) => p.id === rule.productId);
                     if (!p) return null;
                     // Same inputs as the alert engine (alert-eligible offers, the rule's own
                     // basis), so this card can never claim an alert the engine did not send.
-                    const now = ruleNow(rule, offers);
+                    const now = ruleNow(rule, allKnownOffers);
                     const sent = alertSent(rule, session.notifications);
                     const basisWord = rule.basis === 'delivered' ? 'delivered' : 'item';
                     const status =
@@ -2563,7 +2901,8 @@ export default function Atlas({
                         <div>
                           <h3>{n.title}</h3>
                           <p>
-                            {products.find((p) => p.id === n.productId)?.name} at {money(n.price)}
+                            {allKnownProducts.find((p) => p.id === n.productId)?.name} at{' '}
+                            {money(n.price)}
                           </p>
                           <span className="muted small">
                             {n.store} ·{' '}
@@ -2593,6 +2932,10 @@ export default function Atlas({
                 }
               />
             )}
+            <SavedSearchesPanel
+              signedIn={Boolean(session.user)}
+              onRequireAuth={() => setAuth(true)}
+            />
           </section>
         ) : page === 'settings' ? (
           SettingsPage()
@@ -2615,7 +2958,9 @@ export default function Atlas({
           </section>
         )}
       </main>
-      <footer className="footer">
+      <footer
+        className={`footer${compare.length > 0 && page !== 'compare' ? ' has-compare-tray' : ''}`}
+      >
         <div className="page-width footer-top">
           <div>
             <Link prefetch={false} className="wordmark" href="/">
@@ -2649,30 +2994,12 @@ export default function Atlas({
           </span>
         </div>
       </footer>
-      {compare.length > 0 && page !== 'compare' && (
-        <div className="compare-tray">
-          <div className="compare-tray-items">
-            <span className="compare-count">{compare.length}</span>
-            <span>in your comparison</span>
-            <div className="compare-mini-names">
-              {compare.map((id) => (
-                <span key={id}>
-                  {products.find((p) => p.id === id)?.name}
-                  <button
-                    aria-label={`Remove ${products.find((p) => p.id === id)?.name} from comparison`}
-                    onClick={() => toggleCompare(id)}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-          <Link prefetch={false} href={`/compare?items=${compare.join(',')}`} className="primary">
-            Compare now <ArrowRight size={16} />
-          </Link>
-        </div>
-      )}
+      <CompareTray
+        compare={compare}
+        products={allKnownProducts}
+        visible={compare.length > 0 && page !== 'compare'}
+        onRemove={toggleCompare}
+      />
       {toast && (
         <div className="toast" role="status">
           <Check size={17} />
@@ -2895,7 +3222,14 @@ export default function Atlas({
                 <strong>
                   {demo
                     ? 'No smaller storage. No different color.'
-                    : 'Missing attributes require review.'}
+                    : identity.length >= 2
+                      ? `Matched on ${identity
+                          .slice(0, 3)
+                          .map(([k]) => k)
+                          .join(', ')}.`
+                      : identity.length === 1
+                        ? `Matched on ${identity[0][0]}.`
+                        : 'Some variant specs are still unconfirmed.'}
                 </strong>
               </p>
             </div>
@@ -3005,13 +3339,13 @@ export default function Atlas({
               </a>
             )}
             <div className="detail-actions">
-              {!demo && p.attributes['Product URL'] && (
+              {!demo && p.attributes['Product URL'] && !headline?.fresh && (
                 <Link
                   prefetch={false}
                   className="outline-button"
                   href={`/search?q=${encodeURIComponent(p.attributes['Product URL'])}&verify=1`}
                 >
-                  Refresh / Deep Verify
+                  Check latest price
                 </Link>
               )}
               <button
@@ -3079,6 +3413,13 @@ export default function Atlas({
                 </dl>
               </details>
             )}
+            <ProductDetailInsights
+              product={p}
+              products={products}
+              offers={offers}
+              headline={headline}
+              insight={insight}
+            />
           </div>
         </div>
         <div className="section-heading detail-section-heading">
@@ -3474,7 +3815,7 @@ export default function Atlas({
   }
   function ComparePage() {
     const ids = params.get('items')?.split(',').filter(Boolean) || compare;
-    const selected = products.filter((p) => ids.includes(p.id)).slice(0, 4);
+    const selected = allKnownProducts.filter((p) => ids.includes(p.id)).slice(0, 4);
     const keys = [...new Set(selected.flatMap((p) => Object.keys(p.attributes)))];
     return (
       <section className="page-width utility-page">
@@ -3484,93 +3825,96 @@ export default function Atlas({
           description="Compare up to four exact variants. Each price belongs to that product’s own matching offers."
         />
         {selected.length ? (
-          <div className="table-scroll comparison-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>At a glance</th>
-                  {selected.map((p) => (
-                    <th key={p.id}>
-                      <ProductArt product={p} />
-                      <Link prefetch={false} className="product-name" href={`/p/${p.slug}`}>
-                        {p.name}
-                      </Link>
-                      <p className="variant">{p.subtitle}</p>
-                      <button
-                        className="text-button"
-                        onClick={() => {
-                          const next = selected.filter((x) => x.id !== p.id).map((x) => x.id);
-                          setCompare(next);
-                          localState.setItem(compareStorageKey, JSON.stringify(next));
-                          router.replace(`/compare?items=${next.join(',')}`);
-                        }}
-                      >
-                        Remove
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="price-compare-row">
-                  <th>Lowest item price</th>
-                  {selected.map((p) => {
-                    const lowest = knownPrice(p.id, offers)?.paise ?? null;
-                    return (
-                      <td key={p.id}>
-                        {money(lowest)}
-                        {lowest === null &&
-                          p.attributes['Source price'] &&
-                          p.attributes['Source currency'] &&
-                          p.attributes['Source currency'] !== 'INR' && (
-                            <div>
-                              <span className="muted small">{p.attributes['Source price']}</span>
-                              <FxNote
-                                minor={Math.round(
-                                  Number(
-                                    String(p.attributes['Source price']).replace(/[^0-9.]/g, ''),
-                                  ) * 100,
-                                )}
-                                currency={p.attributes['Source currency']}
-                              />
-                            </div>
-                          )}
-                      </td>
-                    );
-                  })}
-                </tr>
-                {keys.map((k) => (
-                  <tr
-                    className={
-                      new Set(selected.map((p) => p.attributes[k] || 'Not specified')).size > 1
-                        ? 'different'
-                        : ''
-                    }
-                    key={k}
-                  >
-                    <th>{k}</th>
+          <>
+            <CompareToolsBar selected={selected} query={searchText} onNotify={notify} />
+            <div className="table-scroll comparison-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>At a glance</th>
                     {selected.map((p) => (
-                      <td key={p.id}>{p.attributes[k] || 'Not specified'}</td>
+                      <th key={p.id}>
+                        <ProductArt product={p} />
+                        <Link prefetch={false} className="product-name" href={`/p/${p.slug}`}>
+                          {p.name}
+                        </Link>
+                        <p className="variant">{p.subtitle}</p>
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const next = selected.filter((x) => x.id !== p.id).map((x) => x.id);
+                            setCompare(next);
+                            localState.setItem(compareStorageKey, JSON.stringify(next));
+                            router.replace(`/compare?items=${next.join(',')}`);
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </th>
                     ))}
                   </tr>
-                ))}
-                <tr>
-                  <th>Keep an eye on it</th>
-                  {selected.map((p) => (
-                    <td key={p.id}>
-                      <button className="outline-button" onClick={() => openTarget(p)}>
-                        <Bell size={15} />
-                        Set target
-                      </button>
-                    </td>
+                </thead>
+                <tbody>
+                  <tr className="price-compare-row">
+                    <th>Lowest item price</th>
+                    {selected.map((p) => {
+                      const lowest = knownPrice(p.id, allKnownOffers)?.paise ?? null;
+                      return (
+                        <td key={p.id}>
+                          {money(lowest)}
+                          {lowest === null &&
+                            p.attributes['Source price'] &&
+                            p.attributes['Source currency'] &&
+                            p.attributes['Source currency'] !== 'INR' && (
+                              <div>
+                                <span className="muted small">{p.attributes['Source price']}</span>
+                                <FxNote
+                                  minor={Math.round(
+                                    Number(
+                                      String(p.attributes['Source price']).replace(/[^0-9.]/g, ''),
+                                    ) * 100,
+                                  )}
+                                  currency={p.attributes['Source currency']}
+                                />
+                              </div>
+                            )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  {keys.map((k) => (
+                    <tr
+                      className={
+                        new Set(selected.map((p) => p.attributes[k] || 'Not specified')).size > 1
+                          ? 'different'
+                          : ''
+                      }
+                      key={k}
+                    >
+                      <th>{k}</th>
+                      {selected.map((p) => (
+                        <td key={p.id}>{p.attributes[k] || 'Not specified'}</td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              </tbody>
-            </table>
-            <p className="fine-print">
-              Tinted rows show differences. Unspecified fields are never assumed to match.
-            </p>
-          </div>
+                  <tr>
+                    <th>Keep an eye on it</th>
+                    {selected.map((p) => (
+                      <td key={p.id}>
+                        <button className="outline-button" onClick={() => openTarget(p)}>
+                          <Bell size={15} />
+                          Set target
+                        </button>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+              <p className="fine-print">
+                Tinted rows show differences. Unspecified fields are never assumed to match.
+              </p>
+            </div>
+          </>
         ) : (
           <Empty
             icon={LayoutGrid}
@@ -3983,6 +4327,7 @@ export default function Atlas({
             issue.” Your report is stored with a support reference.
           </span>
         </div>
+        <RetailerCoverage />
       </section>
     );
   }
@@ -4024,53 +4369,5 @@ function Empty({
       <p>{text}</p>
       {action}
     </div>
-  );
-}
-
-function SearchBox({
-  hero = false,
-  query,
-  setQuery,
-  search,
-  products,
-}: {
-  hero?: boolean;
-  query: string;
-  setQuery: (value: string) => void;
-  search: (e: FormEvent) => void;
-  products: Product[];
-}) {
-  return (
-    <form className={`search-box ${hero ? 'hero-search' : ''}`} onSubmit={search}>
-      <Search size={20} />
-      <input
-        aria-label="Search products or paste a retailer link"
-        placeholder="Search any product or paste a retailer URL"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        list={hero ? 'hero-suggestions' : 'search-suggestions'}
-      />
-      <datalist id={hero ? 'hero-suggestions' : 'search-suggestions'}>
-        {products.map((p) => (
-          <option key={p.id} value={p.name} />
-        ))}
-      </datalist>
-      <button
-        className="primary"
-        type="submit"
-        aria-label={/^https?:\/\//i.test(query.trim()) ? 'Import and track product' : 'Search'}
-      >
-        {hero ? (
-          /^https?:\/\//i.test(query.trim()) ? (
-            'Import & track'
-          ) : (
-            'Find my price'
-          )
-        ) : (
-          <Search size={18} />
-        )}{' '}
-        {hero && <ArrowRight size={17} />}
-      </button>
-    </form>
   );
 }

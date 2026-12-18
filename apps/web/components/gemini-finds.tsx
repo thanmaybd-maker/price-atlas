@@ -49,7 +49,13 @@ export function GeminiBadge({
   );
 }
 
-export function GeminiFinds({ query }: { query: string }) {
+export function GeminiFinds({
+  query,
+  hasResults = false,
+}: {
+  query: string;
+  hasResults?: boolean;
+}) {
   const [state, setState] = useState<{ for: string; result: Result | null }>({
     for: '',
     result: null,
@@ -122,6 +128,13 @@ export function GeminiFinds({ query }: { query: string }) {
   }, [query]);
   const result = state.for === query ? state.result : null;
   if (result && !result.available) return null;
+  if (
+    hasResults &&
+    (!result ||
+      (!result.candidates.length && !result.otherVariants?.length && result.reason !== 'pending'))
+  ) {
+    return null;
+  }
   return (
     <section
       className="gemini-finds"

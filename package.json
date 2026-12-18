@@ -15,6 +15,7 @@
     "start": "next start apps/web",
     "typecheck": "tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
+    "test:golden": "vitest run tests/golden-bcs501-queries.test.ts tests/professor-regressions.test.ts tests/price-atlas-2-gates.test.ts",
     "worker": "tsx apps/worker/index.ts",
     "test:e2e": "playwright test",
     "test:api": "node scripts/smoke-api.mjs",

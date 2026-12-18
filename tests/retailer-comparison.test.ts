@@ -103,3 +103,26 @@ it('keeps non-Samsung S-series laptops specific and never matches a different br
   expect(retailerComparisonQuery(genericTitled)).toBe('Acer Thin & Light Laptop');
   expect(otherRetailerListings(lenovo, [hp], [])).toEqual([]);
 });
+
+it('prioritizes exact RAM/storage variants ahead of differing-storage listings before slicing to 6', () => {
+  const current = product(
+    'amazon-256',
+    'Samsung Galaxy S25 Ultra 5G AI Smartphone (Titanium Silverblue, 12GB RAM, 256GB Storage)',
+    'Amazon',
+  );
+  const wrongStorages = Array.from({ length: 6 }, (_, i) =>
+    product(
+      `fk-512-${i}`,
+      `Samsung Galaxy S25 Ultra 5G (512 GB Storage, 12 GB RAM) #${i}`,
+      'Flipkart',
+    ),
+  );
+  const exactOther = product(
+    'fk-exact-256',
+    'Samsung Galaxy S25 Ultra 5G (256 GB Storage, 12 GB RAM)',
+    'Flipkart',
+  );
+  const result = otherRetailerListings(current, [...wrongStorages, exactOther], []);
+  expect(result[0]?.id).toBe('fk-exact-256');
+  expect(result).toHaveLength(6);
+});

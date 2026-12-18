@@ -22,6 +22,7 @@ import {
   type ScrapedProduct,
 } from '../providers/scraper';
 import { categoryFor, compareAttributes, normalizedAttributes } from '../matching/index';
+import { matchCrossStoreProduct } from '../matching/entity-resolution';
 import { livePolicy } from '../providers/live';
 let pool: Pool;
 export function useTestDatabase(value: Pool) {
@@ -33,7 +34,7 @@ export function postgres() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for live mode.');
   return (pool ||= new Pool({
     connectionString: process.env.DATABASE_URL,
-    max: Number(process.env.DB_POOL_SIZE || 3),
+    max: Number(process.env.DB_POOL_SIZE || 8),
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 20000,
   }));
@@ -108,20 +109,22 @@ export async function offers(productId?: string): Promise<Offer[]> {
        SELECT x.data FROM (SELECT DISTINCT ON (o.listing_id) o.data FROM atlas.observations o JOIN atlas.listings l ON l.id=o.listing_id JOIN atlas.provider_state s ON s.store=l.store WHERE l.match_state='accepted' AND s.paused=0 AND o.observed_at>$${productId ? 2 : 1} AND coalesce(o.data->>'source','') NOT IN ('wayback','keepa') AND o.observed_at>=coalesce(l.last_success,0) AND NOT EXISTS(SELECT 1 FROM atlas.current_offers c WHERE c.listing_id=o.listing_id) ${productId ? 'AND o.product_id=$1' : ''} ORDER BY o.listing_id,o.observed_at DESC) x WHERE (x.data->>'stock')::boolean AND (x.data->>'itemPrice')::bigint>0`,
       productId ? [productId, Date.now() - 14 * 86400000] : [Date.now() - 14 * 86400000],
     )
-  ).rows.map((r) => {
-    const offer = r.data as Offer;
-    const policy = livePolicy(offer.store);
-    return {
-      ...offer,
-      displayAllowed: offer.displayAllowed && policy.currentPrices,
-      alertsAllowed:
-        offer.alertsAllowed &&
-        policy.alerts &&
-        offer.observedAt + Math.min(3600, policy.displayTtlSeconds) * 1000 > Date.now(),
-      historyAllowed: offer.historyAllowed && policy.history,
-      validUntil: Math.min(offer.validUntil, offer.observedAt + policy.displayTtlSeconds * 1000),
-    };
-  });
+  ).rows
+    .filter((r) => STORE_NAMES.includes(r.data?.store))
+    .map((r) => {
+      const offer = r.data as Offer;
+      const policy = livePolicy(offer.store);
+      return {
+        ...offer,
+        displayAllowed: offer.displayAllowed && policy.currentPrices,
+        alertsAllowed:
+          offer.alertsAllowed &&
+          policy.alerts &&
+          offer.observedAt + Math.min(3600, policy.displayTtlSeconds) * 1000 > Date.now(),
+        historyAllowed: offer.historyAllowed && policy.history,
+        validUntil: Math.min(offer.validUntil, offer.observedAt + policy.displayTtlSeconds * 1000),
+      };
+    });
 }
 export async function findProduct(id: string) {
   const data = (
@@ -159,6 +162,7 @@ export async function history(id: string, days = 30): Promise<Offer[]> {
   ).rows
     .map((r) => r.data)
     .filter((o: Offer) => {
+      if (!STORE_NAMES.includes(o.store)) return false;
       const p = livePolicy(o.store);
       return p.history && o.observedAt > Date.now() - p.historyRetentionDays * 86400000;
     });
@@ -185,13 +189,11 @@ export async function historyOverview(selected: string[], days = 30) {
           ), streak_groups AS (
             SELECT *, day-row_number() OVER (PARTITION BY product_id ORDER BY day) AS streak_group FROM recorded_days
           ), streaks AS (
-            SELECT product_id, streak_group, count(*) AS length FROM streak_groups GROUP BY product_id,streak_group
-          ), longest AS (
-            SELECT product_id,max(length) AS length FROM streaks GROUP BY product_id
+            SELECT product_id, streak_group, count(*) AS length, max(latest) AS latest FROM streak_groups GROUP BY product_id,streak_group
           )
-          SELECT d.product_id FROM recorded_days d JOIN longest l ON l.product_id=d.product_id
-          GROUP BY d.product_id,l.length
-          ORDER BY count(*) DESC,l.length DESC,max(d.latest) DESC,d.product_id ASC LIMIT 4`,
+          SELECT product_id FROM streaks
+          GROUP BY product_id
+          ORDER BY sum(length) DESC, max(length) DESC, max(latest) DESC, product_id ASC LIMIT 4`,
           [start, now, permitted],
         )
       ).rows.map((row) => row.product_id as string);
@@ -205,6 +207,7 @@ export async function historyOverview(selected: string[], days = 30) {
   ]);
   const result: Record<string, Offer[]> = Object.fromEntries(ids.map((id) => [id, []]));
   for (const { data: observation } of observations.rows) {
+    if (!STORE_NAMES.includes(observation.store)) continue;
     const policy = livePolicy(observation.store);
     if (policy.history && observation.observedAt > now - policy.historyRetentionDays * 86400000)
       result[observation.productId]?.push(observation);
@@ -308,6 +311,115 @@ export async function deleteRule(userId: string, id: string) {
     else await c.query('DELETE FROM atlas.rules WHERE id=$1', [id]);
   }, userId);
 }
+
+export type SavedSearch = {
+  id: string;
+  userId: string;
+  query: string;
+  constraints: Record<string, unknown>;
+  maxPaise: number | null;
+  enabled: boolean;
+  lastMatchedAt: number | null;
+  lastMatchIds: string[];
+  createdAt: number;
+};
+
+export async function savedSearches(userId: string): Promise<SavedSearch[]> {
+  return tx(async (c) => {
+    const rows = (
+      await c.query(
+        'SELECT id, user_id, query, constraints, max_paise, enabled, last_matched_at, last_match_ids, created_at FROM atlas.saved_searches ORDER BY created_at DESC',
+      )
+    ).rows;
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      query: r.query,
+      constraints: r.constraints || {},
+      maxPaise: r.max_paise != null ? Number(r.max_paise) : null,
+      enabled: Boolean(r.enabled),
+      lastMatchedAt: r.last_matched_at != null ? Number(r.last_matched_at) : null,
+      lastMatchIds: Array.isArray(r.last_match_ids) ? r.last_match_ids : [],
+      createdAt: Number(r.created_at),
+    }));
+  }, userId);
+}
+
+export async function saveSavedSearch(
+  userId: string,
+  input: { query: string; constraints?: Record<string, unknown>; maxPaise?: number | null },
+): Promise<SavedSearch> {
+  const id = randomUUID();
+  const now = Date.now();
+  return tx(async (c) => {
+    await c.query(
+      'INSERT INTO atlas.saved_searches(id, user_id, query, constraints, max_paise, enabled, created_at) VALUES($1,$2,$3,$4,$5,true,$6)',
+      [id, userId, input.query.slice(0, 300), input.constraints || {}, input.maxPaise ?? null, now],
+    );
+    return {
+      id,
+      userId,
+      query: input.query.slice(0, 300),
+      constraints: input.constraints || {},
+      maxPaise: input.maxPaise ?? null,
+      enabled: true,
+      lastMatchedAt: null,
+      lastMatchIds: [],
+      createdAt: now,
+    };
+  }, userId);
+}
+
+export async function deleteSavedSearch(userId: string, id: string) {
+  return tx(async (c) => {
+    await c.query('DELETE FROM atlas.saved_searches WHERE id=$1', [id]);
+  }, userId);
+}
+
+export async function createShortlist(input: {
+  title: string;
+  query?: string;
+  productIds: string[];
+  userId?: string | null;
+}) {
+  const id = randomUUID().slice(0, 12);
+  const now = Date.now();
+  await postgres().query(
+    'INSERT INTO atlas.shortlists(id, title, query, product_ids, created_by, created_at) VALUES($1,$2,$3,$4,$5,$6)',
+    [
+      id,
+      input.title.slice(0, 120),
+      (input.query || '').slice(0, 300),
+      JSON.stringify(input.productIds.slice(0, 8)),
+      input.userId || null,
+      now,
+    ],
+  );
+  return {
+    id,
+    title: input.title.slice(0, 120),
+    query: (input.query || '').slice(0, 300),
+    productIds: input.productIds.slice(0, 8),
+    createdAt: now,
+  };
+}
+
+export async function getShortlist(id: string) {
+  const row = (
+    await postgres().query(
+      'SELECT id, title, query, product_ids, created_at FROM atlas.shortlists WHERE id=$1',
+      [id],
+    )
+  ).rows[0];
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    title: row.title as string,
+    query: row.query as string,
+    productIds: Array.isArray(row.product_ids) ? (row.product_ids as string[]) : [],
+    createdAt: Number(row.created_at),
+  };
+}
 export async function preferences(userId: string, enabled: boolean, emailEnabled?: boolean) {
   return tx(async (c) => {
     await c.query(
@@ -360,12 +472,13 @@ export async function importScraped(
       Condition: scraped.condition,
     };
     let productId: string = prior?.product_id || id;
+    let matchConfidence: 'exact' | 'probable' = 'exact';
+    let unverifiedFields: string[] = [];
     if (
       !prior &&
       policy.matching &&
       scraped.condition === 'new' &&
-      !retailers[scraped.store].international &&
-      compareAttributes(category, attributes, attributes).decision === 'accepted'
+      !retailers[scraped.store].international
     ) {
       // Serialize candidate selection so concurrent store imports cannot split one variant.
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`match:${category}`]);
@@ -375,15 +488,28 @@ export async function importScraped(
           [category, scraped.store],
         )
       ).rows;
-      const matches = candidates.filter(
-        (p) =>
-          p.stores.every(
-            (store: Store) => livePolicy(store).matching && !retailers[store].international,
-          ) &&
-          p.data.attributes?.Condition === 'new' &&
-          compareAttributes(category, p.data.attributes, attributes).decision === 'accepted',
-      );
-      if (matches.length === 1) productId = matches[0].id;
+      const matches = candidates
+        .filter(
+          (p) =>
+            p.stores.every(
+              (store: Store) => livePolicy(store).matching && !retailers[store].international,
+            ) && p.data.attributes?.Condition === 'new',
+        )
+        .map((p) => ({
+          p,
+          res: matchCrossStoreProduct(p.data as Product, {
+            title: scraped.title,
+            category,
+            attributes,
+            condition: scraped.condition,
+          }),
+        }))
+        .filter((m) => m.res.matched);
+      if (matches.length === 1) {
+        productId = matches[0].p.id;
+        matchConfidence = matches[0].res.confidence;
+        unverifiedFields = matches[0].res.unverifiedFields;
+      }
     }
     const product: Product = {
       id: productId,
@@ -392,9 +518,7 @@ export async function importScraped(
       brand: scraped.attributes.Brand || scraped.attributes['Brand Name'] || 'Unknown brand',
       category,
       color: scraped.attributes.Colour || scraped.attributes.Color || 'Not supplied',
-      subtitle:
-        scraped.attributes['Model Name'] ||
-        `${scraped.store} listing · variant details from source`,
+      subtitle: scraped.attributes['Model Name'] || '',
       description:
         'Imported retailer listing. Offers are comparable only after exact variant matching.',
       attributes,
@@ -437,6 +561,8 @@ export async function importScraped(
           parserVersion: scraped.parserVersion,
           condition: scraped.condition,
           imageUrl: scraped.imageUrl,
+          matchConfidence,
+          unverifiedFields,
         },
         Date.now() +
           // An unavailable tracked listing is rechecked every 6 h, not hourly, so a
@@ -529,6 +655,9 @@ export async function importScraped(
     return { productId, observations: inserted.rowCount || 0 };
   });
   await evaluateProduct(result.productId);
+  const { invalidateSearchCache, syncProductSearchIndex } = await import('./hybrid-search');
+  invalidateSearchCache();
+  await syncProductSearchIndex([result.productId]).catch(() => 0);
   return { ...result, product: await findProduct(result.productId) };
 }
 export async function evaluateProduct(productId: string) {
@@ -748,9 +877,28 @@ export async function collect(runKey = `live-${Math.floor(Date.now() / 60000)}`)
       [runKey, now],
     );
     const due = await c.query(
-      // Products someone saved or set a target on (and the demo cohort) are checked at least
-      // daily even when their catalog cadence is weekly, so their 7-day history has no holes.
-      "SELECT l.id,l.url,l.catalog_interval_minutes,EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id AND (r.data->>'enabled')::boolean AND NOT coalesce((r.data->>'archived')::boolean,false)) AS tracked,(EXISTS(SELECT 1 FROM atlas.watches w WHERE w.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.products p WHERE p.id=l.product_id AND p.data->>'name' ~* $3)) AS daily FROM atlas.listings l JOIN atlas.provider_state s ON s.store=l.store WHERE s.paused=0 AND l.match_state='accepted' AND (l.next_check<=$1 OR ((EXISTS(SELECT 1 FROM atlas.watches w WHERE w.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.products p WHERE p.id=l.product_id AND p.data->>'name' ~* $3)) AND coalesce(l.last_success,0)<$2 AND l.next_check>$1)) AND NOT EXISTS(SELECT 1 FROM atlas.jobs j WHERE j.payload->>'listingId'=l.id AND j.state IN ('pending','running')) ORDER BY tracked DESC,daily DESC,l.next_check LIMIT 100 FOR UPDATE OF l SKIP LOCKED",
+      // 4-tier priority scheduler:
+      // 1) Watched / target-pinned listings (hourly)
+      // 2) Top priority categories (phones, laptops, computers, furniture, multi-store, daily cohort)
+      // 3) Standard healthy listings (catalog interval)
+      // 4) Repeatedly failing/blocked listings (deprioritized so healthy stores are never starved)
+      `SELECT l.id, l.url, l.catalog_interval_minutes,
+              EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id AND (r.data->>'enabled')::boolean AND NOT coalesce((r.data->>'archived')::boolean,false)) AS tracked,
+              (EXISTS(SELECT 1 FROM atlas.watches w WHERE w.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.products p WHERE p.id=l.product_id AND (p.data->>'name' ~* $3 OR p.data->>'category' IN ('phones','laptops','computers','furniture')))) AS daily
+       FROM atlas.listings l
+       JOIN atlas.provider_state s ON s.store=l.store
+       WHERE s.paused=0 AND l.match_state='accepted'
+         AND (
+           l.next_check <= $1
+           OR (
+             (EXISTS(SELECT 1 FROM atlas.watches w WHERE w.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.rules r WHERE r.product_id=l.product_id) OR EXISTS(SELECT 1 FROM atlas.products p WHERE p.id=l.product_id AND p.data->>'name' ~* $3))
+             AND coalesce(l.last_success, 0) < $2
+             AND l.next_check > $1
+           )
+         )
+         AND NOT EXISTS(SELECT 1 FROM atlas.jobs j WHERE j.payload->>'listingId'=l.id AND j.state IN ('pending','running'))
+       ORDER BY tracked DESC, (l.failures >= 3) ASC, coalesce(l.priority_tier, 3) ASC, daily DESC, l.next_check ASC
+       LIMIT 100 FOR UPDATE OF l SKIP LOCKED`,
       [now, now - 22 * 3600000, process.env.DAILY_COHORT_PATTERN || '^foxtale'],
     );
     for (const l of due.rows) {

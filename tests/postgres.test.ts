@@ -143,6 +143,30 @@ beforeAll(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../packages/database/migrations/012_discord.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  await db.exec(
+    await readFile(
+      new URL('../packages/database/migrations/013_fx_rates.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  await db.exec(
+    await readFile(
+      new URL('../packages/database/migrations/014_hardening.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  await db.exec(
+    await readFile(
+      new URL('../packages/database/migrations/015_price_atlas_2_0.sql', import.meta.url),
+      'utf8',
+    ),
+  );
   process.env.SOURCE_POLICIES_JSON = JSON.stringify({
     Amazon: {
       ...demoPolicy('Amazon'),
@@ -602,6 +626,50 @@ it('shares a canonical product only when exact category attributes agree', async
     'missing-fields',
   );
   expect(incomplete.productId).not.toBe(a.productId);
+});
+it('merges same-model, same-storage, same-color listings across stores even when search cards omit RAM', async () => {
+  const amazonS24 = {
+    ...parseProductHtml(html(), 'https://www.amazon.in/dp/B0S24FE128'),
+    title: 'Samsung Galaxy S24 FE 5G AI Smartphone (Graphite, 8GB RAM, 128GB Storage)',
+    attributes: {
+      Brand: 'Samsung',
+      'Model Number': 'SM-S721B',
+      RAM: '8GB',
+      Storage: '128GB',
+      Color: 'Graphite',
+      Connectivity: '5G',
+    },
+  };
+  const flipkartCard = {
+    ...parseProductHtml(html(), 'https://www.amazon.in/dp/B0S24FE128'),
+    store: 'Flipkart' as const,
+    externalId: 'MOB000S24FE1',
+    url: 'https://www.flipkart.com/samsung-galaxy-s24-fe/p/itm111?pid=MOB000S24FE1',
+    title: 'SAMSUNG Galaxy S24 FE 5G (Graphite, 128 GB)',
+    attributes: { 'Variant memory': '128GB' },
+  };
+  const first = await store.importScraped(amazonS24, 's24fe-amazon');
+  const second = await store.importScraped(flipkartCard, 's24fe-flipkart');
+  expect(second.productId).toBe(first.productId);
+  expect(await store.offers(first.productId)).toHaveLength(2);
+  const evidenceRow = (
+    await db.query<{ evidence: { matchConfidence?: string } }>(
+      "SELECT evidence FROM atlas.listings WHERE store='Flipkart' AND external_id='MOB000S24FE1'",
+    )
+  ).rows[0];
+  expect(evidenceRow.evidence.matchConfidence).toBe('probable');
+
+  const wrongStorage = await store.importScraped(
+    {
+      ...flipkartCard,
+      externalId: 'MOB000S24FE2',
+      url: 'https://www.flipkart.com/samsung-galaxy-s24-fe/p/itm222?pid=MOB000S24FE2',
+      title: 'SAMSUNG Galaxy S24 FE 5G (Graphite, 256 GB)',
+      attributes: { 'Variant memory': '256GB' },
+    },
+    's24fe-wrong-storage',
+  );
+  expect(wrongStorage.productId).not.toBe(first.productId);
 });
 it('keeps simulated alerts out of live history and holds uncertain sends for review', async () => {
   const before = (await db.query('SELECT count(*) AS n FROM atlas.observations')).rows[0];

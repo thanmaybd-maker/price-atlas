@@ -20,6 +20,15 @@ export async function researchHeartbeat() {
   );
 }
 
+/** True when an external research worker posted a fresh heartbeat within 45 seconds. */
+export async function hasResearchWorkerHeartbeat(): Promise<boolean> {
+  const { rows } = await postgres().query(
+    'SELECT 1 FROM atlas.search_cache WHERE query_key=$1 AND expires_at>$2 LIMIT 1',
+    [heartbeatKey, Date.now()],
+  );
+  return rows.length > 0;
+}
+
 export async function requestAgentResearch(query: string, beforeEnqueue?: () => Promise<boolean>) {
   const base = {
     provider: 'antigravity',

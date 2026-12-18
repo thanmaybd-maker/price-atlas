@@ -9,6 +9,8 @@ import {
   importScraped,
   reusableListing,
 } from '../database/postgres';
+import { queryIndexedCandidates } from '../database/hybrid-search';
+import { interpretQuery } from '../domain/query-interpreter';
 import { matchesQuery, normalizeQuery } from '../domain/search';
 import { discoveryConflict } from '../domain/discovery-guard';
 import { parseQueryIntent, applyIntent, soldAt } from '../domain/query-intent';
@@ -18,6 +20,7 @@ import {
   nearestConflict,
   scoreNearestCandidate,
 } from '../domain/nearest';
+import { disambiguationChipsFor, discoveryExpansionsFor } from '../domain/synonyms';
 import { canonicalRetailUrl, scrapeSearchHtml, ScrapeError } from '../providers/scraper';
 import {
   parseSearchHtml,
@@ -112,18 +115,30 @@ export async function lookupStatus(
       : [];
   return { state: row.state, ...data, products, offers: current, cached: true };
 }
+const MAX_ACTIVE_DISCOVERIES = 2;
+let activeNetworkDiscoveries = 0;
+
 export async function discoverProducts(
   value: string,
   scope: Store | 'all' = 'all',
-  options: { searchMore?: boolean; nearest?: boolean; beforeNetwork?: () => Promise<void> } = {},
+  options: {
+    searchMore?: boolean;
+    nearest?: boolean;
+    beforeNetwork?: () => Promise<void>;
+    signal?: AbortSignal;
+  } = {},
 ) {
   const nearestMode = Boolean(options.nearest);
   const { q, url, key } = lookupIdentity(value, scope, nearestMode);
   const nearestPlan = nearestMode && !url ? buildNearestQuery(q) : null;
   const intent = parseQueryIntent(q);
   const effectiveScope = scope === 'all' ? intent.store || scope : scope;
+  const disambiguation = !url ? disambiguationChipsFor(q) : null;
+  const expansions = nearestPlan ? discoveryExpansionsFor(q) : [];
   const searchPhrase = nearestPlan
-    ? nearestPlan.query
+    ? nearestPlan.brand && nearestPlan.maxPaise != null
+      ? `${nearestPlan.category === 'phones' ? 'phones' : nearestPlan.category || ''} under ${Math.round(nearestPlan.maxPaise / 100)}`.trim()
+      : expansions[0] || nearestPlan.query
     : intent.text || intent.category?.replace(/-/g, ' ') || q;
   const claimed = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`search:${key}`]);
@@ -211,8 +226,14 @@ export async function discoverProducts(
       data.productIds.push(await importUrl(url));
       data.sources.push({ store: identity.store, method: 'product-page', status: 'complete' });
     } else {
-      const currentOffers = await offers();
-      const allProducts = await catalog();
+      const interpreted = interpretQuery(nearestPlan ? searchPhrase : q);
+      const indexed = await queryIndexedCandidates(interpreted, {
+        category: nearestPlan?.category || intent.category,
+        store: effectiveScope,
+        limit: 160,
+      }).catch(() => ({ products: [], offers: [], indexed: false }));
+      const allProducts = indexed.indexed ? indexed.products : await catalog();
+      const currentOffers = indexed.indexed ? indexed.offers : await offers();
       const existing = nearestPlan
         ? findNearestProducts(allProducts, currentOffers, q, {
             store: effectiveScope,
@@ -268,238 +289,285 @@ export async function discoverProducts(
         data.message =
           'Showing recorded catalog matches and retailer check outcomes. Open a retailer link to verify checkout details.';
       if (uncheckedStores.length) {
-        await beforeNetwork();
-        await Promise.all(
-          uncheckedStores.map(async (store) => {
-            let candidates: SearchCandidate[] = [],
-              method = 'direct';
-            const agentLeads = researched?.candidates.filter((c) => c.store === store) || [];
-            let blocked = false;
-            try {
-              if (!livePolicy(store).search)
-                throw new ScrapeError('disabled', 'Search is disabled for this retailer.');
-              try {
-                if (agentLeads.length) {
-                  candidates = agentLeads;
-                  method = 'antigravity-research-cache';
-                }
-                // The store's own search page through TinyFish (free tier, real browser):
-                // many listings per store instead of one or two.
-                if (candidates.length < 6 && tinyFishConfigured()) {
-                  const searchUrl = retailerSearchUrl(store, searchPhrase);
-                  const wait = Math.max(5000, Math.min(10000, deadline - Date.now() - 4000));
-                  let listed: SearchCandidate[] = [];
-                  if (store === 'Amazon') {
-                    // Amazon cards carry their own ASIN and printed price.
-                    const html = await tinyFishSearchHtml(searchUrl, wait, [
-                      '[data-component-type="s-search-result"]',
-                    ]).catch(() => null);
-                    if (html) {
-                      try {
-                        listed = parseSearchHtml(html, store, 30);
-                      } catch {}
-                      for (const card of amazonSearchCards(html)) searchCards.set(card.url, card);
-                    }
-                  } else if (store === 'Flipkart') {
-                    // Flipkart cards carry their own product id and selling price too.
-                    const html = await tinyFishSearchHtml(searchUrl, wait, ['div[data-id]']).catch(
-                      () => null,
-                    );
-                    const cards = html ? flipkartSearchCards(html) : [];
-                    for (const card of cards) searchCards.set(card.url, card);
-                    listed = cards.slice(0, 30).map((card) => ({
-                      url: card.url,
-                      store,
-                      title: card.title,
-                    }));
-                    if (!listed.length)
-                      listed = (await tinyFishSearch(searchUrl, store, wait).catch(
-                        () => [],
-                      )) as SearchCandidate[];
-                  } else
-                    listed = (await tinyFishSearch(searchUrl, store, wait).catch(
-                      () => [],
-                    )) as SearchCandidate[];
-                  if (listed.length) {
-                    const known = new Set(candidates.map((c) => c.url));
-                    candidates = [...candidates, ...listed.filter((c) => !known.has(c.url))];
-                    method = agentLeads.length ? method : 'tinyfish-search';
-                  }
-                }
-                if (!candidates.length && !retailers[store].discoveryFirst) {
-                  await reserveSource(store, { transport: 'direct' });
-                  candidates = parseSearchHtml(await scrapeSearchHtml(searchPhrase, store), store);
-                }
-              } catch (e) {
-                blocked = e instanceof ScrapeError && e.code === 'blocked';
-                if (
-                  e instanceof ScrapeError &&
-                  ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(e.code)
-                )
-                  throw e;
-              }
-              if (!candidates.length) {
-                method = 'web-search';
+        if (options.signal?.aborted || activeNetworkDiscoveries >= MAX_ACTIVE_DISCOVERIES) {
+          for (const store of uncheckedStores) {
+            data.sources.push({
+              store,
+              method: 'deferred',
+              status: options.signal?.aborted ? 'aborted' : 'busy',
+            });
+          }
+        } else {
+          await beforeNetwork();
+          activeNetworkDiscoveries++;
+          try {
+            await Promise.all(
+              uncheckedStores.map(async (store) => {
+                if (options.signal?.aborted) return;
+                let candidates: SearchCandidate[] = [],
+                  method = 'direct';
+                const agentLeads = researched?.candidates.filter((c) => c.store === store) || [];
+                let blocked = false;
                 try {
-                  await reserveSource(store, { transport: 'direct' });
-                  candidates = await duckDuckGoProducts(searchPhrase, store);
-                } catch (e) {
-                  blocked ||= e instanceof ScrapeError && e.code === 'blocked';
-                  if (
-                    e instanceof ScrapeError &&
-                    ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(e.code)
-                  )
-                    throw e;
-                }
-              }
-              if (!candidates.length && Date.now() < deadline - 5000) {
-                method = 'web-search-rss';
-                await reserveSource(store, { transport: 'direct' });
-                candidates = await bingProducts(searchPhrase, store);
-              }
-              const words = normalizeQuery(searchPhrase)
-                .split(' ')
-                .filter((w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w));
-              let relevant: SearchCandidate[];
-              if (nearestPlan) {
-                const scoredCandidates = candidates
-                  .map((c) => ({
-                    c,
-                    match: scoreNearestCandidate(
-                      {
-                        name: c.title,
-                        brand: '',
-                        subtitle: '',
-                        category: categoryFor(c.title, {}),
-                      },
-                      nearestPlan,
-                      q,
-                    ),
-                  }))
-                  .filter(
-                    (
-                      row,
-                    ): row is {
-                      c: SearchCandidate;
-                      match: NonNullable<ReturnType<typeof scoreNearestCandidate>>;
-                    } => row.match !== null,
-                  );
-                const sameBrandPool =
-                  nearestPlan.brand && scoredCandidates.some((r) => r.match.sameBrand)
-                    ? scoredCandidates.filter((r) => r.match.sameBrand)
-                    : scoredCandidates;
-                relevant = sameBrandPool
-                  .sort((a, b) => b.match.score - a.match.score)
-                  .map(({ c }) => c);
-              } else {
-                relevant = candidates
-                  .filter((c) => !discoveryConflict(c.title, q))
-                  .map((c) => ({
-                    c,
-                    score:
-                      words.filter((w) => normalizeQuery(c.title).includes(w)).length /
-                      Math.max(1, words.length),
-                  }))
-                  .filter(
-                    ({ c, score }) =>
-                      score >= 0.6 ||
-                      matchesQuery({ name: c.title, brand: '', subtitle: '' }, searchPhrase),
-                  )
-                  .sort((a, b) => b.score - a.score)
-                  .map(({ c }) => c);
-              }
-              data.candidates.push(...relevant.slice(0, 12));
-              let imported = false;
-              let failure: unknown;
-              // Priced result cards become products straight away; other listings are verified
-              // on their product pages in parallel, so one search spans many products and stores.
-              const exactCards = relevant.filter((c) => searchCards.has(c.url));
-              // Neighbouring results fill out model searches only when they share the primary
-              // brand/keyword (never pulling sponsored HP laptops into a Lenovo/ASUS search).
-              const leadWord = words[0];
-              const padSimilar =
-                !nearestPlan &&
-                Boolean(intent.text) &&
-                intent.maxPaise == null &&
-                intent.minPaise == null &&
-                Boolean(leadWord);
-              const similar = padSimilar
-                ? candidates.filter(
-                    (c) =>
-                      searchCards.has(c.url) &&
-                      !relevant.includes(c) &&
-                      normalizeQuery(c.title).includes(leadWord) &&
-                      (inferredCategory === 'other' ||
-                        categoryFor(c.title, {}) === inferredCategory),
-                  )
-                : [];
-              const carded = [...exactCards, ...similar].slice(0, 16);
-              const loose = new Set(similar.map((c) => c.url));
-              const toVerify = relevant
-                .filter((c) => !searchCards.has(c.url))
-                .slice(0, effectiveScope === 'all' ? Math.max(0, 5 - carded.length) + 1 : 10);
-              const keep = async (id: string) => {
-                const p = await findProduct(id);
-                if (!p) return null;
-                if (nearestPlan) {
-                  if (nearestConflict(p.name, nearestPlan, q)) return null;
-                  if (effectiveScope !== 'all' && !soldAt(p, await offers(id), effectiveScope))
-                    return null;
-                  return id;
-                }
-                return applyIntent([p], await offers(id), intent, matchesQuery, {
-                  store: effectiveScope,
-                }).length
-                  ? id
-                  : null;
-              };
-              const settled = await Promise.allSettled([
-                ...carded.map(async (c) => {
-                  const id = (
-                    await importScraped(searchCards.get(c.url)!, `lookup-${randomUUID()}`)
-                  ).productId;
-                  if (!loose.has(c.url)) return keep(id);
-                  const p = await findProduct(id);
-                  return p &&
-                    applyIntent([p], await offers(id), { ...intent, text: '' }, () => true, {
+                  if (!livePolicy(store).search)
+                    throw new ScrapeError('disabled', 'Search is disabled for this retailer.');
+                  try {
+                    if (agentLeads.length) {
+                      candidates = agentLeads;
+                      method = 'antigravity-research-cache';
+                    }
+                    // The store's own search page through TinyFish (free tier, real browser):
+                    // many listings per store instead of one or two.
+                    if (candidates.length < 6 && tinyFishConfigured()) {
+                      const searchUrl = retailerSearchUrl(store, searchPhrase);
+                      const wait = Math.max(5000, Math.min(10000, deadline - Date.now() - 4000));
+                      let listed: SearchCandidate[] = [];
+                      if (store === 'Amazon') {
+                        // Amazon cards carry their own ASIN and printed price.
+                        const html = await tinyFishSearchHtml(searchUrl, wait, [
+                          '[data-component-type="s-search-result"]',
+                        ]).catch(() => null);
+                        if (html) {
+                          try {
+                            listed = parseSearchHtml(html, store, 30);
+                          } catch {}
+                          for (const card of amazonSearchCards(html))
+                            searchCards.set(card.url, card);
+                        }
+                      } else if (store === 'Flipkart') {
+                        // Flipkart cards carry their own product id and selling price too.
+                        const html = await tinyFishSearchHtml(searchUrl, wait, [
+                          'div[data-id]',
+                        ]).catch(() => null);
+                        const cards = html ? flipkartSearchCards(html) : [];
+                        for (const card of cards) searchCards.set(card.url, card);
+                        listed = cards.slice(0, 30).map((card) => ({
+                          url: card.url,
+                          store,
+                          title: card.title,
+                        }));
+                        if (!listed.length)
+                          listed = (await tinyFishSearch(searchUrl, store, wait).catch(
+                            () => [],
+                          )) as SearchCandidate[];
+                      } else
+                        listed = (await tinyFishSearch(searchUrl, store, wait).catch(
+                          () => [],
+                        )) as SearchCandidate[];
+                      if (listed.length) {
+                        const known = new Set(candidates.map((c) => c.url));
+                        candidates = [...candidates, ...listed.filter((c) => !known.has(c.url))];
+                        method = agentLeads.length ? method : 'tinyfish-search';
+                      }
+                    }
+                    if (!candidates.length && !retailers[store].discoveryFirst) {
+                      await reserveSource(store, { transport: 'direct' });
+                      candidates = parseSearchHtml(
+                        await scrapeSearchHtml(searchPhrase, store),
+                        store,
+                      );
+                    }
+                  } catch (e) {
+                    blocked = e instanceof ScrapeError && e.code === 'blocked';
+                    if (
+                      e instanceof ScrapeError &&
+                      ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(e.code)
+                    )
+                      throw e;
+                  }
+                  if (!candidates.length) {
+                    method = 'web-search';
+                    try {
+                      await reserveSource(store, { transport: 'direct' });
+                      candidates = await duckDuckGoProducts(searchPhrase, store);
+                    } catch (e) {
+                      blocked ||= e instanceof ScrapeError && e.code === 'blocked';
+                      if (
+                        e instanceof ScrapeError &&
+                        ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(
+                          e.code,
+                        )
+                      )
+                        throw e;
+                    }
+                  }
+                  if (!candidates.length && Date.now() < deadline - 5000) {
+                    method = 'web-search-rss';
+                    await reserveSource(store, { transport: 'direct' });
+                    candidates = await bingProducts(searchPhrase, store);
+                  }
+                  const words = normalizeQuery(searchPhrase)
+                    .split(' ')
+                    .filter(
+                      (w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w),
+                    );
+                  let relevant: SearchCandidate[];
+                  const excludePatterns = disambiguation?.excludePatterns || [];
+                  const notExcluded = (title: string) =>
+                    !excludePatterns.some((re) => re.test(title));
+                  if (nearestPlan) {
+                    const scoredCandidates = candidates
+                      .filter((c) => notExcluded(c.title))
+                      .map((c) => ({
+                        c,
+                        match: scoreNearestCandidate(
+                          {
+                            name: c.title,
+                            brand: '',
+                            subtitle: '',
+                            category: categoryFor(c.title, {}),
+                          },
+                          nearestPlan,
+                          q,
+                        ),
+                      }))
+                      .filter(
+                        (
+                          row,
+                        ): row is {
+                          c: SearchCandidate;
+                          match: NonNullable<ReturnType<typeof scoreNearestCandidate>>;
+                        } => row.match !== null,
+                      );
+                    const sameBrandPool =
+                      nearestPlan.brand &&
+                      nearestPlan.maxPaise == null &&
+                      scoredCandidates.some((r) => r.match.sameBrand)
+                        ? scoredCandidates.filter((r) => r.match.sameBrand)
+                        : scoredCandidates;
+                    relevant = sameBrandPool
+                      .sort((a, b) => b.match.score - a.match.score)
+                      .map(({ c }) => c);
+                  } else {
+                    relevant = candidates
+                      .filter((c) => notExcluded(c.title) && !discoveryConflict(c.title, q))
+                      .map((c) => ({
+                        c,
+                        score:
+                          words.filter((w) => normalizeQuery(c.title).includes(w)).length /
+                          Math.max(1, words.length),
+                      }))
+                      .filter(
+                        ({ c, score }) =>
+                          score >= 0.6 ||
+                          matchesQuery({ name: c.title, brand: '', subtitle: '' }, searchPhrase),
+                      )
+                      .sort((a, b) => b.score - a.score)
+                      .map(({ c }) => c);
+                  }
+                  data.candidates.push(...relevant.slice(0, 12));
+                  let imported = false;
+                  let failure: unknown;
+                  // Priced result cards become products straight away; other listings are verified
+                  // on their product pages in parallel, so one search spans many products and stores.
+                  const exactCards = relevant.filter((c) => searchCards.has(c.url));
+                  // Neighbouring results fill out model searches only when they share the primary
+                  // brand/keyword (never pulling sponsored HP laptops into a Lenovo/ASUS search).
+                  const leadWord = words[0];
+                  const padSimilar =
+                    !nearestPlan &&
+                    Boolean(intent.text) &&
+                    intent.maxPaise == null &&
+                    intent.minPaise == null &&
+                    Boolean(leadWord);
+                  const similar = padSimilar
+                    ? candidates.filter(
+                        (c) =>
+                          searchCards.has(c.url) &&
+                          !relevant.includes(c) &&
+                          normalizeQuery(c.title).includes(leadWord) &&
+                          (inferredCategory === 'other' ||
+                            categoryFor(c.title, {}) === inferredCategory),
+                      )
+                    : [];
+                  const carded = [...exactCards, ...similar].slice(0, 16);
+                  const loose = new Set(similar.map((c) => c.url));
+                  const toVerify = relevant
+                    .filter((c) => !searchCards.has(c.url))
+                    .slice(0, effectiveScope === 'all' ? Math.max(0, 5 - carded.length) + 1 : 10);
+                  const keep = async (id: string) => {
+                    const p = await findProduct(id);
+                    if (!p) return null;
+                    if (nearestPlan) {
+                      if (nearestConflict(p.name, nearestPlan, q) || !notExcluded(p.name))
+                        return null;
+                      if (effectiveScope !== 'all' && !soldAt(p, await offers(id), effectiveScope))
+                        return null;
+                      return id;
+                    }
+                    if (!notExcluded(p.name)) return null;
+                    return applyIntent([p], await offers(id), intent, matchesQuery, {
                       store: effectiveScope,
                     }).length
-                    ? id
-                    : null;
-                }),
-                ...toVerify.map(async (selected) => {
-                  if (Date.now() > deadline - 4000) return null;
-                  return keep(await importUrl(selected.url));
-                }),
-              ]);
-              for (const r of settled) {
-                if (r.status === 'fulfilled' && r.value) {
-                  data.productIds.push(r.value);
-                  imported = true;
-                } else if (r.status === 'rejected') failure = r.reason;
-              }
-              data.sources.push({
-                store,
-                method,
-                status: imported
-                  ? 'complete'
-                  : failure instanceof ScrapeError
-                    ? failure.code
-                    : blocked && !relevant.length
-                      ? 'blocked'
-                      : relevant.length
-                        ? 'candidates_only'
-                        : 'no_results',
-              });
-            } catch (error) {
-              data.sources.push({
-                store,
-                method,
-                status: error instanceof ScrapeError ? error.code : 'unavailable',
-              });
-            }
-          }),
-        );
+                      ? id
+                      : null;
+                  };
+                  const tasks: Array<() => Promise<string | null>> = [
+                    ...carded.map((c) => async () => {
+                      if (options.signal?.aborted || Date.now() > deadline - 3000) return null;
+                      const id = (
+                        await importScraped(searchCards.get(c.url)!, `lookup-${randomUUID()}`)
+                      ).productId;
+                      if (!loose.has(c.url)) return keep(id);
+                      const p = await findProduct(id);
+                      return p &&
+                        applyIntent([p], await offers(id), { ...intent, text: '' }, () => true, {
+                          store: effectiveScope,
+                        }).length
+                        ? id
+                        : null;
+                    }),
+                    ...toVerify.map((selected) => async () => {
+                      if (options.signal?.aborted || Date.now() > deadline - 4000) return null;
+                      return keep(await importUrl(selected.url));
+                    }),
+                  ];
+                  let taskIdx = 0;
+                  const settled: PromiseSettledResult<string | null>[] = [];
+                  const runWorker = async () => {
+                    while (taskIdx < tasks.length) {
+                      if (options.signal?.aborted || Date.now() > deadline - 3000) break;
+                      const fn = tasks[taskIdx++];
+                      try {
+                        settled.push({ status: 'fulfilled', value: await fn() });
+                      } catch (reason) {
+                        settled.push({ status: 'rejected', reason });
+                      }
+                    }
+                  };
+                  await Promise.all([runWorker(), runWorker()]);
+                  for (const r of settled) {
+                    if (r.status === 'fulfilled' && r.value) {
+                      data.productIds.push(r.value);
+                      imported = true;
+                    } else if (r.status === 'rejected') failure = r.reason;
+                  }
+                  data.sources.push({
+                    store,
+                    method,
+                    status: imported
+                      ? 'complete'
+                      : failure instanceof ScrapeError
+                        ? failure.code
+                        : blocked && !relevant.length
+                          ? 'blocked'
+                          : relevant.length
+                            ? 'candidates_only'
+                            : 'no_results',
+                  });
+                } catch (error) {
+                  data.sources.push({
+                    store,
+                    method,
+                    status: error instanceof ScrapeError ? error.code : 'unavailable',
+                  });
+                }
+              }),
+            );
+          } finally {
+            activeNetworkDiscoveries = Math.max(0, activeNetworkDiscoveries - 1);
+          }
+        }
       }
     }
   } catch (error) {

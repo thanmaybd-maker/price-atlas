@@ -15,7 +15,13 @@ jobs:
           node-version: '24'
       - run: npm install --global pnpm@11.19.0
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - name: Check code formatting
+        run: pnpm exec prettier --check apps packages scripts tests
+      - name: Typecheck TypeScript workspace
+        run: pnpm typecheck
+      - name: Run BCS501 golden acceptance tests
+        run: pnpm test:golden
+      - name: Run full Vitest unit & integration suite
+        run: pnpm test
+      - name: Build Next.js production bundle
+        run: pnpm build

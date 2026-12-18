@@ -183,7 +183,7 @@ test('discovery rejects wrong Kobo models and cases and lists all retailer outco
   ).toHaveCount(0);
   const outcomes = page.locator('.retailer-outcomes');
   await outcomes.locator('summary').click();
-  await expect(outcomes.locator('li')).toHaveCount(10);
+  await expect(outcomes.locator('li')).toHaveCount(28);
   await expect(outcomes).toContainText('Blocked by retailer');
   await expect(outcomes).toContainText('No matching product found');
   await expect(outcomes).toContainText('Not checked');

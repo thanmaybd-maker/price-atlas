@@ -1,9 +1,15 @@
+'use client';
+import { useEffect, useState } from 'react';
 import type { Product } from '@domain/index';
 import { sizedImage } from '../../../packages/domain/image-size';
 export function ProductArt({ product, hero = false }: { product: Product; hero?: boolean }) {
   const p = product;
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [p.imageUrl]);
   if (p.sourceKind === 'live')
-    return p.imageUrl ? (
+    return p.imageUrl && !imgFailed ? (
       <img
         className={`product-art ${hero ? 'hero-art' : ''}`}
         src={sizedImage(p.imageUrl, hero ? 800 : 400)}
@@ -11,6 +17,7 @@ export function ProductArt({ product, hero = false }: { product: Product; hero?:
         alt={p.name}
         loading={hero ? 'eager' : 'lazy'}
         referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
       />
     ) : (
       <div
@@ -18,7 +25,7 @@ export function ProductArt({ product, hero = false }: { product: Product; hero?:
         role="img"
         aria-label="No permitted product image available"
       >
-        Image unavailable
+        <span>Image unavailable</span>
       </div>
     );
   const key = `art-${p.id}-${hero ? 'hero' : 'card'}`;
