@@ -169,6 +169,80 @@ async function main() {
       );
       checks.everydaySunscreen = 'ok';
 
+      // Conversational unknown/long query ("hot wheels bat man collection huge one")
+      await submitSearch(page, 'hot wheels bat man collection huge one');
+      await page
+        .locator('.product-grid .product-card')
+        .first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+      await page
+        .waitForFunction(
+          () => {
+            const imgs = [
+              ...document.querySelectorAll('.product-grid .product-card img.product-art'),
+            ];
+            return (
+              imgs.length > 0 &&
+              imgs
+                .slice(0, 4)
+                .every(
+                  (i) =>
+                    (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0,
+                )
+            );
+          },
+          undefined,
+          { timeout: 10000 },
+        )
+        .catch(() => {});
+      const hwText = await page.locator('.product-grid').first().innerText();
+      assert(
+        /hot\s*wheels/i.test(hwText),
+        `Conversational Hot Wheels query returned wrong items: ${hwText.slice(0, 200)}`,
+      );
+      await page.screenshot({
+        path: path.join(outDir, 'hot-wheels-batman-1440.png'),
+        fullPage: false,
+      });
+      checks.everydayConversationalHotWheels = 'ok';
+
+      // Out-of-catalog book/topic query ("nuclear weapon") — must show relevant books/results like Amazon
+      await submitSearch(page, 'nuclear weapon');
+      await page
+        .locator('.product-grid .product-card')
+        .first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+      await page
+        .waitForFunction(
+          () => {
+            const imgs = [
+              ...document.querySelectorAll('.product-grid .product-card img.product-art'),
+            ];
+            return (
+              imgs.length > 0 &&
+              imgs
+                .slice(0, 4)
+                .every(
+                  (i) =>
+                    (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0,
+                )
+            );
+          },
+          undefined,
+          { timeout: 10000 },
+        )
+        .catch(() => {});
+      const nwText = await page.locator('.product-grid').first().innerText();
+      assert(
+        /nuclear/i.test(nwText),
+        `Nuclear weapon query returned wrong items: ${nwText.slice(0, 200)}`,
+      );
+      await page.screenshot({
+        path: path.join(outDir, 'nuclear-weapon-1440.png'),
+        fullPage: false,
+      });
+      checks.everydayNuclearWeapon = 'ok';
+
       // Coding + light gaming laptop under 50k (must prefer capable laptops over Celeron eBooks)
       await submitSearch(page, 'laptop for coding and light gaming under 50k');
       await page

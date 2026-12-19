@@ -9,9 +9,13 @@ import {
   importScraped,
   reusableListing,
 } from '../database/postgres';
-import { queryIndexedCandidates } from '../database/hybrid-search';
+import {
+  invalidateSearchCache,
+  queryIndexedCandidates,
+  syncProductSearchIndex,
+} from '../database/hybrid-search';
 import { interpretQuery } from '../domain/query-interpreter';
-import { matchesQuery, normalizeQuery } from '../domain/search';
+import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { discoveryConflict } from '../domain/discovery-guard';
 import { parseQueryIntent, applyIntent, soldAt } from '../domain/query-intent';
 import {
@@ -118,6 +122,15 @@ export async function lookupStatus(
 const MAX_ACTIVE_DISCOVERIES = 2;
 let activeNetworkDiscoveries = 0;
 
+const GENERAL_DISCOVERY_STORES: Store[] = [
+  'Amazon',
+  'Flipkart',
+  'Meesho',
+  'JioMart',
+  'Croma',
+  'Reliance Digital',
+];
+
 export async function discoverProducts(
   value: string,
   scope: Store | 'all' = 'all',
@@ -135,11 +148,27 @@ export async function discoverProducts(
   const effectiveScope = scope === 'all' ? intent.store || scope : scope;
   const disambiguation = !url ? disambiguationChipsFor(q) : null;
   const expansions = nearestPlan ? discoveryExpansionsFor(q) : [];
-  const searchPhrase = nearestPlan
+  const baseNearest = !url ? buildNearestQuery(q) : null;
+  const rawSearchPhrase = nearestPlan
     ? nearestPlan.brand && nearestPlan.maxPaise != null
       ? `${nearestPlan.category === 'phones' ? 'phones' : nearestPlan.category || ''} under ${Math.round(nearestPlan.maxPaise / 100)}`.trim()
       : expansions[0] || nearestPlan.query
     : intent.text || intent.category?.replace(/-/g, ' ') || q;
+  // Clean conversational filler words (e.g. "huge one", "collection") and split compounds
+  // ("bat man" -> "batman") for long non-spec queries before searching external store pages.
+  const searchPhrase = (() => {
+    if (nearestPlan || !baseNearest || baseNearest.specs.length > 0 || baseNearest.dimension) {
+      return rawSearchPhrase;
+    }
+    const normTokens = normalizeQuery(rawSearchPhrase).split(' ').filter(Boolean);
+    const cleanedTokens = stripConversationalFillers(normTokens);
+    if (cleanedTokens.length < normTokens.length && cleanedTokens.length >= 2) {
+      return cleanedTokens.join(' ');
+    }
+    return rawSearchPhrase;
+  })();
+  const fillerRelaxed =
+    !nearestPlan && normalizeQuery(searchPhrase) !== normalizeQuery(rawSearchPhrase);
   const claimed = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`search:${key}`]);
     const prior = (
@@ -191,7 +220,7 @@ export async function discoverProducts(
   };
   // Direct URL verification keeps 45 s for proxied store pages; name searches finish
   // quickly so results arrive together instead of trickling in 20+ seconds later.
-  const deadline = Date.now() + (url ? 45000 : 18000);
+  const deadline = Date.now() + (url ? 45000 : 14000);
   // Priced search-result cards (Amazon), imported without a second page read.
   const searchCards = new Map<string, ScrapedProduct>();
   const importUrl = async (destination: string) => {
@@ -249,13 +278,15 @@ export async function discoverProducts(
           currentOffers.some((o) => o.productId === p.id && o.store === effectiveScope),
       );
       const inferredCategory = nearestPlan?.category || categoryFor(searchPhrase, {});
+      const effectiveCategory =
+        inferredCategory !== 'other'
+          ? inferredCategory
+          : intent.category || scoped[0]?.category || 'other';
       plannedStores =
         effectiveScope === 'all'
-          ? storesForCategory(
-              inferredCategory !== 'other'
-                ? inferredCategory
-                : intent.category || scoped[0]?.category || 'other',
-            )
+          ? effectiveCategory === 'other'
+            ? GENERAL_DISCOVERY_STORES
+            : storesForCategory(effectiveCategory)
           : [effectiveScope];
       data.searchLinks = plannedStores.map((store) => ({
         store,
@@ -362,10 +393,18 @@ export async function discoverProducts(
                     }
                     if (!candidates.length && !retailers[store].discoveryFirst) {
                       await reserveSource(store, { transport: 'direct' });
-                      candidates = parseSearchHtml(
-                        await scrapeSearchHtml(searchPhrase, store),
-                        store,
-                      );
+                      const rawHtml = await scrapeSearchHtml(searchPhrase, store, {
+                        transport: 'direct',
+                        timeoutMs: 4500,
+                      });
+                      if (store === 'Amazon') {
+                        for (const card of amazonSearchCards(rawHtml))
+                          searchCards.set(card.url, card);
+                      } else if (store === 'Flipkart') {
+                        for (const card of flipkartSearchCards(rawHtml))
+                          searchCards.set(card.url, card);
+                      }
+                      candidates = parseSearchHtml(rawHtml, store);
                     }
                   } catch (e) {
                     blocked = e instanceof ScrapeError && e.code === 'blocked';
@@ -375,7 +414,7 @@ export async function discoverProducts(
                     )
                       throw e;
                   }
-                  if (!candidates.length) {
+                  if (!candidates.length && Date.now() < deadline - 5000) {
                     method = 'web-search';
                     try {
                       await reserveSource(store, { transport: 'direct' });
@@ -396,11 +435,12 @@ export async function discoverProducts(
                     await reserveSource(store, { transport: 'direct' });
                     candidates = await bingProducts(searchPhrase, store);
                   }
-                  const words = normalizeQuery(searchPhrase)
+                  const rawWords = normalizeQuery(searchPhrase)
                     .split(' ')
                     .filter(
                       (w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w),
                     );
+                  const words = stripConversationalFillers(rawWords);
                   let relevant: SearchCandidate[];
                   const excludePatterns = disambiguation?.excludePatterns || [];
                   const notExcluded = (title: string) =>
@@ -441,18 +481,22 @@ export async function discoverProducts(
                   } else {
                     relevant = candidates
                       .filter((c) => notExcluded(c.title) && !discoveryConflict(c.title, q))
-                      .map((c) => ({
-                        c,
-                        score:
-                          words.filter((w) => normalizeQuery(c.title).includes(w)).length /
-                          Math.max(1, words.length),
-                      }))
+                      .map((c) => {
+                        const normTitle = normalizeQuery(c.title);
+                        const matchedCount = words.filter((w) => normTitle.includes(w)).length;
+                        return {
+                          c,
+                          matchedCount,
+                          score: matchedCount / Math.max(1, words.length),
+                        };
+                      })
                       .filter(
-                        ({ c, score }) =>
+                        ({ c, matchedCount, score }) =>
                           score >= 0.6 ||
+                          (words.length >= 3 && matchedCount >= 2) ||
                           matchesQuery({ name: c.title, brand: '', subtitle: '' }, searchPhrase),
                       )
-                      .sort((a, b) => b.score - a.score)
+                      .sort((a, b) => b.score - a.score || b.matchedCount - a.matchedCount)
                       .map(({ c }) => c);
                   }
                   data.candidates.push(...relevant.slice(0, 12));
@@ -496,11 +540,27 @@ export async function discoverProducts(
                       return id;
                     }
                     if (!notExcluded(p.name)) return null;
-                    return applyIntent([p], await offers(id), intent, matchesQuery, {
-                      store: effectiveScope,
-                    }).length
-                      ? id
-                      : null;
+                    const pOffers = await offers(id);
+                    if (
+                      applyIntent([p], pOffers, intent, matchesQuery, {
+                        store: effectiveScope,
+                      }).length
+                    ) {
+                      return id;
+                    }
+                    if (
+                      fillerRelaxed &&
+                      baseNearest &&
+                      baseNearest.specs.length === 0 &&
+                      !baseNearest.dimension &&
+                      intent.maxPaise == null &&
+                      intent.minPaise == null &&
+                      scoreNearestCandidate(p, baseNearest, q) !== null &&
+                      (effectiveScope === 'all' || soldAt(p, pOffers, effectiveScope))
+                    ) {
+                      return id;
+                    }
+                    return null;
                   };
                   const tasks: Array<() => Promise<string | null>> = [
                     ...carded.map((c) => async () => {
@@ -608,6 +668,10 @@ export async function discoverProducts(
       : data.sources.some((s) => ['daily_budget', 'monthly_budget'].includes(s.status))
         ? 'The shared collection allowance has been reached. Recorded results and store search links remain available; collection resumes after the budget resets.'
         : 'No verified product details were available. Try a more specific model name or paste a supported retailer product URL.';
+  if (data.productIds.length > 0) {
+    await syncProductSearchIndex(data.productIds).catch(() => {});
+    invalidateSearchCache();
+  }
   await postgres().query(
     "UPDATE atlas.search_cache SET state='complete',data=$2,expires_at=$3 WHERE query_key=$1",
     [key, data, Date.now() + (data.productIds.length ? 6 * 3600000 : 120000)],

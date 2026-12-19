@@ -77,7 +77,7 @@ const HomeWorlds = dynamic(() => import('./home-worlds').then((m) => m.HomeWorld
   ssr: false,
 });
 import { RecentHistory } from './recent-history';
-import { matchesQuery } from '../../../packages/domain/search';
+import { matchesQuery, normalizeQuery } from '../../../packages/domain/search';
 import { retailers } from '../../../packages/domain/retailers';
 import { variantLabel } from '../../../packages/domain/variant-guard';
 import type { SearchCandidate } from '../../../packages/providers/search';
@@ -723,8 +723,9 @@ export default function Atlas({
     const controller = new AbortController();
     nearestControllerRef.current = controller;
     const forQuery = searchText;
+    const effectiveNearestQuery = assistedQuery || forQuery;
     const forStore = searchStore;
-    const plan = buildNearestQuery(forQuery);
+    const plan = buildNearestQuery(effectiveNearestQuery);
     setNearestLookup({
       for: forQuery,
       store: forStore,
@@ -741,7 +742,7 @@ export default function Atlas({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: forQuery,
+          query: effectiveNearestQuery,
           store: forStore,
           nearest: true,
           searchMore: forceRefresh,
@@ -758,7 +759,7 @@ export default function Atlas({
       ) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         const status = await fetch(
-          `/api/v1/discovery?q=${encodeURIComponent(forQuery)}&store=${encodeURIComponent(forStore)}&nearest=1`,
+          `/api/v1/discovery?q=${encodeURIComponent(effectiveNearestQuery)}&store=${encodeURIComponent(forStore)}&nearest=1`,
           { signal: controller.signal },
         );
         result = await status.json();
@@ -975,6 +976,57 @@ export default function Atlas({
     includeInternational,
     params,
     initialSearch,
+  ]);
+  // When Gemini Assist refines a conversational/typo query that returned 0 catalog items,
+  // fetch matching catalog items for the refined query (never restarting live /discovery).
+  useEffect(() => {
+    if (
+      page !== 'search' ||
+      exactSearch ||
+      !assistedQuery ||
+      normalizeQuery(assistedQuery) === normalizeQuery(searchText) ||
+      visibleCountRef.current > 0
+    )
+      return;
+    const ctrl = new AbortController();
+    const qs = new URLSearchParams({ q: assistedQuery });
+    if (category) qs.set('category', category);
+    if (brand) qs.set('brand', brand);
+    if (searchStore && searchStore !== 'all') qs.set('store', searchStore);
+    if (sort && sort !== 'recommended') qs.set('sort', sort);
+    if (params.get('max') === '0') qs.set('max', '0');
+    else if (maximum > 0) qs.set('max', String(maximum * 100));
+    if (dimUnit) qs.set('unit', dimUnit);
+    if (mustFit) qs.set('fit', '1');
+    if (budgetBasis === 'delivered') qs.set('budgetBasis', 'delivered');
+    if (includeInternational) qs.set('intl', '1');
+    fetch(`/api/v1/search?${qs}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: ServerSearchResult | null) => {
+        if (!res || ctrl.signal.aborted || !res.products.length) return;
+        setProducts((prior) => [
+          ...res.products,
+          ...prior.filter((p) => !res.products.some((np) => np.id === p.id)),
+        ]);
+        setOffers((prior) => mergeOffers(prior, res.offers));
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [
+    page,
+    exactSearch,
+    assistedQuery,
+    searchText,
+    category,
+    brand,
+    searchStore,
+    sort,
+    maximum,
+    dimUnit,
+    mustFit,
+    budgetBasis,
+    includeInternational,
+    params,
   ]);
   const prevParamsRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1434,8 +1486,12 @@ export default function Atlas({
     if (!nearestResult) return [];
     const base = [...nearestResult.items];
     const seen = new Set(base.map((item) => item.p.id));
-    if (nearestState?.ids.length) {
-      for (const id of nearestState.ids) {
+    const liveIds = [
+      ...(nearestState?.ids || []),
+      ...(lookup.query === searchText ? lookup.ids : []),
+    ];
+    if (liveIds.length) {
+      for (const id of liveIds) {
         if (seen.has(id)) continue;
         const p = products.find((item) => item.id === id);
         if (!p) continue;

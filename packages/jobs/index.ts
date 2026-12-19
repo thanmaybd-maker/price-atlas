@@ -72,69 +72,85 @@ export async function reserveSource(store: Store, config: ScraperConfig = scrape
   const policy = livePolicy(store);
   if (!policy.currentPrices)
     throw new ScrapeError('disabled', 'Current price collection is disabled for this source.');
-  await tx(async (c) => {
-    const day = new Date().toISOString().slice(0, 10);
-    const limit = boundedLimit(process.env.SCRAPER_REQUESTS_PER_DAY, MAX_TOTAL_REQUESTS_PER_DAY);
-    const creditLimit = boundedLimit(process.env.SCRAPER_CREDITS_PER_DAY, MAX_PAID_CREDITS_PER_DAY);
-    const monthLimit = boundedLimit(
-      process.env.SCRAPER_CREDITS_PER_MONTH,
-      MAX_PAID_CREDITS_PER_MONTH,
-    );
-    const cost = scraperCreditCost(config);
-    if (![creditLimit, monthLimit].every((n) => Number.isSafeInteger(n) && n >= 0))
-      throw new ScrapeError('configuration', 'Scraper credit limits must be nonnegative integers.');
-    if (!Number.isSafeInteger(limit) || limit < 1)
-      throw new ScrapeError(
-        'configuration',
-        'SCRAPER_REQUESTS_PER_DAY must be a positive integer.',
+  try {
+    await tx(async (c) => {
+      const day = new Date().toISOString().slice(0, 10);
+      const limit = boundedLimit(process.env.SCRAPER_REQUESTS_PER_DAY, MAX_TOTAL_REQUESTS_PER_DAY);
+      const creditLimit = boundedLimit(
+        process.env.SCRAPER_CREDITS_PER_DAY,
+        MAX_PAID_CREDITS_PER_DAY,
       );
-    await c.query("SELECT pg_advisory_xact_lock(hashtext('atlas:collection-budget'))");
-    await c.query('INSERT INTO atlas.collection_budget(day) VALUES($1) ON CONFLICT DO NOTHING', [
-      day,
-    ]);
-    const budget = (
+      const monthLimit = boundedLimit(
+        process.env.SCRAPER_CREDITS_PER_MONTH,
+        MAX_PAID_CREDITS_PER_MONTH,
+      );
+      const cost = scraperCreditCost(config);
+      if (![creditLimit, monthLimit].every((n) => Number.isSafeInteger(n) && n >= 0))
+        throw new ScrapeError(
+          'configuration',
+          'Scraper credit limits must be nonnegative integers.',
+        );
+      if (!Number.isSafeInteger(limit) || limit < 1)
+        throw new ScrapeError(
+          'configuration',
+          'SCRAPER_REQUESTS_PER_DAY must be a positive integer.',
+        );
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('atlas:collection-budget'))");
+      await c.query('INSERT INTO atlas.collection_budget(day) VALUES($1) ON CONFLICT DO NOTHING', [
+        day,
+      ]);
+      const budget = (
+        await c.query(
+          'SELECT requests,credits FROM atlas.collection_budget WHERE day=$1 FOR UPDATE',
+          [day],
+        )
+      ).rows[0];
+      if (budget.requests >= limit || (cost > 0 && Number(budget.credits) + cost > creditLimit))
+        throw new SourceLimitError(
+          'daily_budget',
+          'The daily collection limit has been reached. Tracking resumes tomorrow.',
+        );
+      const month = (
+        await c.query(
+          'SELECT COALESCE(sum(credits),0) AS credits FROM atlas.collection_budget WHERE day >= $1 AND day <= $2',
+          [day.slice(0, 7) + '-01', day],
+        )
+      ).rows[0];
+      if (cost > 0 && Number(month.credits) + cost > monthLimit)
+        throw new SourceLimitError(
+          'monthly_budget',
+          'The monthly collection credit limit has been reached.',
+        );
+      const row = (
+        await c.query('SELECT * FROM atlas.provider_state WHERE store=$1 FOR UPDATE', [store])
+      ).rows[0];
+      if (!row || row.paused) throw new SourceLimitError('paused', 'This retailer is paused.');
+      const now = Date.now(),
+        fresh = now - Number(row.window_start) >= 60000;
+      if (!fresh && row.requests >= policy.requestsPerMinute)
+        throw new SourceLimitError(
+          'rate_limited',
+          'The source request budget is exhausted. Try again in a minute.',
+          true,
+        );
       await c.query(
-        'SELECT requests,credits FROM atlas.collection_budget WHERE day=$1 FOR UPDATE',
-        [day],
-      )
-    ).rows[0];
-    if (budget.requests >= limit || (cost > 0 && Number(budget.credits) + cost > creditLimit))
-      throw new SourceLimitError(
-        'daily_budget',
-        'The daily collection limit has been reached. Tracking resumes tomorrow.',
+        'UPDATE atlas.provider_state SET requests=$1,window_start=$2,policy=$3 WHERE store=$4',
+        [fresh ? 1 : row.requests + 1, fresh ? now : row.window_start, policy, store],
       );
-    const month = (
       await c.query(
-        'SELECT COALESCE(sum(credits),0) AS credits FROM atlas.collection_budget WHERE day >= $1 AND day <= $2',
-        [day.slice(0, 7) + '-01', day],
-      )
-    ).rows[0];
-    if (cost > 0 && Number(month.credits) + cost > monthLimit)
-      throw new SourceLimitError(
-        'monthly_budget',
-        'The monthly collection credit limit has been reached.',
+        'UPDATE atlas.collection_budget SET requests=requests+1,credits=credits+$2 WHERE day=$1',
+        [day, cost],
       );
-    const row = (
-      await c.query('SELECT * FROM atlas.provider_state WHERE store=$1 FOR UPDATE', [store])
-    ).rows[0];
-    if (!row || row.paused) throw new SourceLimitError('paused', 'This retailer is paused.');
-    const now = Date.now(),
-      fresh = now - Number(row.window_start) >= 60000;
-    if (!fresh && row.requests >= policy.requestsPerMinute)
+    });
+  } catch (error) {
+    if ((error as { code?: string })?.code === '55P03')
       throw new SourceLimitError(
         'rate_limited',
-        'The source request budget is exhausted. Try again in a minute.',
+        'The source request budget is busy. Try again shortly.',
         true,
       );
-    await c.query(
-      'UPDATE atlas.provider_state SET requests=$1,window_start=$2,policy=$3 WHERE store=$4',
-      [fresh ? 1 : row.requests + 1, fresh ? now : row.window_start, policy, store],
-    );
-    await c.query(
-      'UPDATE atlas.collection_budget SET requests=requests+1,credits=credits+$2 WHERE day=$1',
-      [day, cost],
-    );
-  });
+    throw error;
+  }
 }
 export async function fetchProductWithBudget(
   url: string,

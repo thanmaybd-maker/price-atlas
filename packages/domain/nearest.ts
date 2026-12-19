@@ -3,7 +3,7 @@
 // labels the closest real alternatives in the catalog or builds a clean fallback query for
 // live store lookup.
 import type { Category, Offer, Product, Store } from './index';
-import { bundleMismatch, editDistance, normalizeQuery } from './search';
+import { bundleMismatch, CONVERSATIONAL_FILLER, editDistance, normalizeQuery } from './search';
 import { knownPrice, parseQueryIntent, sameBrand, soldAt, type KnownPrice } from './query-intent';
 import { retailers, storesForCategory } from './retailers';
 import { categoryFor, hasPositiveCategoryEvidence } from '../matching/index';
@@ -473,10 +473,26 @@ export function buildNearestQuery(
 
   const coreTokens: string[] = [];
   const featureTokens: string[] = [];
+  const hasSubstantiveToken = tokens.some(
+    (t) =>
+      !specRawSet.has(t) &&
+      !SPEC_TOKEN_RE.test(t) &&
+      !categoryWordSet.has(t) &&
+      !SPEC_FILLER.has(t) &&
+      !CONVERSATIONAL_FILLER.has(t),
+  );
+  let strippedFiller = false;
   for (const t of tokens) {
     if (specRawSet.has(t) || SPEC_TOKEN_RE.test(t)) continue;
     if (categoryWordSet.has(t)) continue;
-    if (SPEC_FILLER.has(t)) continue;
+    if (SPEC_FILLER.has(t)) {
+      strippedFiller = true;
+      continue;
+    }
+    if (hasSubstantiveToken && CONVERSATIONAL_FILLER.has(t)) {
+      strippedFiller = true;
+      continue;
+    }
     if (FEATURE_WORDS.has(t)) {
       if (!featureTokens.includes(t)) featureTokens.push(t);
       continue;
@@ -535,6 +551,7 @@ export function buildNearestQuery(
   const hadRelaxation =
     specs.length > 0 ||
     strippedColor ||
+    strippedFiller ||
     intent.maxPaise != null ||
     intent.minPaise != null ||
     normalizedCorrected !== origNorm;
@@ -841,12 +858,27 @@ export function scoreNearestCandidate(
         !identityTokens.length));
   if (!hasAnySignal) return null;
 
-  // If the query had specific non-brand identity words and no category match, require at least
-  // brand + 1 identity match or >= 50% of identity words (unless spec-only matching applied).
+  // If the query had specific non-brand identity words and no category match, require strong
+  // token overlap (at least 2 tokens or >= 50% of substantive tokens) so unrelated items never leak.
   if (!hasCategoryMatch && !hasBrandMatch) {
     if (identityTokens.length === 0) {
       if (!(specScore > 0)) return null;
-    } else if (matchedIdentity.length / identityTokens.length < 0.5) {
+    } else if (identityTokens.length >= 3) {
+      if (matchedIdentity.length < 2 && matchedIdentity.length / identityTokens.length < 0.5) {
+        return null;
+      }
+    } else if (identityTokens.length === 2) {
+      if (matchedIdentity.length === 0) return null;
+      if (
+        matchedIdentity.length === 1 &&
+        (matchedIdentity[0].length < 5 ||
+          /^(?:small|short|heavy|light|cheap|budget|black|white|green|brown|extra|super|ultra|prime|basic|smart|other|model)$/i.test(
+            matchedIdentity[0],
+          ))
+      ) {
+        return null;
+      }
+    } else if (matchedIdentity.length < 1) {
       return null;
     }
   }
@@ -859,6 +891,14 @@ export function scoreNearestCandidate(
   }
   if (nearest.featureTokens.length) {
     score += (matchedFeatures.length / nearest.featureTokens.length) * 10;
+  }
+  if (
+    /\b(?:collection|huge|big|giant|jumbo|massive|set|pack|combo|bundle|lot)\b/i.test(rawQuery) &&
+    /\b(?:\d+[- ]?pack|pack\s+of\s+\d+|set\s+of\s+\d+|collection|playset|box\s+set|multipack)\b/i.test(
+      product.name,
+    )
+  ) {
+    score += 8;
   }
 
   score += specScore;

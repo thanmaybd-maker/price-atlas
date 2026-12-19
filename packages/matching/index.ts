@@ -201,7 +201,7 @@ export function categoryFor(title: string, attributes: Record<string, string>): 
     ['monitors', /\b(?<!heart rate |baby |bp |blood pressure )monitor\b/i],
     [
       'phones',
-      /\b(?:smartphone|iphone|xperia|pixel\s?\d+\w*|nothing phone|cmf phone|mobile phone|feature phone|keypad phone|keypad mobile|dual sim (?:phone|mobile)|4g (?:feature |keypad )?phone|jiophone\w*|jio\s?bharat\w*|nokia\s+(?!tv|buds|earbuds|headphone|tablet|tab|laptop|book|watch)\d{3,4}|lava\s+(?:a\d+|hero\w*|gem\w*|yuva\w*|blaze\w*|agni\w*|storm\w*|bold\w*|o\d+|pro\w*)|itel\s+(?:ace|it\d+|a\d+|s\d+|p\d+|power\s*\d+|magic\w*)|karbonn\s+(?:k\d+|jumbo|kx\d+)|micromax\s+(?:x\d+|j\d+)|samsung\s+(?:guru|metro)|galaxy\s+(?!tab|buds|watch|book)|oneplus\s+(?!pad|buds|nord buds|watch)|redmi\s+(?!pad|buds|watch)|motorola\s+(?!pad)|moto\s+(?!buds|watch|pad|360)[a-z]*\d+|(?:xiaomi|vivo|oppo|realme|iqoo|poco|infinix|tecno|honor)\s+(?!buds|watch|band|pad|tab)(?:[a-z]+\s+)?[a-z]*\d+)\b/i,
+      /\b(?:smartphone|iphone|xperia|pixel\s?\d+\w*|nothing phone|cmf phone|mobile phone|feature phone|keypad phone|keypad mobile|dual sim (?:phone|mobile)|4g (?:feature |keypad )?phone|jiophone\w*|jio\s?bharat\w*|nokia\s+(?!tv|buds|earbuds|headphone|tablet|tab|laptop|book|watch)\d{3,4}|lava\s+(?:a\d+|hero\w*|gem\w*|yuva\w*|blaze\w*|agni\w*|storm\w*|bold\w*|o\d+|pro\w*)|itel\s+(?:ace|it\d+|a\d+|s\d+|p\d+|power\s*\d+|magic\w*)|karbonn\s+(?:k\d+|jumbo|kx\d+)|micromax\s+(?:x\d+|j\d+)|samsung\s+(?:guru|metro)|samsung\s+galaxy\s+(?!tab|buds|watch|book)|galaxy\s+(?:[asmfz]\d+|fold|flip|note)\w*|oneplus\s+(?!pad|buds|nord buds|watch)|redmi\s+(?!pad|buds|watch)|motorola\s+(?!pad)|moto\s+(?!buds|watch|pad|360)[a-z]*\d+|(?:xiaomi|vivo|oppo|realme|iqoo|poco|infinix|tecno|honor)\s+(?!buds|watch|band|pad|tab)(?:[a-z]+\s+)?[a-z]*\d+)\b/i,
     ],
   ];
   const matches = devices
@@ -275,7 +275,7 @@ export function categoryFor(title: string, attributes: Record<string, string>): 
   )
     return 'furniture';
   if (
-    /\b(?:water bottle|flask|cookware|cooker|tandoor|barbeque|griller|dinner set|pan|utensil|kitchen|bed\s*sheets?|mattress\s+(?:protector|cover|pad|topper|sheet)|pillows?(?! talk)|curtain|showpiece|figurine|art frame|wall art|home decor)\b/i.test(
+    /\b(?:water bottle|flask|cookware|cooker|tandoor|barbeque|griller|dinner set|pan|utensil|kitchen|bed\s*sheets?|mattress\s+(?:protector|cover|pad|topper|sheet)|pillows?(?! talk)|curtain|showpiece|figurine|art frame|wall art|home decor|night\s*light|projector\s*lamp|led\s*projector)\b/i.test(
       title,
     )
   )
@@ -341,7 +341,7 @@ export function computerSubType(title: string): ComputerSubType {
 
 const POSITIVE_CATEGORY_PATTERNS: Partial<Record<Category, RegExp>> = {
   phones:
-    /\b(?:smartphone|mobile\s*phone|feature\s*phone|keypad\s*(?:phone|mobile)|cell\s*phone|iphone|xperia|pixel\s*\d|galaxy\s+(?!tab|buds|watch|book)[asmzf]|oneplus\s+(?!pad|buds|watch)|redmi\s+(?!pad|buds|watch)|poco|realme|iqoo|vivo|oppo|motorola|moto\s+[a-z]*\d+|nokia\s+\d{3,4}|itel\s+(?:ace|it|a|s|p|magic)|lava\s+(?:a\d+|hero|gem|yuva|blaze|agni|storm)|jiobharat|jiophone|\bphone\b(?!(?:\s*(?:case|cover|holder|stand|mount|pod|strap|charm|cable|charger|earphone|headphone))))\b/i,
+    /\b(?:smartphone|mobile\s*phone|feature\s*phone|keypad\s*(?:phone|mobile)|cell\s*phone|iphone|xperia|pixel\s*\d|samsung\s+galaxy\s+(?!tab|buds|watch|book)|galaxy\s+(?:[asmfz]\d+|fold|flip|note)\w*|oneplus\s+(?!pad|buds|watch)|redmi\s+(?!pad|buds|watch)|poco|realme|iqoo|vivo|oppo|motorola|moto\s+[a-z]*\d+|nokia\s+\d{3,4}|itel\s+(?:ace|it|a|s|p|magic)|lava\s+(?:a\d+|hero|gem|yuva|blaze|agni|storm)|jiobharat|jiophone|\bphone\b(?!(?:\s*(?:case|cover|holder|stand|mount|pod|strap|charm|cable|charger|earphone|headphone))))\b/i,
   laptops:
     /\b(?:laptop|notebook|chromebook|ultrabook|macbook|ideapad|thinkpad|thinkbook|vivobook|zenbook|expertbook|inspiron|vostro|latitude|pavilion|victus|omen|elitebook|probook|aspire|nitro|predator|motobook|galaxy\s*book)\b/i,
   tablets: /\b(?:tablet|ipad|galaxy\s*tab|lenovo\s*tab|redmi\s*pad|oneplus\s*pad|xiaomi\s*pad)\b/i,
@@ -359,9 +359,9 @@ const POSITIVE_CATEGORY_PATTERNS: Partial<Record<Category, RegExp>> = {
 
 const NEGATIVE_CATEGORY_EXCLUSIONS: Partial<Record<Category, RegExp>> = {
   phones:
-    /\b(?:headphone|earphone|earbud|headset|phone\s*case|phone\s*cover|phone\s*holder|phone\s*stand|phone\s*pod|gloss\s*balm|lip\s*balm|warranty|care\s*pack|charger|cable|tempered\s*glass|screen\s*(?:guard|protector)|anti\s*glare|wired\s*on-?ear|moto\s*pad|tablet|ipad)\b/i,
+    /\b(?:headphone|earphone|earbud|headset|phone\s*case|phone\s*cover|phone\s*holder|phone\s*stand|phone\s*pod|gloss\s*balm|lip\s*balm|warranty|care\s*pack|charger|cable|tempered\s*glass|screen\s*(?:guard|protector)|anti\s*glare|wired\s*on-?ear|moto\s*pad|tablet|ipad|astronaut|night\s*light|projector\s*lamp|led\s*projector)\b/i,
   computers:
-    /\b(?:rack\s*cabinet|server\s*cabinet|network\s*rack|dvr\s*(?:rack|cabinet)|nvr\s*(?:rack|cabinet)|cctv\s*(?:rack|cabinet)|enclosure|patch\s*panel|desktop\s*ram|laptop\s*ram|ddr[345]|dimm|so-?dimm|rocker\s*switch|toggle\s*switch|water\s*bottle|track\s*pant|foot\s*roll-?on|shoe\s*rack|sensor\s*module|obstacle\s*avoidance|arduino|esp32|jumper\s*wire)\b/i,
+    /\b(?:rack\s*cabinet|server\s*cabinet|network\s*rack|dvr\s*(?:rack|cabinet)|nvr\s*(?:rack|cabinet)|cctv\s*(?:rack|cabinet)|enclosure|patch\s*panel|desktop\s*ram|laptop\s*ram|ddr[345]|dimm|so-?dimm|rocker\s*switch|toggle\s*switch|water\s*bottle|track\s*pant|foot\s*roll-?on|shoe\s*rack|sensor\s*module|obstacle\s*avoidance|arduino|esp32|jumper\s*wire|bitmain\s+apw|power\s+supply\s+unit|\bpsu\b)\b/i,
   furniture:
     /\b(?:table\s*fan|table\s*cover|table\s*cloth|table\s*mat|table\s*runner|table\s*lamp|tablet|face\s*wash|vitamin|b12\s*tablet|pressure\s*washer|baby\s*bed|cardboard.*box)\b/i,
   laptops:

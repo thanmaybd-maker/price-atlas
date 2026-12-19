@@ -8,6 +8,7 @@ import { extractProductDimensions, type DimUnit } from '../domain/dimensions';
 import { extractPhysicalMemory } from '../domain/specs';
 import { interpretQuery, type InterpretedQuery } from '../domain/query-interpreter';
 import { resolveSearchDecision, type SearchDecision } from '../domain/relaxation';
+import { normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { embedText, cosineSimilarity, toPgVector } from '../domain/semantic-embedder';
 import { categoryFor } from '../matching/index';
 import { tidyProduct } from '../domain/tidy';
@@ -265,6 +266,17 @@ function hydrateOfferPolicies(rawOffers: Offer[], now: number): Offer[] {
   });
 }
 
+export function buildSafeOrTsquery(text: string): string | null {
+  const rawTokens = normalizeQuery(text)
+    .split(' ')
+    .map((t) => t.replace(/[^a-z0-9]/gi, ''))
+    .filter((t) => t.length >= 2 && !/^\d+$/.test(t));
+  const cleaned = stripConversationalFillers(rawTokens);
+  const unique = [...new Set(cleaned)].slice(0, 8);
+  if (unique.length < 2) return null;
+  return unique.join(' | ');
+}
+
 function normalizeProductRow(raw: Product): Product {
   const clean = tidyProduct(raw);
   const inferred = categoryFor(clean.name, clean.attributes || {});
@@ -341,7 +353,8 @@ export async function queryIndexedCandidates(
     const catParamIdx = pIdx++;
     params.push(effectiveCategory || '');
 
-    // Fast GIN-indexed FTS prong + composite-indexed category prong + bounded vector tail if needed
+    // Fast GIN-indexed strict FTS prong + OR-token FTS prong (for conversational/long queries)
+    // + composite-indexed category prong + bounded vector tail if needed
     const ftsProng = `
       SELECT i.product_id,
              (0.55 + (CASE WHEN i.category = $${catParamIdx} THEN 0.25 ELSE 0 END)
@@ -352,6 +365,26 @@ export async function queryIndexedCandidates(
       ORDER BY hybrid_score DESC, i.store_count DESC, i.min_price_paise ASC NULLS LAST
       LIMIT ${Math.ceil(limit * 0.65)}
     `;
+    const orTsquery = buildSafeOrTsquery(lexicalQuery || interpreted.corrected || interpreted.raw);
+    const orFtsExpr = orTsquery
+      ? (() => {
+          const orParamIdx = pIdx++;
+          params.push(orTsquery);
+          return `
+            UNION ALL
+            (
+              SELECT i.product_id,
+                     (0.32 + (CASE WHEN i.category = $${catParamIdx} THEN 0.20 ELSE 0 END)
+                      + (CASE WHEN i.fresh_in_stock THEN 0.08 ELSE 0 END)
+                      + ts_rank_cd(i.search_tsv, to_tsquery('english', $${orParamIdx})) * 0.45)::float8 AS hybrid_score
+              FROM atlas.product_search_index i
+              ${whereAnd} i.search_tsv @@ to_tsquery('english', $${orParamIdx})
+              ORDER BY hybrid_score DESC, i.store_count DESC, i.min_price_paise ASC NULLS LAST
+              LIMIT ${Math.ceil(limit * 0.6)}
+            )
+          `;
+        })()
+      : '';
     const catProng = `
       SELECT i.product_id,
              ((CASE WHEN i.category = $${catParamIdx} THEN 0.25 ELSE 0 END)
@@ -382,6 +415,7 @@ export async function queryIndexedCandidates(
     pickedCteSql = `
       WITH combined AS (
         (${ftsProng})
+        ${orFtsExpr}
         UNION ALL
         (${catProng})
         ${vecExpr}
@@ -518,24 +552,46 @@ export async function autocompleteCatalogServer(
       interpreted.corrected ||
       interpreted.raw;
 
+    const orLex = buildSafeOrTsquery(lex);
     const sql = lex
-      ? `SELECT p.id, p.data->>'slug' AS slug, p.data->>'name' AS name, p.data->>'brand' AS brand,
-                i.category, i.min_price_paise AS min_paise
-         FROM atlas.product_search_index i
-         JOIN atlas.products p ON p.id = i.product_id
-         WHERE i.search_tsv @@ plainto_tsquery('english', $1)
-            OR ($2 <> '' AND i.category = $2)
-         ORDER BY (CASE WHEN i.search_tsv @@ plainto_tsquery('english', $1) THEN 1 ELSE 0 END) DESC,
-                  i.fresh_in_stock DESC, i.store_count DESC, i.min_price_paise ASC NULLS LAST
-         LIMIT $3`
+      ? orLex
+        ? `SELECT p.id, p.data->>'slug' AS slug, p.data->>'name' AS name, p.data->>'brand' AS brand,
+                  i.category, i.min_price_paise AS min_paise
+           FROM atlas.product_search_index i
+           JOIN atlas.products p ON p.id = i.product_id
+           WHERE i.search_tsv @@ plainto_tsquery('english', $1)
+              OR i.search_tsv @@ to_tsquery('english', $4)
+              OR ($2 <> '' AND i.category = $2)
+           ORDER BY (CASE WHEN i.search_tsv @@ plainto_tsquery('english', $1) THEN 2
+                          WHEN i.search_tsv @@ to_tsquery('english', $4) THEN 1 ELSE 0 END) DESC,
+                    ts_rank_cd(i.search_tsv, to_tsquery('english', $4)) DESC,
+                    i.fresh_in_stock DESC, i.store_count DESC, i.min_price_paise ASC NULLS LAST
+           LIMIT $3`
+        : `SELECT p.id, p.data->>'slug' AS slug, p.data->>'name' AS name, p.data->>'brand' AS brand,
+                  i.category, i.min_price_paise AS min_paise
+           FROM atlas.product_search_index i
+           JOIN atlas.products p ON p.id = i.product_id
+           WHERE i.search_tsv @@ plainto_tsquery('english', $1)
+              OR ($2 <> '' AND i.category = $2)
+           ORDER BY (CASE WHEN i.search_tsv @@ plainto_tsquery('english', $1) THEN 1 ELSE 0 END) DESC,
+                    i.fresh_in_stock DESC, i.store_count DESC, i.min_price_paise ASC NULLS LAST
+           LIMIT $3`
       : `SELECT p.id, p.data->>'slug' AS slug, p.data->>'name' AS name, p.data->>'brand' AS brand,
                 i.category, i.min_price_paise AS min_paise
          FROM atlas.product_search_index i
          JOIN atlas.products p ON p.id = i.product_id
          ORDER BY i.fresh_in_stock DESC, i.store_count DESC
          LIMIT $1`;
-    const rows = (await db.query(sql, lex ? [lex, interpreted.productType || '', limit] : [limit]))
-      .rows as {
+    const rows = (
+      await db.query(
+        sql,
+        lex
+          ? orLex
+            ? [lex, interpreted.productType || '', limit, orLex]
+            : [lex, interpreted.productType || '', limit]
+          : [limit],
+      )
+    ).rows as {
       id: string;
       slug: string;
       name: string;

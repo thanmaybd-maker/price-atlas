@@ -2,7 +2,15 @@
 import { useEffect, useState } from 'react';
 import type { Product } from '@domain/index';
 import { sizedImage } from '../../../packages/domain/image-size';
-export function ProductArt({ product, hero = false }: { product: Product; hero?: boolean }) {
+export function ProductArt({
+  product,
+  hero = false,
+  eager = false,
+}: {
+  product: Product;
+  hero?: boolean;
+  eager?: boolean;
+}) {
   const p = product;
   const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
@@ -15,7 +23,8 @@ export function ProductArt({ product, hero = false }: { product: Product; hero?:
         src={sizedImage(p.imageUrl, hero ? 800 : 400)}
         decoding="async"
         alt={p.name}
-        loading={hero ? 'eager' : 'lazy'}
+        loading={hero || eager ? 'eager' : 'lazy'}
+        fetchPriority={hero ? 'high' : undefined}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
       />

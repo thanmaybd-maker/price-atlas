@@ -71,7 +71,7 @@ export function ProductCard({
     <article className="product-card" style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}>
       <div className="card-art">
         <Link prefetch={false} href={`/p/${p.slug}`} tabIndex={-1} aria-hidden="true">
-          <ProductArt product={p} />
+          <ProductArt product={p} eager={index < 8} />
         </Link>
         <span className="card-category">{categoryLabel}</span>
         <button

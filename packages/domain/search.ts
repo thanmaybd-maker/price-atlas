@@ -13,6 +13,7 @@ export const bundleMismatch = (title: string, query: string) =>
   !/\b(?:bundle|combo|kit|set|pack)\b/i.test(query);
 export const normalizeQuery = (value: string) =>
   value
+    .replace(/[™®©]/g, '')
     .normalize('NFKC')
     .toLowerCase()
     .replace(/\b(?:face\s*wash|facial\s+cleanser|cleansers)\b/g, 'cleanser')
@@ -31,8 +32,9 @@ export const normalizeQuery = (value: string) =>
     .replace(/\bkilograms?\b/g, 'kg')
     .replace(/\blit(?:er|re)s?\b/g, 'l')
     .replace(/\bgrams?\b/g, 'g')
-    .replace(/\b(cook\s+top|air\s+fryer|t[ -]shirt|smart\s+watch|smart\s+phone)\b/g, (word) =>
-      word.replace(/[ -]/g, ''),
+    .replace(
+      /\b(cook\s+top|air\s+fryer|t[ -]shirt|smart\s+watch|smart\s+phone|bat\s+man|spider\s+man|iron\s+man|super\s+man|play\s+station|air\s+pods?|power\s+banks?|head\s+phones?|ear\s+phones?|ear\s+buds?|key\s+boards?|mouse\s+pads?)\b/g,
+      (word) => word.replace(/[ -]/g, ''),
     )
     .replace(/\b(fx|wh|wf|sm|rtx|gtx|mx|dx|dhx|iphone|pixel)[\s-]+(?=\d)/g, '$1')
     .replace(/\b(fx\d+[a-z]+)\s+plus\b/g, '$1plus')
@@ -106,6 +108,63 @@ const IGNORED_WORDS = new Set([
   'at',
   'to',
 ]);
+
+// Conversational shopping adjectives/fillers stripped during relaxed/OR-token retrieval
+// when substantive product tokens remain (never stripped from strict exact matching so
+// product names like "Xbox One" or "Daily Collection" keep exact precision).
+export const CONVERSATIONAL_FILLER = new Set([
+  'huge',
+  'big',
+  'large',
+  'giant',
+  'jumbo',
+  'massive',
+  'one',
+  'ones',
+  'good',
+  'nice',
+  'great',
+  'awesome',
+  'cool',
+  'super',
+  'very',
+  'really',
+  'please',
+  'pls',
+  'plz',
+  'want',
+  'need',
+  'looking',
+  'show',
+  'find',
+  'get',
+  'some',
+  'any',
+  'thing',
+  'things',
+  'item',
+  'items',
+  'collection',
+  'entire',
+  'whole',
+  'buy',
+  'price',
+  'online',
+  'india',
+  'best',
+  'the',
+  'and',
+  'for',
+  'with',
+  'from',
+  'that',
+  'this',
+]);
+
+export function stripConversationalFillers(tokens: string[]): string[] {
+  const cleaned = tokens.filter((t) => !CONVERSATIONAL_FILLER.has(t.toLowerCase()));
+  return cleaned.length > 0 ? cleaned : tokens;
+}
 // Short product-type nouns that must never fuzzy-match or stem-match into another noun
 // (e.g. "table" != "tablet"/"portable", "pen" != "open", "ai" != "air"/"details", "rack" != "track"/"cracked").
 const NO_FUZZY_NOUNS = new Set([

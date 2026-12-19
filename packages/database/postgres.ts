@@ -37,12 +37,17 @@ export function postgres() {
     max: Number(process.env.DB_POOL_SIZE || 8),
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 20000,
+    statement_timeout: 20000,
+    lock_timeout: 4000,
+    idle_in_transaction_session_timeout: 15000,
   }));
 }
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>, userId?: string): Promise<T> {
   const c = await postgres().connect();
   try {
     await c.query('BEGIN');
+    await c.query("SET LOCAL lock_timeout = '4000ms'");
+    await c.query("SET LOCAL idle_in_transaction_session_timeout = '15000ms'");
     if (userId) {
       if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new Error('Invalid account identity.');
       await c.query('SET LOCAL ROLE atlas_request');

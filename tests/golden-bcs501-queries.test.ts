@@ -2,12 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Offer, Product, Store } from '../packages/domain/index';
 import { compareDimensions, parseDimensions } from '../packages/domain/dimensions';
-import { specDistanceLog2, totalSpecDistance } from '../packages/domain/nearest';
+import { buildNearestQuery, specDistanceLog2, totalSpecDistance } from '../packages/domain/nearest';
 import { interpretQuery, parseQuery } from '../packages/domain/query-interpreter';
 import { parseQueryIntent } from '../packages/domain/query-intent';
 import { computeCompositeScore, hasPhraseMatch } from '../packages/domain/ranking';
 import { resolveSearchDecision } from '../packages/domain/relaxation';
 import { knownApiPath } from '../packages/domain/routes';
+import { normalizeQuery } from '../packages/domain/search';
+import { buildSafeOrTsquery } from '../packages/database/hybrid-search';
 import {
   RETAILER_ADAPTERS,
   applyAffiliateTag,
@@ -100,6 +102,12 @@ const GOLDEN_FIXTURE = [
   }),
   mkProductOffer('Sony WH-CH520 Wireless Bluetooth Headphones', 'Sony', 'audio', 2989),
   mkProductOffer('Sony Xperia Soft Back Case Cover', 'Sony', 'accessories', 499),
+  mkProductOffer(
+    'FLYNGO Plastic Astronaut Night Light Galaxy LED Projector Lamp',
+    'FLYNGO',
+    'phones',
+    549,
+  ),
 
   // Rack servers vs misleading rack/track/furniture items
   mkProductOffer('Dell PowerEdge R250 1U Rack Server Xeon 16GB', 'Dell India', 'computers', 148000),
@@ -227,7 +235,11 @@ describe('BCS501 B1 Fix 6 Golden Queries Acceptance Suite', () => {
     const overBrand = d.groups.find((g) => g.id === 'over_budget_brand');
     expect(overBrand?.items.some((i) => i.p.name.includes('Sony Xperia'))).toBe(true);
     const allNames = d.groups.flatMap((g) => g.items.map((i) => i.p.name.toLowerCase()));
-    expect(allNames.some((n) => n.includes('headphone') || n.includes('case'))).toBe(false);
+    expect(
+      allNames.some(
+        (n) => n.includes('headphone') || n.includes('case') || n.includes('projector'),
+      ),
+    ).toBe(false);
   });
 
   it('2. "rack server": servers only, excludes shoe racks, stools, track pants, and foot cream', () => {
@@ -480,5 +492,42 @@ describe('A-to-Z Everyday Search, Ranking, and Route Regressions', () => {
   it('recognizes batch GET /api/v1/products in knownApiPath', () => {
     expect(knownApiPath(['products'])).toBe(true);
     expect(knownApiPath(['products', 'prod-123'])).toBe(true);
+  });
+
+  it('handles conversational queries like "hot wheels bat man collection huge one" without empty results or unrelated leakage', () => {
+    expect(normalizeQuery('hot wheels bat man collection huge one')).toContain('batman');
+    expect(normalizeQuery('Hot Wheels Toy Cars, Batman™-Themed 10-Pack')).toContain('batman ');
+    const nearPlan = buildNearestQuery('hot wheels bat man collection huge one');
+    expect(nearPlan.query).toBe('hot wheels batman');
+    expect(buildSafeOrTsquery('hot wheels bat man collection huge one!')).toBe(
+      'hot | wheels | batman',
+    );
+
+    const fixture = [
+      mkProductOffer('Milton Insulated Hot Water Bottle 1000ml', 'Milton', 'home-kitchen', 699),
+      mkProductOffer('Hot Wheels Ferrari 365 GTB4 Die-Cast Toy Car', 'Hot Wheels', 'other', 299),
+      mkProductOffer(
+        'Hot Wheels 2026 Racing 5-Pack Toy Cars Collection Set',
+        'Hot Wheels',
+        'other',
+        899,
+      ),
+      mkProductOffer(
+        'Hot Wheels Batman Batmobile 5-Pack Die-Cast Vehicles Set',
+        'Hot Wheels',
+        'other',
+        999,
+      ),
+    ];
+    const dec = resolveSearchDecision({
+      rawQuery: 'hot wheels bat man collection huge one',
+      products: fixture.map((f) => f.p),
+      offers: fixture.map((f) => f.o),
+      now: NOW,
+    });
+    const names = dec.groups.flatMap((g) => g.items.map((i) => i.p.name));
+    expect(names.length).toBe(3);
+    expect(names[0]).toContain('Batman');
+    expect(names.some((n) => n.includes('Water Bottle'))).toBe(false);
   });
 });
