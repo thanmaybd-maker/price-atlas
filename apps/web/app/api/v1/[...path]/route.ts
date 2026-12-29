@@ -202,7 +202,7 @@ async function handler(req: NextRequest) {
       if (path[0] === 'health')
         return json({
           status: 'ok',
-          mode: data.isLive() ? 'live' : 'demo',
+          mode: data.dataMode(),
           database: data.isLive()
             ? Boolean((await postgres().query('SELECT 1')).rowCount)
             : Boolean(await data.admin()),
@@ -235,13 +235,13 @@ async function handler(req: NextRequest) {
           const allMatched = (await Promise.all(ids.map((pid) => data.offers(pid)))).flat();
           return json({
             offers: allMatched,
-            mode: data.isLive() ? 'live' : 'demo',
+            mode: data.dataMode(),
           });
         }
         if (id) {
           return json({
             offers: await data.offers(id),
-            mode: data.isLive() ? 'live' : 'demo',
+            mode: data.dataMode(),
           });
         }
         if (data.isLive()) {
@@ -464,7 +464,7 @@ async function handler(req: NextRequest) {
           retailers: retailerCapabilitySummary(),
           registeredAdapters: listRegisteredAdapters(),
           adapterTelemetry: getAdapterMetricsSummary(),
-          mode: data.isLive() ? 'live' : 'demo',
+          mode: data.dataMode(),
         });
         res.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
         return res;
@@ -480,7 +480,7 @@ async function handler(req: NextRequest) {
             rows.flat(),
           ),
         ]);
-        const res = json({ shortlist, products, offers, mode: data.isLive() ? 'live' : 'demo' });
+        const res = json({ shortlist, products, offers, mode: data.dataMode() });
         res.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
         return res;
       }
@@ -524,7 +524,7 @@ async function handler(req: NextRequest) {
             ),
           ].slice(0, 50);
           if (!ids.length) {
-            return json({ products: [], offers: [], mode: data.isLive() ? 'live' : 'demo' });
+            return json({ products: [], offers: [], mode: data.dataMode() });
           }
           const [foundProducts, foundOffers] = await Promise.all([
             Promise.all(ids.map((pid) => data.findProduct(pid))).then((rows) =>
@@ -535,7 +535,7 @@ async function handler(req: NextRequest) {
           return json({
             products: foundProducts,
             offers: foundOffers,
-            mode: data.isLive() ? 'live' : 'demo',
+            mode: data.dataMode(),
           });
         }
         const product = await data.findProduct(path[1]);
@@ -551,7 +551,7 @@ async function handler(req: NextRequest) {
           product,
           offers,
           history,
-          mode: data.isLive() ? 'live' : 'demo',
+          mode: data.dataMode(),
         });
       }
       if (path[0] === 'admin') {
@@ -853,7 +853,7 @@ async function handler(req: NextRequest) {
         Promise.all(b.items.map((i) => data.offers(i.productId))).then((rows) => rows.flat()),
       ]);
       const plan = optimizeBasket(b.items, products, offers);
-      return json({ ...plan, mode: data.isLive() ? 'live' : 'demo' });
+      return json({ ...plan, mode: data.dataMode() });
     }
     if (!user)
       return json(

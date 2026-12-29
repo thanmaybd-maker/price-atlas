@@ -277,6 +277,7 @@ import type { ServerSearchResult } from '../../../packages/database/hybrid-searc
 export default function Atlas({
   route,
   mode = 'demo',
+  recordedAt = null,
   initialProducts,
   initialOffers,
   initialHistory,
@@ -285,7 +286,9 @@ export default function Atlas({
   initialShortlist = null,
 }: {
   route: string[];
-  mode?: 'demo' | 'live';
+  mode?: 'demo' | 'live' | 'recorded';
+  /** When a recorded copy of the real catalogue was taken. */
+  recordedAt?: number | null;
   initialProducts: Product[];
   initialOffers: Offer[];
   initialHistory: Offer[];
@@ -299,7 +302,25 @@ export default function Atlas({
     createdAt: number;
   } | null;
 }) {
+  /** Made-up fixtures. */
   const demo = mode === 'demo';
+  /** Real data as it was at one moment: nothing here can ask a store. */
+  const recorded = mode === 'recorded';
+  const offline = demo || recorded;
+  const copyDate = recordedAt
+    ? new Date(recordedAt).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      })
+    : '';
+  const sourceNote = demo
+    ? 'You’re exploring the demo. All prices and products are synthetic fixtures.'
+    : recorded
+      ? `Real prices as recorded up to ${copyDate}. This copy works without internet, so it checks no store.`
+      : 'Live retailer tracking. Prices and stock can change at checkout.';
   const compareStorageKey = demo ? 'atlas-compare' : 'atlas-compare-live';
   const router = useRouter();
   const params = useSearchParams();
@@ -470,7 +491,7 @@ export default function Atlas({
   // Optional AI may suggest words, but must never hold or restart the retailer lookup.
   const discoveryText = searchText;
   useEffect(() => {
-    if (demo || page !== 'search' || searchText.trim().length < 2) return;
+    if (offline || page !== 'search' || searchText.trim().length < 2) return;
     let active = true;
     const startedAt = Date.now();
     const controller = new AbortController();
@@ -598,7 +619,7 @@ export default function Atlas({
     busy: false,
   });
   useEffect(() => {
-    if (demo || page !== 'search' || /^https?:\/\//i.test(searchText)) return;
+    if (offline || page !== 'search' || /^https?:\/\//i.test(searchText)) return;
     if (lookup.busy || lookup.query !== searchText || !lookup.ids.length) return;
     if (related.query === searchText) return;
     const stores = new Set(
@@ -674,7 +695,7 @@ export default function Atlas({
   // prices can sit next to this one. They stay separate listings until the variant matches.
   const [compareLookup, setCompareLookup] = useState({ id: '', busy: false });
   useEffect(() => {
-    if (demo || page !== 'p' || !current) return;
+    if (offline || page !== 'p' || !current) return;
     if (otherRetailerListings(current, products, offers).length >= 2) return;
     const query = retailerComparisonQuery(current);
     if (query.trim().length < 2) return;
@@ -739,7 +760,7 @@ export default function Atlas({
     };
   }, [searchText, searchStore]);
   async function fetchNearest(forceRefresh = false) {
-    if (demo || !searchText.trim() || /^https?:\/\//i.test(searchText)) return;
+    if (offline || !searchText.trim() || /^https?:\/\//i.test(searchText)) return;
     nearestControllerRef.current?.abort();
     const controller = new AbortController();
     nearestControllerRef.current = controller;
@@ -1191,7 +1212,7 @@ export default function Atlas({
     return session.watches.some((w) => w.product_id === id);
   }
   function save(p: Product) {
-    if (!demo && !session.user)
+    if (!offline && !session.user)
       sessionState.setItem(
         'atlas-pending-intent',
         JSON.stringify({ type: 'watch', productId: p.id }),
@@ -1550,7 +1571,7 @@ export default function Atlas({
     nearestItems.length;
   useEffect(() => {
     const forceVerify = /^https?:\/\//i.test(searchText) || params.get('verify') === '1';
-    if (demo || page !== 'search' || searchText.trim().length < 2) {
+    if (offline || page !== 'search' || searchText.trim().length < 2) {
       setBloom(false);
       return;
     }
@@ -1867,9 +1888,7 @@ export default function Atlas({
     <>
       <div className="demo-bar">
         <span className="demo-dot" />{' '}
-        {demo
-          ? 'You’re exploring the demo. All prices and products are synthetic fixtures.'
-          : 'Live retailer tracking · recorded prices and stock can change at checkout.'}{' '}
+        {sourceNote}{' '}
         <Link prefetch={false} href="/help">
           How it works <ArrowUpRight size={12} />
         </Link>
@@ -1941,7 +1960,7 @@ export default function Atlas({
               </Link>
             ) : (
               <button className="sign-in" onClick={() => setAuth(true)}>
-                {demo ? 'Try demo' : 'Sign in'} <ArrowUpRight size={15} />
+                {offline ? 'Create profile' : 'Sign in'} <ArrowUpRight size={15} />
               </button>
             )}
             <button
@@ -1996,8 +2015,8 @@ export default function Atlas({
                   </Link>
                 </div>
                 <p className="v2-hint">
-                  {demo
-                    ? 'You’re exploring the demo. All prices and products are synthetic fixtures.'
+                  {offline
+                    ? sourceNote
                     : 'Name searches are free. A pasted product link may use a paid check, capped at ten credits.'}
                 </p>
               </div>
@@ -2628,7 +2647,7 @@ export default function Atlas({
               <Empty
                 icon={Search}
                 title={
-                  !demo && lookup.query === searchText && lookup.busy
+                  !offline && lookup.query === searchText && lookup.busy
                     ? 'Checking products…'
                     : collectionLimited
                       ? 'Collection allowance reached'
@@ -2639,8 +2658,10 @@ export default function Atlas({
                           : 'No exact match this time.'
                 }
                 text={
-                  demo
-                    ? 'Try a model name, clear a filter, or explore another category. The demo has eight carefully defined variants.'
+                  offline
+                    ? /^https?:\/\//i.test(searchText)
+                      ? 'Links are read live from the store, and this copy checks no store. Search by product name instead.'
+                      : 'Try a model name, clear a filter, or explore another category.'
                     : lookup.query === searchText && lookup.busy
                       ? 'Searching supported retailers and verifying product details. This can take a few seconds.'
                       : lookup.query === searchText &&
@@ -2655,7 +2676,7 @@ export default function Atlas({
                 }
                 action={
                   <div className="empty-actions">
-                    {/^https?:\/\//i.test(searchText) && !demo && !lookup.busy && (
+                    {/^https?:\/\//i.test(searchText) && !offline && !lookup.busy && (
                       <div className="store-search-links">
                         <button
                           className="primary"
@@ -2734,7 +2755,7 @@ export default function Atlas({
                 </button>
               </nav>
             )}
-            {!demo && searchText && (
+            {!offline && searchText && (
               <section aria-label="Live product lookup" className="post-grid-lookup">
                 <RetailerOutcomes
                   offers={offers.filter((o) =>
@@ -3192,11 +3213,11 @@ export default function Atlas({
                 <p className="eyebrow">A SPACE FOR YOUR GOOD FINDS</p>
                 <h2 id="modal-title">Make yourself at home.</h2>
                 <p className="muted">
-                  {demo
-                    ? 'Create a local demo profile to save products and try price alerts. No email or password needed.'
+                  {offline
+                    ? 'Create a profile on this device to save products and set price targets. No email or password needed.'
                     : 'Sign in with a verified email to keep your shortlist and targets across devices.'}
                 </p>
-                {!demo ? (
+                {!offline ? (
                   <LiveLogin
                     returnTo={`/${route.join('/')}${params.toString() ? '?' + params.toString() : ''}`}
                   />
@@ -3209,7 +3230,7 @@ export default function Atlas({
                         await api('session', 'POST', { name: form.get('name') });
                         await refresh();
                         setAuth(false);
-                        notify('Your demo profile is ready.');
+                        notify('Your profile is ready.');
                         const action = pending.current;
                         pending.current = null;
                         action?.();
@@ -3227,14 +3248,14 @@ export default function Atlas({
                       />
                     </label>
                     <button className="primary full-width" disabled={busy}>
-                      Create demo profile <ArrowRight size={17} />
+                      Create profile <ArrowRight size={17} />
                     </button>
                   </form>
                 )}
-                {demo && (
+                {offline && (
                   <p className="fine-print">
-                    This is a browser-bound demo session. Google and email sign-in will be available
-                    after identity services are connected.
+                    This profile stays in this browser. The live version signs in with Google or a
+                    verified email.
                   </p>
                 )}
               </>
@@ -3483,7 +3504,7 @@ export default function Atlas({
               </a>
             )}
             <div className="detail-actions">
-              {!demo && p.attributes['Product URL'] && !headline?.fresh && (
+              {!offline && p.attributes['Product URL'] && !headline?.fresh && (
                 <Link
                   prefetch={false}
                   className="outline-button"
@@ -3686,7 +3707,7 @@ export default function Atlas({
                 </div>
               );
             })}
-          {!demo && compareLookup.busy && compareLookup.id === p.id && (
+          {!offline && compareLookup.busy && compareLookup.id === p.id && (
             <p className="similar-note" role="status">
               Checking other stores for this product…
             </p>
@@ -4106,11 +4127,11 @@ export default function Atlas({
             <div className="settings-panel">
               <h2>Hello, {session.user.name}.</h2>
               <p className="muted">
-                {demo ? 'Local demo profile · browser session' : session.user.email}
+                {offline ? 'Profile on this device' : session.user.email}
               </p>
-              {!demo && <TelegramSettings />}
-              {!demo && <DiscordSettings />}
-              {!demo && (
+              {!offline && <TelegramSettings />}
+              {!offline && <DiscordSettings />}
+              {!offline && (
                 <div className="setting-row">
                   <div>
                     <strong>Email price alerts</strong>
@@ -4142,7 +4163,7 @@ export default function Atlas({
               )}
               <div className="setting-row">
                 <div>
-                  <strong>{demo ? 'In-app price notifications' : 'Price notifications'}</strong>
+                  <strong>{offline ? 'In-app price notifications' : 'Price notifications'}</strong>
                   <p className="muted small">
                     Turning these off suppresses pending in-app, email, and Telegram alerts.
                   </p>
@@ -4151,7 +4172,7 @@ export default function Atlas({
                   className={`toggle ${session.user.notifications ? 'on' : ''}`}
                   role="switch"
                   aria-checked={!!session.user.notifications}
-                  aria-label={demo ? 'In-app price notifications' : 'Price notifications'}
+                  aria-label={offline ? 'In-app price notifications' : 'Price notifications'}
                   onClick={() =>
                     void perform(async () => {
                       await api('preferences', 'PATCH', { enabled: !session.user?.notifications });
@@ -4166,16 +4187,16 @@ export default function Atlas({
                 <div>
                   <strong>Email & Google sign-in</strong>
                   <p className="muted small">
-                    {demo
-                      ? 'An identity provider has not been connected in demo mode.'
+                    {offline
+                      ? 'This profile stays in this browser. The live version signs in with Google or a verified email.'
                       : 'Your identity is verified by Supabase. Google requires its provider configuration.'}
                   </p>
                 </div>
                 <span className="status-pill paused">
-                  {demo ? 'Demo mode' : 'Verified account'}
+                  {offline ? 'On this device' : 'Verified account'}
                 </span>
               </div>
-              {!demo && (
+              {!offline && (
                 <>
                   <p className="fine-print">Account ID: {session.user.id}</p>
                   <Mfa />
@@ -4210,8 +4231,8 @@ export default function Atlas({
                 <div>
                   <strong>Sign out</strong>
                   <p className="muted small">
-                    {demo
-                      ? 'A new demo session creates a separate profile.'
+                    {offline
+                      ? 'A new profile starts empty.'
                       : 'You can sign back in with the same email.'}
                   </p>
                 </div>
@@ -4254,13 +4275,13 @@ export default function Atlas({
             icon={Settings}
             title="A little space of your own."
             text={
-              demo
-                ? 'Start a demo profile to manage saved products and preferences.'
+              offline
+                ? 'Create a profile to manage saved products and preferences.'
                 : 'Sign in to manage saved products and preferences.'
             }
             action={
               <button className="primary" onClick={() => setAuth(true)}>
-                {demo ? 'Create demo profile' : 'Sign in'}
+                {offline ? 'Create profile' : 'Sign in'}
               </button>
             }
           />

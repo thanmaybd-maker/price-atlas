@@ -322,7 +322,18 @@ export function matchesQuery(
     if (i < words.length - 2) adjacentJoins.add(`${words[i]}${words[i + 1]}${words[i + 2]}`);
   }
   const matchWord = (word: string) => {
-    if (/\d/.test(word)) return tokens.has(word);
+    if (/\d/.test(word)) {
+      if (tokens.has(word)) return true;
+      // "fx-991" finds the FX-991ES, MS and CW: a maker's code may miss its last letters.
+      if (!/^[a-z]{1,6}\d{3,}$|^\d{3,4}$/.test(word)) return false;
+      const ending = /^[a-z]{1,4}(?:plus|pro|max)?\d?$/;
+      const unit = /^(?:gb|tb|mb|ml|l|g|kg|w|wh|v|mm|cm|m|in|hz|mah|mp|p|k|x)$/;
+      return words.some((t) => {
+        if (!t.startsWith(word)) return false;
+        const rest = t.slice(word.length);
+        return ending.test(rest) && !unit.test(rest);
+      });
+    }
     if (tokens.has(word)) return true;
     if (word === 'wireless' && (tokens.has('bluetooth') || tokens.has('tws'))) return true;
     if (word === 'bluetooth' && (tokens.has('wireless') || tokens.has('tws'))) return true;

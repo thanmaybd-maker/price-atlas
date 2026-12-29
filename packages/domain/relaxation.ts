@@ -36,6 +36,7 @@ import {
 import { interpretQuery, type InterpretedQuery } from './query-interpreter';
 import { computerSubType, hasPositiveCategoryEvidence } from '../matching/index';
 import { landedCost } from './landed-cost';
+import { oddPrices } from './model-family';
 
 export type SearchTierId =
   | 'exact'
@@ -342,9 +343,47 @@ export function resolveSearchDecision(input: {
     const size = extractProductDimensions(p);
     return Boolean(size) && compareDimensions(mustFit, size!, { mustFit: true }).fits;
   };
+  // The costly part, words and category against the whole catalogue, runs once and only when
+  // needed. Every list and count below narrows what it found.
+  let found:
+    | {
+        any: Product[];
+        brand: Product[];
+        offers: Offer[];
+        odd: ReturnType<typeof oddPrices>;
+      }
+    | undefined;
+  const matching = () => {
+    if (found) return found;
+    const open: QueryIntent = {
+      ...intent,
+      maxPaise: undefined,
+      minPaise: undefined,
+      store: undefined,
+      stores: undefined,
+    };
+    const rows = applyIntent(anyBrand, input.offers, open, matcher, { now });
+    const any = rows.map((r) => r.p);
+    const ids = new Set(any.map((p) => p.id));
+    found = {
+      any,
+      brand: input.brand ? any.filter((p) => sameBrand(p.brand, input.brand!)) : any,
+      offers: input.offers.filter((o) => ids.has(o.productId)),
+      odd: oddPrices(
+        rows.map(({ p, price }) => ({
+          p,
+          paise: price?.paise,
+          seen: price
+            ? null
+            : knownPrice(p.id, offersByProduct.get(p.id) || [], undefined, now, true)?.paise,
+        })),
+      ),
+    };
+    return found;
+  };
   /** The results for one set of filters. Every count below goes through here. */
   const rowsWith = (from: Product[], at: string, maxPaise: number | undefined) =>
-    applyIntent(from, input.offers, { ...intent, maxPaise }, matcher, {
+    applyIntent(from, matching().offers, { ...intent, maxPaise }, matcher, {
       store: at,
       now,
       budgetBasis,
@@ -359,7 +398,7 @@ export function resolveSearchDecision(input: {
     if (intent.maxPaise == null || !effectiveCat) return [];
     const steps = (rows: { p: Product; paise: number }[]) =>
       buildBudgetExplorer(rows, effectiveCat, intent.maxPaise);
-    const asked = steps(pricesOf(rowsWith(pool, store, undefined)));
+    const asked = steps(pricesOf(rowsWith(matching().brand, store, undefined)));
     if (asked.some((s) => s.count > 0)) return asked;
     // Nothing fits the words at any of these budgets: count the category, which is what the
     // page then shows as alternatives.
@@ -374,16 +413,16 @@ export function resolveSearchDecision(input: {
   })();
 
   const resultFacets = (): ResultFacets => {
-    const everywhere = rowsWith(pool, 'all', intent.maxPaise);
+    const mine = matching().brand;
+    const everywhere = rowsWith(mine, 'all', intent.maxPaise);
     // A store chip answers "what would I see there?", also at stores the cheapest price hides.
-    const matching = rowsWith(pool, 'all', undefined).map((r) => r.p);
     const present = new Set<string>();
-    for (const p of matching) {
+    for (const p of mine) {
       if (p.attributes?.Retailer) present.add(p.attributes.Retailer);
       for (const o of offersByProduct.get(p.id) || []) if (o.displayAllowed) present.add(o.store);
     }
     const sameBrands = new Map<string, { name: string; count: number }>();
-    const brandRows = rowsWith(anyBrand, store, intent.maxPaise);
+    const brandRows = rowsWith(matching().any, store, intent.maxPaise);
     for (const { p } of brandRows) {
       const name = p.brand?.trim();
       if (!name || /^unknown brand$/i.test(name)) continue;
@@ -396,12 +435,12 @@ export function resolveSearchDecision(input: {
     return {
       allStores: everywhere.length,
       stores: [...present]
-        .map((name) => ({ name, count: rowsWith(matching, name, intent.maxPaise).length }))
+        .map((name) => ({ name, count: rowsWith(mine, name, intent.maxPaise).length }))
         .filter((s) => s.count > 0)
         .sort(byCount),
       allBrands: brandRows.length,
       brands: [...sameBrands.values()].sort(byCount),
-      prices: pricesOf(rowsWith(pool, store, undefined))
+      prices: pricesOf(rowsWith(mine, store, undefined))
         .map((r) => r.paise)
         .sort((a, b) => a - b),
     };
@@ -429,7 +468,7 @@ export function resolveSearchDecision(input: {
   }
 
   // Stage 1 (Tier 0): Exact match satisfying all stated constraints
-  const askedRows = applyIntent(pool, input.offers, intent, matcher, {
+  const askedRows = applyIntent(matching().brand, matching().offers, intent, matcher, {
     store,
     sort: input.sort,
     now,
@@ -449,6 +488,7 @@ export function resolveSearchDecision(input: {
       now,
       rawQuery: interpreted.corrected,
       intendedUse: interpreted.intendedUse,
+      odd: matching().odd,
     });
     const topPicks = ranked.length >= 2 ? selectTopPicks(ranked) : [];
     const items: (RankedResultItem & { badge?: string; subGroup?: string })[] = ranked.map((r) => {

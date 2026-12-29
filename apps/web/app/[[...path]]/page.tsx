@@ -1,4 +1,11 @@
-import { history, findProduct, offers, getShortlist } from '@database/runtime';
+import {
+  dataMode,
+  findProduct,
+  getShortlist,
+  history,
+  offers,
+  recordedAt,
+} from '@database/runtime';
 import { publicHomeSnapshot } from '@/lib/public-data';
 import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
 import Atlas from '@/components/atlas';
@@ -22,7 +29,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ path = [] }, sp] = await Promise.all([params, searchParams]);
-  const isLive = process.env.APP_MODE === 'live';
+  const source = { mode: dataMode(), recordedAt: recordedAt() };
 
   if (path[0] === 'p') {
     const product = await findProduct(path[1]);
@@ -39,7 +46,7 @@ export default async function Page({
     return (
       <Atlas
         route={path}
-        mode={isLive ? 'live' : 'demo'}
+        {...source}
         initialProducts={[product, ...related.products.filter((p) => p.id !== product.id)]}
         initialOffers={[
           ...productOffers,
@@ -62,7 +69,7 @@ export default async function Page({
     return (
       <Atlas
         route={path}
-        mode={isLive ? 'live' : 'demo'}
+        {...source}
         initialProducts={products}
         initialOffers={slOffers}
         initialHistory={[]}
@@ -111,7 +118,7 @@ export default async function Page({
     return (
       <Atlas
         route={path}
-        mode={isLive ? 'live' : 'demo'}
+        {...source}
         initialProducts={searchRes.products}
         initialOffers={searchRes.offers}
         initialHistory={[]}
@@ -136,7 +143,7 @@ export default async function Page({
       return (
         <Atlas
           route={path}
-          mode={isLive ? 'live' : 'demo'}
+          {...source}
           initialProducts={cmpProducts}
           initialOffers={cmpOffers}
           initialHistory={[]}
@@ -149,7 +156,7 @@ export default async function Page({
   return (
     <Atlas
       route={path}
-      mode={isLive ? 'live' : 'demo'}
+      {...source}
       initialProducts={path.length === 0 ? snapshot.products.map(catalogCard) : snapshot.products}
       initialOffers={snapshot.offers}
       initialHistory={[]}

@@ -10,6 +10,7 @@ import { normalizeQuery } from './search';
 import { doubtfulOffers, money, shownOffers, total } from './index';
 import { extractPhysicalMemory } from './specs';
 import { hasPositiveCategoryEvidence } from '../matching/index';
+import { oddPrices } from './model-family';
 
 export type PhoneFormFactor = 'smartphone' | 'feature-phone' | 'unknown';
 
@@ -112,6 +113,8 @@ export type RankedResultItem = {
   insight?: PriceInsight;
   buyAdvice?: BuyAdvice;
   formFactor?: PhoneFormFactor;
+  /** Far below every listing of the same model: shown, explained, never recommended. */
+  odd?: boolean;
   reasons: string[];
 };
 
@@ -133,8 +136,10 @@ function budgetFit(paise: number, maxPaise: number) {
 /** Rough capability per rupee for "cheapest and best": memory, storage and 5G against price. */
 function valueForMoney(p: Product, paise: number) {
   if (!['phones', 'laptops', 'tablets'].includes(p.category)) return 0;
-  const { ramGB, storageGB } = extractPhysicalMemory(p);
-  const ram = Math.log2(Math.max(2, ramGB ?? 2)) * 6; // 4 GB = 12, 8 GB = 18
+  const { ramGB: listed, storageGB } = extractPhysicalMemory(p);
+  // iPhones do not list RAM and some pages repeat the storage there: count that as an ordinary 4.
+  const ramGB = listed && listed !== storageGB && listed <= 64 ? listed : 4;
+  const ram = Math.log2(Math.max(2, ramGB)) * 6; // 4 GB = 12, 8 GB = 18
   const storage = Math.log2(Math.max(32, storageGB ?? 32) / 16) * 4; // 128 GB = 12, 256 GB = 16
   const network = /\b5g\b/i.test(p.name) ? 5 : 0;
   const base = p.category === 'laptops' ? 2_500_000 : 800_000;
@@ -301,6 +306,8 @@ export function rankSearchResults(
     now?: number;
     rawQuery?: string;
     intendedUse?: IntendedUse;
+    /** Judged against every match, before a budget hides the siblings that prove it. */
+    odd?: ReturnType<typeof oddPrices>;
   },
 ): RankedResultItem[] {
   const now = context.now ?? Date.now();
@@ -318,6 +325,7 @@ export function rankSearchResults(
   const span = Math.max(1, maxP - minP);
 
   const words = wantedWords(context.intent);
+  const odd = context.odd ?? oddPrices(rows.map((r) => ({ p: r.p, paise: r.price?.paise })));
 
   const enriched: RankedResultItem[] = rows.map(({ p, price }) => {
     const productOffers = context.offersByProduct.get(p.id) || [];
@@ -447,6 +455,11 @@ export function rankSearchResults(
       }
     }
 
+    if (odd.has(p.id)) {
+      score -= 60;
+      reasons.unshift(`Price looks wrong: others about ${rupeeStr(odd.get(p.id)!.usualPaise)}`);
+    }
+
     if (formFactor === 'feature-phone') reasons.push('Feature phone');
     else if (formFactor === 'smartphone') reasons.push('Smartphone');
 
@@ -458,6 +471,7 @@ export function rankSearchResults(
       storeCount,
       insight,
       buyAdvice: buyNowOrWait(insight, price),
+      ...(odd.has(p.id) ? { odd: true } : {}),
       formFactor,
       reasons,
     };
@@ -520,7 +534,7 @@ export function selectTopPicks(ranked: RankedResultItem[]): TopPick[] {
   // An older check stays eligible and carries its date.
   const eligibleItems = ranked.filter(
     (r): r is RankedResultItem & { price: KnownPrice & { inStock: boolean } } =>
-      Boolean(r.price && r.price.inStock),
+      Boolean(r.price && r.price.inStock && !r.odd),
   );
   if (!eligibleItems.length) return [];
 

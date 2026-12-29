@@ -103,7 +103,9 @@ export function compareAttributes(
     applePart ? ['Brand', 'Model Number', 'Storage', 'Color'] : categoryRegistry[category],
   );
 }
-export function categoryFor(title: string, attributes: Record<string, string>): Category {
+export function categoryFor(listed: string, attributes: Record<string, string>): Category {
+  // Some stores drop the family name: "Samsung S25 Ultra" is the Galaxy S25 Ultra.
+  const title = listed.replace(/\bsamsung\s+(?=[szamf]\d{2}\b)/i, 'Samsung Galaxy ');
   // Compatibility and bundle text describes secondary products. Classify the
   // main item first: an iPhone that works with AirPods is still a phone, and a
   // tablet bundled with a keyboard is still a tablet.
@@ -365,7 +367,7 @@ const NEGATIVE_CATEGORY_EXCLUSIONS: Partial<Record<Category, RegExp>> = {
   furniture:
     /\b(?:table\s*fan|table\s*cover|table\s*cloth|table\s*mat|table\s*runner|table\s*lamp|tablet|face\s*wash|vitamin|b12\s*tablet|pressure\s*washer|baby\s*bed|cardboard.*box)\b/i,
   laptops:
-    /\b(?:laptop\s*bag|laptop\s*sleeve|laptop\s*stand|laptop\s*table|cooling\s*pad|laptop\s*charger|laptop\s*battery|keyboard\s*cover|skin|decal|m\.?2[\s(]*(?:2280|2242|2230)|sata(?:\s+[^\s,;|]+){0,3}\s*ssd|internal\s*ssd|solid\s*state\s*drive|so-?dimm|laptop\s*(?:ram|memory|hard\s*(?:disk|drive)))\b/i,
+    /\b(?:laptop\s*bag|laptop\s*sleeve|laptop\s*stand|laptop\s*table|cooling\s*pad|laptop\s*charger|laptop\s*battery|keyboard\s*cover|skin|decal|m\.?2[\s(]*(?:2280|2242|2230)|sata(?:\s+[^\s,;|]+){0,3}\s*ssd|internal\s*ssd|solid\s*state\s*drive|so-?dimm|desktop\s*ram|laptop\s*(?:ram|memory|ddr[345]|hard\s*(?:disk|drive))|(?:educational|learning|toy|kids?)\s+(?:\S+\s+){0,2}laptop|thinkcentre|optiplex|(?:mini|micro|tiny)\s*pc|all[\s-]in[\s-]one)\b/i,
 };
 
 /**

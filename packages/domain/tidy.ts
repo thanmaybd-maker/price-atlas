@@ -6,6 +6,10 @@ import type { Product } from './index';
 
 export function tidyName(name: string) {
   let n = name.replace(/\s+/g, ' ').trim();
+  n = n.replace(/^(?:Flipkart\.com|Amazon\.in)\s*\|\s*/i, '');
+  // "(Titanium Jetblack, 256 GB) (12 GB RA... more": drop the part that was cut.
+  n = n.replace(/\s*(?:\([^()]*)?\.{3}\s*more$/i, '');
+  n = n.replace(/\s+Online\s+at\s+Best\s+Prices?\s+(?:on|from|in)\s+\S+$/i, '');
   // "X - Buy X Online at Best Prices in India - ... | Flipkart.com" keeps the first part.
   n = n.replace(/\s+-\s+Buy\s.+$/i, '');
   n = n.replace(/\s*[|–-]\s*(?:Flipkart\.com|Amazon\.in|Nykaa|Myntra|AJIO|Croma|Meesho)\s*$/i, '');

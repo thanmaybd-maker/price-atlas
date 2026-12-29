@@ -1,6 +1,11 @@
 import * as demo from './index';
 import * as live from './postgres';
 export const isLive = () => process.env.APP_MODE === 'live';
+/** live = stores are checked; recorded = a dated copy of the real data; demo = made-up data. */
+export type DataMode = 'live' | 'recorded' | 'demo';
+export const dataMode = (): DataMode =>
+  isLive() ? 'live' : process.env.ATLAS_RECORDED ? 'recorded' : 'demo';
+export const recordedAt = () => demo.recordedAt();
 const repository = () => (isLive() ? live : demo);
 export const catalog = async () => repository().catalog();
 export const offers = async (id?: string) => repository().offers(id);
@@ -8,8 +13,9 @@ export const findProduct = async (id: string) => repository().findProduct(id);
 export const history = async (id: string, days = 30) => repository().history(id, days);
 export const historyOverview = async (ids: string[], days = 30) => {
   if (isLive()) return live.historyOverview(ids, days);
+  const wanted = !ids.length && dataMode() === 'recorded' ? demo.bestRecorded(days) : ids;
   const products = (await demo.catalog())
-    .filter((product) => !ids.length || ids.includes(product.id))
+    .filter((product) => !wanted.length || wanted.includes(product.id))
     .slice(0, 4);
   const rows = await Promise.all(
     products.map(async (product) => [product.id, await demo.history(product.id, days)] as const),

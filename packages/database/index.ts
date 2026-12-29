@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { randomUUID, createHash } from 'node:crypto';
 import { products, extendedDemoProducts } from './catalog';
 import { validateObservation, demoPolicy, offerSchema } from '../providers/index';
@@ -16,6 +17,15 @@ import {
 } from '../domain/index';
 
 let connection: DatabaseSync;
+/** Set while a dated copy of the real catalogue is loaded (scripts/export-exhibition.ts). */
+let takenAt: number | null = null;
+/** The copy never changes while it runs, so 7,000 products are parsed once, not per request. */
+let held: {
+  products: Product[];
+  byKey: Map<string, Product>;
+  offers: Offer[];
+  offersById: Map<string, Offer[]>;
+} | null = null;
 function root() {
   let p = process.cwd();
   while (!existsSync(path.join(p, 'pnpm-workspace.yaml')) && path.dirname(p) !== p)
@@ -26,7 +36,17 @@ export function db() {
   if (process.env.APP_MODE && process.env.APP_MODE !== 'demo')
     throw new Error('Live mode is not configured. Synthetic data is restricted to APP_MODE=demo.');
   if (connection) return connection;
-  const file = process.env.ATLAS_DB_PATH || path.join(root(), 'data', 'atlas.sqlite');
+  const copy = process.env.ATLAS_RECORDED
+    ? readFileSync(path.resolve(root(), process.env.ATLAS_RECORDED))
+    : null;
+  const base = process.env.ATLAS_DB_PATH || path.join(root(), 'data', 'atlas.sqlite');
+  // Every copy gets a file of its own, so a newer one can never mix with an older one.
+  const file = copy
+    ? path.join(
+        path.dirname(base),
+        `recorded-${createHash('sha256').update(copy).digest('hex').slice(0, 12)}.sqlite`,
+      )
+    : base;
   mkdirSync(path.dirname(file), { recursive: true });
   connection = new DatabaseSync(file);
   connection.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -48,9 +68,93 @@ export function db() {
  `);
   for (const store of ['Amazon', 'Flipkart'])
     connection.prepare('INSERT OR IGNORE INTO provider_state(store) VALUES(?)').run(store);
+  if (copy) {
+    connection.exec('CREATE TABLE IF NOT EXISTS copy_info(taken_at INTEGER NOT NULL)');
+    const info = connection.prepare('SELECT taken_at FROM copy_info').get() as
+      { taken_at: number } | undefined;
+    takenAt = info?.taken_at ?? loadCopy(copy);
+    return connection;
+  }
   if (!(connection.prepare('SELECT count(*) n FROM products').get() as { n: number }).n) seed();
   else if (!process.env.VITEST) refreshDemoSeedIfStale();
   return connection;
+}
+/** When the loaded copy of the real catalogue was taken, or null for live data and fixtures. */
+export function recordedAt() {
+  if (process.env.APP_MODE === 'live' || !process.env.ATLAS_RECORDED) return null;
+  db();
+  return takenAt;
+}
+function loadCopy(packed: Buffer): number {
+  const copy = JSON.parse(gunzipSync(packed).toString('utf8')) as {
+    kind: string;
+    takenAt: number;
+    products: Product[];
+    offers: Offer[];
+    history: Offer[];
+  };
+  if (copy.kind !== 'price-atlas-recorded-copy') throw new Error('This is not a recorded copy.');
+  const c = connection;
+  c.exec('BEGIN IMMEDIATE');
+  try {
+    const product = c.prepare('INSERT OR IGNORE INTO products VALUES(?,?,?)');
+    for (const p of copy.products) product.run(p.id, p.slug, JSON.stringify(p));
+    const known = new Set(
+      (c.prepare('SELECT id FROM products').all() as { id: string }[]).map((r) => r.id),
+    );
+    const observation = c.prepare(
+      'INSERT INTO observations VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+    );
+    const current = c.prepare('INSERT OR REPLACE INTO current_offers VALUES(?,?,?,?)');
+    for (const o of copy.history)
+      if (known.has(o.productId))
+        observation.run(o.id, o.productId, o.store, o.id, JSON.stringify(o), o.observedAt);
+    for (const o of copy.offers)
+      if (known.has(o.productId)) {
+        observation.run(o.id, o.productId, o.store, o.id, JSON.stringify(o), o.observedAt);
+        current.run(o.productId, o.store, o.id, o.observedAt);
+      }
+    c.prepare('INSERT INTO copy_info VALUES(?)').run(copy.takenAt);
+    c.exec('COMMIT');
+  } catch (error) {
+    c.exec('ROLLBACK');
+    throw error;
+  }
+  return copy.takenAt;
+}
+function copyData() {
+  if (held) return held;
+  const c = db();
+  const products = c
+    .prepare('SELECT data FROM products ORDER BY rowid')
+    .all()
+    .map((r) => JSON.parse(r.data as string) as Product);
+  const offers = c
+    .prepare(
+      'SELECT o.data FROM current_offers c JOIN observations o ON o.id=c.observation_id',
+    )
+    .all()
+    .map((r) => JSON.parse(r.data as string) as Offer);
+  const byKey = new Map<string, Product>();
+  for (const p of products) byKey.set(p.slug, p);
+  for (const p of products) byKey.set(p.id, p);
+  const offersById = new Map<string, Offer[]>();
+  for (const o of offers) offersById.set(o.productId, [...(offersById.get(o.productId) ?? []), o]);
+  held = { products, byKey, offers, offersById };
+  return held;
+}
+/** The products with the longest recorded price history, for the home page chart. */
+export function bestRecorded(days: number, limit = 4): string[] {
+  return (
+    db()
+      .prepare(
+        `SELECT product_id AS id, count(DISTINCT (observed_at+19800000)/86400000) AS days,
+                count(DISTINCT store) AS stores
+         FROM observations WHERE observed_at>=? GROUP BY product_id
+         ORDER BY min(stores,2) DESC, days DESC, id LIMIT ?`,
+      )
+      .all(Date.now() - days * 86400000, limit) as { id: string }[]
+  ).map((r) => r.id);
 }
 function transaction<T>(fn: () => T): T {
   const c = db();
@@ -198,15 +302,19 @@ function insertOffer(o: Offer, run: string) {
     c.prepare(
       'INSERT INTO current_offers VALUES(?,?,?,?) ON CONFLICT(product_id,store) DO UPDATE SET observation_id=excluded.observation_id,observed_at=excluded.observed_at WHERE excluded.observed_at>current_offers.observed_at',
     ).run(o.productId, o.store, o.id, o.observedAt);
+  held = null;
   return Number(r.changes);
 }
 export function catalog(): Product[] {
+  if (process.env.ATLAS_RECORDED) return copyData().products;
   return db()
     .prepare('SELECT data FROM products ORDER BY rowid')
     .all()
     .map((r) => JSON.parse(r.data as string));
 }
 export function offers(productId?: string): Offer[] {
+  if (process.env.ATLAS_RECORDED)
+    return productId ? (copyData().offersById.get(productId) ?? []) : copyData().offers;
   return db()
     .prepare(
       `SELECT o.data FROM current_offers c JOIN observations o ON o.id=c.observation_id ${productId ? 'WHERE c.product_id=?' : ''}`,
@@ -224,6 +332,7 @@ export function history(productId: string, days = 30): Offer[] {
     .filter((o) => o.historyAllowed);
 }
 export function findProduct(id: string) {
+  if (process.env.ATLAS_RECORDED) return copyData().byKey.get(id);
   return catalog().find((p) => p.id === id || p.slug === id);
 }
 export function createSession(name: string) {
@@ -351,7 +460,7 @@ function evaluateUser(userId: string) {
             ruleVersion: rule.version,
             title: 'Your target price is here',
             channel: 'in-app',
-            demo: true,
+            demo: !process.env.ATLAS_RECORDED,
           }),
           'pending',
           Date.now(),
@@ -404,6 +513,9 @@ export function report(userId: string | null, productId: string, reason: string)
   return id;
 }
 export function collect(runKey = `demo-${Math.floor(Date.now() / 60000)}`) {
+  // The fixtures move their prices on request. Real recorded prices are never made up.
+  if (process.env.ATLAS_RECORDED)
+    throw new Error('This is a dated copy. Store checks run in the live version.');
   return transaction(() => {
     const prior = db().prepare('SELECT * FROM runs WHERE id=?').get(runKey);
     if (prior) return prior;
