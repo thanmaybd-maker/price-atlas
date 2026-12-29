@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isExtraFor } from '../packages/domain/discovery-guard';
-import { parseQueryIntent } from '../packages/domain/query-intent';
+import { anotherModel, isBookAbout, isExtraFor, isKit } from '../packages/domain/discovery-guard';
+import { parseQueryIntent, shopWords } from '../packages/domain/query-intent';
+import { planLookup } from '../packages/jobs/discovery';
+import type { ScrapedProduct } from '../packages/providers/scraper';
 
 describe('a spare part never stands in for the thing itself', () => {
   it.each([
@@ -40,11 +42,110 @@ describe('a spare part never stands in for the thing itself', () => {
   });
 });
 
+describe('a sister model comes after the model asked for', () => {
+  it.each([
+    ['Apple iPhone 16 Plus (Ultramarine, 128 GB)', 'iPhone 16'],
+    ['Apple iPhone 16 Pro Max 256 GB', 'iPhone 16 Pro'],
+    ['Nothing Phone (3a) Lite (White, 128 GB)', 'Nothing Phone 3a'],
+    ['REDMI Note 14 Pro 5G', 'Redmi Note 14'],
+    ['REDMI Note 14 5G Pro+', 'Redmi Note 14'],
+    ['Samsung Galaxy S25+ 5G', 'Samsung Galaxy S25'],
+    ['Samsung Galaxy S25 Ultra 5G', 'galaxy s25'],
+    ['Nikon Z50 II Body', 'Nikon Z50'],
+    ['Sony PS5 Pro Console', 'PS5'],
+  ])('%s is not "%s"', (title, question) => {
+    expect(anotherModel(title, question)).toBe(true);
+  });
+  it.each([
+    ['Apple iPhone 16 (Teal, 128 GB)', 'iPhone 16'],
+    ['Apple iPhone 16 128 GB: 5G Mobile Phone', 'iPhone 16'],
+    ['Samsung Galaxy S25 Ultra 5G', 'Samsung Galaxy S25 Ultra'],
+    ['Samsung Galaxy S25+ 5G', 'Samsung Galaxy S25+'],
+    ['Samsung 55 inch 4K Ultra HD Smart TV', '55 inch 4k tv'],
+    ['Prestige Popular 5 Litre Pro Cooker', 'Prestige pressure cooker 5 litre'],
+    ['Nike Air Max 90', 'air max 90'],
+    ['LG 7 Kg 5 Star Washing Machine Pro', 'washing machine 7kg'],
+    ['Office Chair Pro', 'office chair'],
+  ])('%s is "%s"', (title, question) => {
+    expect(anotherModel(title, question)).toBe(false);
+  });
+});
+
+describe('a book about a thing is not the thing', () => {
+  it.each([
+    ["David Busch's Nikon Z50 II Guide to Digital Photography", 'Nikon Z50 II', true],
+    ['DJI Mini 4 Pro Benutzerhandbuch', 'DJI Mini 4 Pro', true],
+    ['Instant Pot Duo Crisp Cookbook', 'Instant Pot Duo', true],
+    ['Atomic Habits Workbook', 'Atomic Habits', true],
+    ['Atomic Habits: Tiny Changes, Remarkable Results', 'Atomic Habits', false],
+    ['The Psychology of Money', 'psychology of money', false],
+    ["Harry Potter and the Philosopher's Stone", 'harry potter', false],
+    ['1984', '1984', false],
+    ['Nikon Z50 II For Dummies', 'nikon z50 ii guide', false],
+    ['101 Panchatantra Stories', '101 Panchatantra', false],
+  ])('%s for "%s": %s', (title, question, about) => {
+    expect(isBookAbout(title, question)).toBe(about);
+  });
+});
+
 describe('the way people really type', () => {
+  it.each([
+    ['best gaming laptop under 80000 on amazon', 'gaming laptop'],
+    ['smart watch under 3000', 'smart watch'],
+    ['mujhe 500 ke andar earphones chahiye', 'earphones'],
+    ['noise cancelling headphones under ₹5,000', 'noise cancelling headphones'],
+    ['Sony WH-1000XM5', 'sony wh-1000xm5'],
+    ['books', 'books'],
+  ])('asks a shop for "%s" with "%s"', (typed, asked) => {
+    expect(shopWords(typed)).toBe(asked);
+  });
   it('understands a budget in Hinglish', () => {
     const intent = parseQueryIntent('mujhe 500 ke andar earphones chahiye');
     expect(intent).toMatchObject({ maxPaise: 50_000, category: 'audio' });
     expect(intent.text).not.toMatch(/mujhe|chahiye|andar/);
     expect(parseQueryIntent('2000 rupaye se kam ka mixer').maxPaise).toBe(200_000);
+  });
+});
+
+describe('the judge of one listing', () => {
+  const listing = (title: string, rupees: number, attributes: Record<string, string> = {}) =>
+    ({
+      store: 'Croma',
+      externalId: '100001',
+      url: 'https://www.croma.com/x/p/100001',
+      title,
+      imageUrl: null,
+      itemPrice: rupees * 100,
+      shipping: null,
+      charges: 0,
+      stock: true,
+      condition: 'new',
+      seller: '',
+      attributes,
+      observedAt: Date.now(),
+      parserVersion: 'test',
+      status: 'VERIFIED',
+    }) as ScrapedProduct;
+  it.each([
+    ['gaming laptop under 80000', 'HP Victus Ryzen 5 Gaming Laptop 15.6 inch', 74_990, 'yes'],
+    ['gaming laptop under 80000', 'HP Victus Ryzen 7 Gaming Laptop 15.6 inch', 104_990, 'over'],
+    ['gaming laptop under 80000', 'Dell Alienware Gaming Laptop 16 inch', 261_990, 'no'],
+    ['Dyson V12 Detect Slim', 'Filter for Dyson V12 Detect Slim', 899, 'extra'],
+    ['air fryer', 'Pigeon Healthifry 4.2 L Digital Air Fryer', 2_899, 'yes'],
+    ['air fryer', 'Croma 1.5 Ton Split AC', 32_990, 'no'],
+  ])('"%s": %s for %i is %s', (question, title, rupees, verdict) => {
+    expect(planLookup(question).judge(listing(title, rupees))).toBe(verdict);
+  });
+  it('takes the book itself and leaves the book about it', () => {
+    const book = { ISBN: '9781847941831' };
+    expect(planLookup('Atomic Habits').judge(listing('Atomic Habits', 499, book))).toBe('yes');
+    expect(
+      planLookup('Nikon Z50 II').judge(listing('Nikon Z50 II Guide to Photography', 1999, book)),
+    ).toBe('extra');
+  });
+  it('knows a kit from the thing alone', () => {
+    expect(isKit('Raspberry Pi 5 8GB Starter Kit', 'raspberry pi 5')).toBe(true);
+    expect(isKit('Raspberry Pi 5 8GB Board', 'raspberry pi 5')).toBe(false);
+    expect(isKit('First Aid Kit', 'first aid kit')).toBe(false);
   });
 });

@@ -221,6 +221,23 @@ const readers: Partial<Record<Store, (body: string) => Row[]>> = {
     ),
 };
 
+/** What only a result list of this store carries, an empty one too. */
+const LIST: Partial<Record<Store, RegExp>> = {
+  Amazon: /data-component-type="s-search-result"|s-no-results|no results/i,
+  Flipkart: /data-id="|no results/i,
+  Croma: /"products"\s*:\s*\[/,
+  'IKEA India': /"searchResultPage"/,
+  Poorvika: /"hits"\s*:\s*\[/,
+  'Reliance Digital': /"productListingPage"/,
+  'Urban Ladder': /"product_lists"/,
+  Myntra: /"searchData"/,
+  AJIO: /"grid"/,
+  Nykaa: /"searchListingPage"/,
+  Pepperfry: /data-clip-pid|no (?:results|products|matches)/i,
+  Bookswagon: /bk-card|bk-link|no (?:results|products|books)/i,
+  PrimeABGB: /type-product|no products were found/i,
+};
+
 /** Stores whose own public search page can be read; the others are found through web search. */
 export const readsOwnPage = (store: Store) =>
   store === 'Amazon' || store === 'Flipkart' || Boolean(readers[store]);
@@ -277,8 +294,19 @@ function card(store: Store, row: Row, now: number) {
   return product;
 }
 
-/** Everything a store's search page says about a question. Throws `blocked` at a robot test. */
+/**
+ * Everything a store's search page says about a question. No products in it means that the store
+ * has nothing. A robot test throws `blocked`, a page without a result list throws `unreadable`.
+ */
 export function readStorePage(store: Store, body: string, now = Date.now()): StorePage {
+  if (/<title>[^<]*(?:robot check|captcha|access denied|attention required)/i.test(body))
+    throw new ScrapeError('blocked', 'The store asks for a robot test.');
+  const page = readList(store, body, now);
+  if (!page.cards.length && !page.links.length && LIST[store] && !LIST[store].test(body))
+    throw new ScrapeError('unreadable', 'The store sent a page without its result list.', true);
+  return page;
+}
+function readList(store: Store, body: string, now: number): StorePage {
   if (store === 'Amazon' || store === 'Flipkart') {
     const links = parseSearchHtml(body, store, MOST);
     const cards = store === 'Amazon' ? amazonSearchCards(body, now) : flipkartSearchCards(body, now);
@@ -290,8 +318,6 @@ export function readStorePage(store: Store, body: string, now = Date.now()): Sto
   }
   const reader = readers[store];
   if (!reader) return { cards: [], links: parseSearchHtml(body, store, MOST) };
-  if (/<title>[^<]*(?:robot check|captcha|access denied|attention required)/i.test(body))
-    throw new ScrapeError('blocked', 'The store asks for a robot test.');
   const cards: ScrapedProduct[] = [];
   const links: SearchCandidate[] = [];
   const seen = new Set<string>();

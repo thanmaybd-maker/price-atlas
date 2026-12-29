@@ -86,10 +86,23 @@ describe('one reader for every store page', () => {
     expect(croma({ value: 100 }, { plpImage: 'http://media.croma.com/a.png' }).cards[0].imageUrl).toBeNull();
     expect(croma({ value: 100 }, { plpImage: 'https://x.in/a.png" onerror="x' }).cards[0].imageUrl).toBeNull();
   });
-  it('gives nothing for an empty, broken or foreign answer', () => {
+  it('tells an empty list from a page that is no list at all', () => {
+    const empty: Partial<Record<Store, string>> = {
+      Amazon: '<span>No results for qzxv</span>',
+      Flipkart: '<div>Sorry, no results found!</div>',
+      Croma: '{"products":[]}',
+      'IKEA India': '{"searchResultPage":{"products":{"main":{"items":[]}}}}',
+      Myntra: '<script>window.__myx = {"searchData":{"results":{"products":[]}}}</script>',
+      Nykaa:
+        '<script>window.__PRELOADED_STATE__ = {"searchListingPage":{"listingData":{}}}</script>',
+      PrimeABGB: '<p>No products were found matching your selection.</p>',
+    };
+    for (const [store, body] of Object.entries(empty) as [Store, string][])
+      expect(readStorePage(store, body), store).toEqual({ cards: [], links: [] });
+    // Amazon once sent an almost empty page under load. That is no answer, and never "nothing".
     for (const store of STORE_NAMES.filter(readsOwnPage))
-      for (const body of ['', '<html></html>', '{', '[]', 'null', '{"products":{}}'])
-        expect(readStorePage(store, body), `${store} ${body}`).toEqual({ cards: [], links: [] });
+      for (const body of ['', '<html></html>', '{', '[]', 'null'])
+        expect(() => readStorePage(store, body), `${store} ${body}`).toThrow(/without its result/);
   });
   it('says so when a store shows a robot test', () => {
     expect(() => readStorePage('Myntra', '<title>Access Denied</title>')).toThrow(/robot/);
@@ -125,6 +138,16 @@ describe('where every store is asked', () => {
     expect(at('Urban Ladder')).toBe('https://www.urbanladder.com/products/?q=air%20fryer%204l');
     expect(at('Pepperfry')).toBe('https://www.pepperfry.com/site_product/search?q=air+fryer+4l');
     expect(at('PrimeABGB')).toBe('https://www.primeabgb.com/?s=air%20fryer%204l&post_type=product');
+  });
+  it('hands the budget to the stores that can search inside it', () => {
+    expect(storeSearchAddress('Amazon', 'laptop', 80000)).toBe(
+      'https://www.amazon.in/s?k=laptop&high-price=80000',
+    );
+    expect(decodeURIComponent(storeSearchAddress('Flipkart', 'laptop', 80000))).toContain(
+      'p[]=facets.price_range.to=80000',
+    );
+    expect(storeSearchAddress('Croma', 'laptop', 80000)).toBe(storeSearchAddress('Croma', 'laptop'));
+    expect(storeSearchAddress('Amazon', 'laptop', 0.5)).toBe('https://www.amazon.in/s?k=laptop');
   });
   it('keeps every address on https and every visitor link on the store itself', () => {
     for (const store of STORE_NAMES)

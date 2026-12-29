@@ -204,7 +204,11 @@ function isValidBudgetMatch(
   return true;
 }
 
-export function parseQueryIntent(raw: string): QueryIntent {
+/** Words that ask, but name nothing. */
+const FILLER =
+  /^(for|the|a|an|and|or|with|of|in|on|at|to|i|me|my|new|which|vs|versus|best|top|good|cheapest|cheap|lowest|budget|affordable|value|recommended|recommend|suggest|looking|need|want|show|find|get|help|buy|price|online|india|latest|deals|specs|genuine|verified|compare|check|fast|pls|please|plz|chahiye|chaiye|dikhao|dikha|mujhe|mujhko|hume|hame|ek|koi|accha|acha|achha|achi|acchi|sasta|sasti|saste|wala|wali|wale|liye|hai|hain|ko|ka|ki|ke|andar|niche|neeche|tak|se|kam|rs|inr|₹)$/;
+
+function readQuery(raw: string): { intent: QueryIntent; words: string[] } {
   let q = ` ${raw.toLowerCase().normalize('NFKC')} `.replace(/\s+/g, ' ');
   for (const [re, to] of SPELLING) q = q.replace(re, to);
   const intent: QueryIntent = { text: '' };
@@ -321,13 +325,24 @@ export function parseQueryIntent(raw: string): QueryIntent {
     .filter(
       (w) =>
         (!stripPureCategory || !PURE_CATEGORY.has(w)) &&
-        !/^(for|the|a|an|and|or|with|of|in|on|at|to|i|me|my|new|which|vs|versus|best|top|good|cheapest|cheap|lowest|budget|affordable|value|recommended|recommend|suggest|looking|need|want|show|find|get|help|buy|price|online|india|latest|deals|specs|genuine|verified|compare|check|fast|pls|please|plz|chahiye|chaiye|dikhao|dikha|mujhe|mujhko|hume|hame|ek|koi|accha|acha|achha|achi|acchi|sasta|sasti|saste|wala|wali|wale|liye|hai|hain|ko|ka|ki|ke|andar|niche|neeche|tak|se|kam|rs|inr|₹)$/.test(
-          w,
-        ),
+        !FILLER.test(w),
     )
     .join(' ')
     .trim();
-  return intent;
+  return { intent, words };
+}
+export const parseQueryIntent = (raw: string): QueryIntent => readQuery(raw).intent;
+
+/**
+ * What a shop is asked: the visitor's own words without the budget, the shop's name and the
+ * asking around it. "best gaming laptop under 80000 on amazon" becomes "gaming laptop".
+ */
+export function shopWords(raw: string): string {
+  const { words } = readQuery(raw);
+  return words
+    .filter((w) => !FILLER.test(w))
+    .join(' ')
+    .trim();
 }
 
 export type KnownPrice = {

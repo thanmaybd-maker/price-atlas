@@ -53,6 +53,19 @@ describe('one question to one store ends in one honest word', () => {
     expect(answer).toMatchObject({ end: 'no_answer', road: 3, why: 'blocked' });
     expect(page).toHaveBeenCalledTimes(1);
   });
+  it('a page without a result list is no answer, and the web search takes over', async () => {
+    const answer = await askStore(
+      'Croma',
+      'kettle',
+      help({
+        page: async () => '<html>One moment</html>',
+        web: async () => [
+          { store: 'Croma', title: 'Acme Kettle', url: 'https://www.croma.com/acme/p/100001' },
+        ],
+      }),
+    );
+    expect(answer).toMatchObject({ end: 'found', road: 2, why: 'unreadable' });
+  });
   it('a store without a readable page: web search, then its product pages', async () => {
     const page = vi.fn(async () => croma(2));
     const answer = await askStore(

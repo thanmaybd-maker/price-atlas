@@ -922,8 +922,10 @@ async function retailerHtml(
         if (
           parsed
             ? parsed.store !== identity.store || parsed.externalId !== identity.externalId
-            : next.origin !== new URL(identity.url).origin ||
-              next.pathname !== new URL(identity.url).pathname
+            : // A store may answer a search with its shelf for it, never with another site,
+              // its front page, a sign-in or a robot test.
+              next.origin !== new URL(identity.url).origin ||
+              /^\/$|sign-?in|login|captcha|\/errors?\//i.test(next.pathname)
         )
           throw new ScrapeError(
             'redirect',
@@ -979,10 +981,13 @@ export async function scrapeSearchHtml(
   store: Store,
   config: ScraperConfig = { transport: 'direct', timeoutMs: 6000 },
   fetcher: typeof fetch = fetch,
+  /** The visitor's budget in whole rupees, for stores that can search inside it. */
+  maxRupees?: number,
 ) {
   if (query.trim().length < 2 || query.length > 160)
     throw new ScrapeError('invalid_query', 'Search must contain 2–160 characters.');
-  return retailerHtml({ store, url: storeSearchAddress(store, query) }, config, fetcher);
+  const url = storeSearchAddress(store, query, maxRupees);
+  return retailerHtml({ store, url }, config, fetcher);
 }
 export const listingKey = (product: Pick<ScrapedProduct, 'store' | 'externalId'>) =>
   `${product.store === 'B&H' ? 'bhphoto' : product.store.toLowerCase().replace(/\s+/g, '-')}-${product.externalId.toLowerCase()}`;

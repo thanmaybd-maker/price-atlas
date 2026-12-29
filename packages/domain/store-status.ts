@@ -31,7 +31,7 @@ export type StoreStatus = {
 };
 
 const FAILED = new Set(['blocked', 'timeout', 'error', 'failed', 'http_error', 'unavailable']);
-const DEFERRED = new Set(['daily_budget', 'monthly_budget', 'rate_limited', 'paused']);
+const DEFERRED = new Set(['daily_budget', 'monthly_budget', 'rate_limited', 'paused', 'busy']);
 const day = (at: number) =>
   new Date(at).toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -146,6 +146,20 @@ export function storeStatuses(input: {
         code: 'deferred',
         message: 'Check postponed to stay inside today’s limit.',
         action: 'search_store',
+      };
+    if (status === 'disabled')
+      return {
+        ...base,
+        code: 'not_checked',
+        message: 'Switched off here at the moment.',
+        action: 'search_store',
+      };
+    if (status === 'not_saved')
+      return {
+        ...base,
+        code: 'failed',
+        message: 'The store answered, but its answer could not be kept. Try again.',
+        action: 'retry',
       };
     if (status === 'candidates_only' || status === 'complete')
       return {

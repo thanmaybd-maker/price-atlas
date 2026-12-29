@@ -19,7 +19,7 @@ import {
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { discoveryConflict, isExtraFor } from '../domain/discovery-guard';
+import { discoveryConflict, isExtraFor, anotherModel, isBookAbout, isKit } from '../domain/discovery-guard';
 import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
@@ -27,7 +27,7 @@ import {
   nearestConflict,
   scoreNearestCandidate,
 } from '../domain/nearest';
-import { applyIntent, parseQueryIntent } from '../domain/query-intent';
+import { applyIntent, parseQueryIntent, shopWords } from '../domain/query-intent';
 import { interpretQuery } from '../domain/query-interpreter';
 import { retailerSearchUrl, storesToAsk } from '../domain/retailers';
 import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
@@ -57,9 +57,12 @@ export type StoreNote = {
   /** How many fitting products it showed, and the lowest price among them in paise. */
   count?: number;
   best?: number;
+  over?: number;
 };
 export type LookupData = {
   productIds: string[];
+  /** The thing asked for, but above the budget: shown apart, never as a match. */
+  overIds?: string[];
   candidates: SearchCandidate[];
   sources: StoreNote[];
   /** Every store that is asked, known before the first one answers. */
@@ -104,7 +107,7 @@ export function lookupIdentity(value: string, store: Store | 'all' = 'all', near
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v8:${nearest && !url ? `nearest:${store}` : url ? 'url' : store}:${keyTarget}`,
+        `retailers-v9:${nearest && !url ? `nearest:${store}` : url ? 'url' : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
@@ -126,11 +129,15 @@ async function load(ids: string[]): Promise<Found> {
 
 function view(state: string, data: LookupData, found: Found, store: string | undefined) {
   const items = (data.productIds || []).flatMap((id) => found.get(id) || []);
+  const over = (data.overIds || []).flatMap((id) => found.get(id) || []);
   return {
     ...data,
     state,
     products: items.map((x) => x.product),
-    offers: items.flatMap((x) => x.offers).filter((o) => !store || o.store === store),
+    over: over.map((x) => x.product),
+    offers: [...items, ...over]
+      .flatMap((x) => x.offers)
+      .filter((o) => !store || o.store === store),
   };
 }
 
@@ -151,7 +158,10 @@ export async function lookupStatus(
   ).rows[0];
   if (!row) return null;
   const data = row.data as LookupData;
-  const found = row.state === 'complete' ? await load(data.productIds || []) : new Map();
+  const found =
+    row.state === 'complete'
+      ? await load([...(data.productIds || []), ...(data.overIds || [])])
+      : new Map();
   return { ...view(row.state, data, found, requested), cached: true };
 }
 
@@ -230,7 +240,7 @@ const saveCards = (cards: ScrapedProduct[]) =>
   });
 
 /** What the words mean: which stores to ask, with which words, and what counts as an answer. */
-function planLookup(q: string, scope: Store | 'all', nearest: boolean) {
+export function planLookup(q: string, scope: Store | 'all' = 'all', nearest = false) {
   const closest = buildNearestQuery(q);
   const nearestPlan = nearest ? closest : null;
   const intent = parseQueryIntent(q);
@@ -239,7 +249,7 @@ function planLookup(q: string, scope: Store | 'all', nearest: boolean) {
     ? nearestPlan.brand && nearestPlan.maxPaise != null
       ? `${nearestPlan.category === 'phones' ? 'phones' : nearestPlan.category || ''} under ${Math.round(nearestPlan.maxPaise / 100)}`.trim()
       : discoveryExpansionsFor(q)[0] || nearestPlan.query
-    : intent.text || intent.category?.replace(/-/g, ' ') || q;
+    : shopWords(q) || intent.category?.replace(/-/g, ' ') || q;
   // Clean conversational filler words (e.g. "huge one", "collection") and split compounds
   // ("bat man" -> "batman") for long non-spec queries before searching external store pages.
   let phrase = raw;
@@ -260,8 +270,11 @@ function planLookup(q: string, scope: Store | 'all', nearest: boolean) {
   const excluded = disambiguationChipsFor(q)?.excludePatterns || [];
   const allowed = (title: string) => !excluded.some((re) => re.test(title));
 
-  /** Does this listing answer the question? `extra` goes with the answer but is not it. */
-  const judge = (card: ScrapedProduct): 'yes' | 'extra' | 'no' => {
+  /**
+   * Does this listing answer the question? `extra` goes with the answer but is not it, `over` is
+   * the right thing above the budget.
+   */
+  const judge = (card: ScrapedProduct): 'yes' | 'extra' | 'over' | 'no' => {
     const product = cardProduct(card);
     const offer = cardOffer(card, product.id, 'look');
     if (!offer || !allowed(product.name)) return 'no';
@@ -271,15 +284,24 @@ function planLookup(q: string, scope: Store | 'all', nearest: boolean) {
         scoreNearestCandidate(product, nearestPlan, q)
         ? 'yes'
         : 'no';
-    if (isExtraFor(product.name, q)) return 'extra';
+    const book = /^97[89]/.test(card.attributes.ISBN || '');
+    if (book ? isBookAbout(product.name, q) : isExtraFor(product.name, q)) return 'extra';
     if (applyIntent([product], [offer], intent, matchesQuery, among).length) return 'yes';
+    const { maxPaise, ...open } = intent;
+    if (
+      maxPaise != null &&
+      offer.itemPrice > maxPaise &&
+      offer.itemPrice <= maxPaise * 1.5 &&
+      applyIntent([product], [offer], open, matchesQuery, among).length
+    )
+      return 'over';
     return relaxed && scoreNearestCandidate(product, closest, q) ? 'yes' : 'no';
   };
   /** Is a page worth opening, going by its title alone? */
   const fits = (title: string) => {
     if (!allowed(title) || (!nearestPlan && discoveryConflict(title, q))) return false;
     const words = stripConversationalFillers(
-      normalizeQuery(phrase)
+      normalizeQuery(nearestPlan ? phrase : intent.text || phrase)
         .split(' ')
         .filter((w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w)),
     );
@@ -314,7 +336,11 @@ async function savedMatches(q: string, plan: Plan) {
         p.attributes.Retailer === store ||
         prices.some((o) => o.productId === p.id && o.store === store),
     )
-    .filter((p) => nearestPlan || !isExtraFor(p.name, q))
+    .filter(
+      (p) =>
+        nearestPlan ||
+        !(p.category === 'books' ? isBookAbout(p.name, q) : isExtraFor(p.name, q)),
+    )
     .slice(0, 40)
     .map((p) => p.id);
 }
@@ -338,9 +364,15 @@ async function askStores(
   options: { beforeNetwork?: () => Promise<void>; signal?: AbortSignal },
 ) {
   const place = new Map<string, number>();
+  /** The thing itself before its sister model, what can be bought before what is sold out. */
   const show = (ids: string[], first: number) => {
     ids.forEach((id, i) => {
-      place.set(id, Math.min(place.get(id) ?? Infinity, first + i));
+      const one = found.get(id);
+      const later =
+        (one && anotherModel(one.product.name, q) ? 2000 : 0) +
+        (one && isKit(one.product.name, q) ? 20 : 0) +
+        (one && !one.offers.some((o) => o.stock) ? 500 : 0);
+      place.set(id, Math.min(place.get(id) ?? Infinity, first + i + later));
     });
     data.productIds = [...place.keys()].sort((a, b) => place.get(a)! - place.get(b)!);
   };
@@ -395,7 +427,14 @@ async function askStores(
         const refused = room.get(store);
         if (refused) throw new ScrapeError(refused, 'Our own limit for this store is reached.');
         if (listed(store).length) await reserveSource(store, { transport: 'direct' });
-        return scrapeSearchHtml(question, store, { transport: 'direct', timeoutMs: ms });
+        const max = plan.nearestPlan ? null : plan.intent.maxPaise;
+        return scrapeSearchHtml(
+          question,
+          store,
+          { transport: 'direct', timeoutMs: ms },
+          undefined,
+          max ? Math.floor(max / 100) : undefined,
+        );
       },
       leads: listed,
       web: async (store, question, ms) => {
@@ -422,9 +461,11 @@ async function askStores(
           ms: answer.ms,
         };
         const right: ScrapedProduct[] = [];
+        const over: ScrapedProduct[] = [];
         for (const card of answer.cards) {
           const verdict = plan.judge(card);
           if (verdict === 'yes') right.push(card);
+          else if (verdict === 'over') over.push(card);
           else if (verdict === 'extra' && (data.extras ||= []).length < 12)
             data.extras.push({
               title: card.title,
@@ -434,19 +475,35 @@ async function askStores(
             });
         }
         data.candidates.push(...answer.links.filter((link) => plan.fits(link.title)).slice(0, 4));
-        const cards = right.slice(0, most);
+        const sister = (card: ScrapedProduct) => anotherModel(card.title, q);
+        const cards = [...right.filter((c) => !sister(c)), ...right.filter(sister)].slice(0, most);
         if (cards.length) {
           try {
             const ids = await saveCards(cards);
             for (const [id, one] of await load([...new Set(ids)])) found.set(id, one);
             show([...new Set(ids)].filter((id) => found.has(id)), 0);
             note.count = right.length;
-            note.best = Math.min(...cards.filter((c) => c.stock).map((c) => c.itemPrice!));
+            const same = cards.filter((c) => !sister(c));
+            note.best = Math.min(
+              ...(same.length ? same : cards).filter((c) => c.stock).map((c) => c.itemPrice!),
+            );
             if (!Number.isFinite(note.best)) delete note.best;
           } catch {
             note.status = 'not_saved';
           }
         } else if (answer.end === 'found') note.status = 'no_results';
+        if (!cards.length && over.length) {
+          over.sort((a, b) => a.itemPrice! - b.itemPrice!);
+          note.over = over[0].itemPrice!;
+          const ids = await saveCards(over.slice(0, 3)).catch(() => []);
+          for (const [id, one] of await load(ids)) found.set(id, one);
+          const price = (id: string) =>
+            Math.min(...(found.get(id)?.offers || []).map((o) => o.itemPrice));
+          data.overIds = [...new Set([...(data.overIds || []), ...ids])]
+            .filter((id) => found.has(id))
+            .sort((a, b) => price(a) - price(b))
+            .slice(0, 8);
+        }
         data.sources.push(note);
       }),
     );

@@ -1,5 +1,15 @@
 import { STORE_NAMES, eligible, type Offer, type Store } from './index';
-export type LookupSource = { store: Store; method: string; status: string };
+export type LookupSource = {
+  store: Store;
+  method: string;
+  status: string;
+  /** How long the answer took, how many fit, and the lowest price among them in paise. */
+  ms?: number;
+  count?: number;
+  best?: number;
+  /** The lowest price above the visitor's budget, where nothing fits inside it. */
+  over?: number;
+};
 export function retailerOutcomes(
   offers: Offer[],
   sources: LookupSource[],

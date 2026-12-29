@@ -6,7 +6,7 @@ import { compareDimensions, extractProductDimensions, stripDimensionTokens } fro
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
 const SPARE =
-  /\b(?:replacements?|spares?|refills?|filters?|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary)\b/gi;
+  /\b(?:replacements?|spares?|refills?|filters?|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?)\b/gi;
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
@@ -59,6 +59,54 @@ export function isExtraFor(title: string, question: string): boolean {
   if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap)/i.test(last))) return false;
   const before = normalizeQuery(primary.slice(0, primary.length - last.length)).split(' ');
   return words.some((w) => before.slice(-3).some((b) => stem(b) === stem(w)));
+}
+
+/**
+ * A book about the camera is not the camera. A book is the answer when its own title is what was
+ * typed ("Atomic Habits: Tiny Changes"), or the start of it ("Harry Potter and the ...").
+ */
+export function isBookAbout(title: string, question: string): boolean {
+  if (/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question))
+    return false;
+  const asked = normalizeQuery(question);
+  const own = normalizeQuery(title.split(/[:([|]|\s[-–—]\s/)[0]);
+  const bare = (text: string) => text.replace(/^(?:the|a|an)\s/, '');
+  if (bare(own) === bare(asked)) return false;
+  return (
+    !bare(own).startsWith(`${bare(asked)} `) ||
+    /guide|manual|hand\s?book|handbuch|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b/i.test(
+      title,
+    )
+  );
+}
+
+/** The thing in a bundle with other things. It is right, but the thing alone comes first. */
+export const isKit = (title: string, question: string) => {
+  const kit = /\b(?:kit|combo|bundle|pack\s+of\s+\d|set\s+of\s+\d)\b/i;
+  return kit.test(title) && !kit.test(question);
+};
+
+/** Words that make another model out of a name. */
+const SIBLING =
+  /^(?:pro|plus|max|ultra|lite|mini|fe|neo|air|edge|fold|flip|turbo|prime|ace|se|xl|promax|go|play|power|elite|anc|ii|iii|iv|mark|mk)$/;
+const MEASURE =
+  /^(?:\d+(?:\.\d+)?(?:gb|tb|mb|mah|wh|w|kg|g|gm|l|ml|cm|mm|m|in|inch|hz|v|mp|th|nd|st|rd|pcs?|star|ton|yrs?|x)|[48]k|[45]g|\d+p)$/;
+
+/** "iPhone 16 Plus" for "iPhone 16": a sister of the thing asked for, shown after the thing itself. */
+export function anotherModel(title: string, question: string): boolean {
+  const plus = (text: string) => text.replace(/([\da-z])\+(?=\s|$|[(),])/gi, '$1 plus ');
+  const asked = normalizeQuery(plus(question)).split(' ');
+  const name = normalizeQuery(plus(title)).split(' ');
+  return asked.some((word) => {
+    if (!/\d/.test(word) || MEASURE.test(word)) return false;
+    const at = name.indexOf(word);
+    if (at < 0) return false;
+    // The first word after the number that the visitor did not type decides.
+    const next = name
+      .slice(at + 1, at + 5)
+      .filter((w) => !/^(?:[45]g|lte|20\d\d)$/.test(w) && !asked.includes(w));
+    return Boolean(next[0]) && SIBLING.test(next[0]) && !(next[0] === 'ultra' && next[1] === 'hd');
+  });
 }
 
 // Discovery is a lead, not an offer; explicit identity conflicts still disqualify it.

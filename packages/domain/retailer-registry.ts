@@ -585,8 +585,21 @@ const SEARCH_DATA: Partial<Record<Store, (question: string) => string>> = {
 };
 
 /** Where a store keeps its answer to a question. A visitor's link is `retailerSearchUrl`. */
-export function storeSearchAddress(store: Store, question: string) {
+function plainSearchAddress(store: Store, question: string) {
   return SEARCH_DATA[store]?.(question.trim()) ?? retailerSearchUrl(store, question.trim());
+}
+
+/** Where a store is asked. Two stores also take the visitor's budget, in whole rupees. */
+export function storeSearchAddress(store: Store, query: string, maxRupees?: number): string {
+  const address = plainSearchAddress(store, query);
+  if (!maxRupees || !Number.isSafeInteger(maxRupees)) return address;
+  if (store === 'Amazon') return `${address}&high-price=${maxRupees}`;
+  if (store === 'Flipkart')
+    return `${address}&${new URLSearchParams([
+      ['p[]', 'facets.price_range.from=Min'],
+      ['p[]', `facets.price_range.to=${maxRupees}`],
+    ])}`;
+  return address;
 }
 
 /**
