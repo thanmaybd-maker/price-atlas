@@ -7,6 +7,8 @@ const config: NextConfig = {
   devIndicators: false,
   serverExternalPackages: ['node:sqlite', 'pg'],
   poweredByHeader: false,
+  // No page uses the picture service of Next.js, so its public door stays shut.
+  images: { unoptimized: true },
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   async headers() {
     return [

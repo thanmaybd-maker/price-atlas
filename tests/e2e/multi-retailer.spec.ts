@@ -82,11 +82,8 @@ test('all-store name search renders both returned retailer listings and honest s
   if (await skip.isVisible()) await skip.click();
   await expect(page.locator('a.product-name[href="/p/multi-amazon-fixture"]')).toBeVisible();
   await expect(page.locator('a.product-name[href="/p/multi-flipkart-fixture"]')).toBeVisible();
-  await page.getByText('Retailer check outcomes', { exact: true }).click();
-  await expect(page.locator('.retailer-outcomes li').filter({ hasText: 'Croma' })).toContainText(
-    'Blocked by retailer',
-  );
-  await expect(
-    page.locator('.retailer-outcomes li').filter({ hasText: 'Reliance Digital' }),
-  ).toContainText('No matching product found');
+  await page.getByText('What each shop said', { exact: true }).click();
+  const said = page.locator('.shops-said li');
+  await expect(said.filter({ hasText: 'Croma' })).toContainText('lets no program in');
+  await expect(said.filter({ hasText: 'Reliance Digital' })).toContainText('no match');
 });

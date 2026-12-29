@@ -566,6 +566,9 @@ function closingWords(data: LookupData, plan: Plan | null) {
         ? 'The stores are busy. Please try again in a minute, or open a store link below.'
         : `No closest verified listings were returned for “${plan.nearestPlan.query}” right now. Try the store links below or paste a direct product URL.`;
   if (found || data.message) return data.message;
+  // Not one shop said a word: that is the connection, not the product.
+  if (data.sources.length > 2 && data.sources.every((x) => ['unavailable', 'timeout'].includes(x.status)))
+    return 'No shop could be reached just now. Check the internet connection and search again.';
   return stopped('rate_limited', 'busy')
     ? 'The stores are busy. Please try again in a minute, or paste a direct product URL.'
     : 'No store showed this. Try the brand or the model name, or paste the address of a product page.';

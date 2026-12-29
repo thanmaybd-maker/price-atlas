@@ -51,7 +51,7 @@ export const heroTags = () =>
           .filter((o) => o.productId === p.id && o.stock && o.currency === 'INR')
           .sort((a, b) => b.observedAt - a.observedAt)[0];
         const picture = keptPicture(p.imageUrl);
-        return offer && picture && offer.observedAt <= now
+        return offer && offer.observedAt <= now
           ? [
               {
                 slug: p.slug,
@@ -64,6 +64,8 @@ export const heroTags = () =>
           : [];
       }),
     );
+    // The hosted site keeps no pictures of its own, so its tags may be without one.
+    for (const row of rows) row.sort((a, b) => Number(!a.picture) - Number(!b.picture));
     // One from each shelf in turn, and each time from the shop seen least so far.
     const tags: (typeof rows)[number] = [];
     const seen = new Map<string, number>();

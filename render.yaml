@@ -1,15 +1,17 @@
-# Render fallback Blueprint (₹0 free tier configuration).
-# Note: Render free web services spin down after 15 minutes of inactivity (~30-60s cold start)
-# and include 750 free instance hours/month per workspace.
-# Note: Background workers (`type: worker`) are paid on Render, so the existing free Render
-# collection worker (price-atlas-1cmc.onrender.com) runs as a separate `type: web` service
-# woken by `.github/workflows/collection.yml` + `scripts/wake-worker.mjs`.
+# The website for visitors' phones, on Render's free plan.
+# No key stands in this file. The values come from the collector that already runs in the same
+# workspace ("price-atlas", which also sends the hourly alerts). Only GEMINI_API_KEY has to be
+# pasted once in the dashboard. A free site falls asleep after 15 quiet minutes and then needs
+# about a minute for its first page, so open it once before the visitors come.
 services:
   - type: web
     name: price-atlas-web
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
+    region: singapore
+    branch: feat/showdown-final
+    autoDeployTrigger: off
     healthCheckPath: /api/v1/health
     envVars:
       - key: APP_MODE
@@ -18,39 +20,54 @@ services:
         value: '3000'
       - key: NEXT_TELEMETRY_DISABLED
         value: '1'
-      - key: DATABASE_URL
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_ANON_KEY
-        sync: false
-      - key: NEXT_PUBLIC_SUPABASE_URL
-        sync: false
-      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
-        sync: false
-      - key: REDIS_URL
-        sync: false
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=400
       - key: APP_ORIGIN
-        sync: false
+        value: https://price-atlas-web.onrender.com
       - key: EMAIL_LINK_ORIGIN
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: ADMIN_TOKEN
-        sync: false
-      - key: UNSUBSCRIBE_SECRET
-        sync: false
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
+        value: https://price-atlas-web.onrender.com
       - key: TELEGRAM_BOT_USERNAME
+        value: "thanmayatlasbot"
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: GEMINI_API_KEY
         sync: false
+      # Half a gigabyte of memory: three searches at once, the others wait in line.
+      - key: ATLAS_SEARCHES_AT_ONCE
+        value: '3'
+      - key: ATLAS_SEARCHES_PER_MINUTE
+        value: '60'
+      - key: ATLAS_STORE_REQUESTS_PER_MINUTE
+        value: '30'
+      - key: DATABASE_URL
+        fromService: { name: price-atlas, type: web, envVarKey: DATABASE_URL }
+      - key: SUPABASE_URL
+        fromService: { name: price-atlas, type: web, envVarKey: SUPABASE_URL }
+      - key: SUPABASE_ANON_KEY
+        fromService: { name: price-atlas, type: web, envVarKey: SUPABASE_ANON_KEY }
+      - key: REDIS_URL
+        fromService: { name: price-atlas, type: web, envVarKey: REDIS_URL }
+      - key: EMAIL_FROM
+        fromService: { name: price-atlas, type: web, envVarKey: EMAIL_FROM }
+      - key: RESEND_API_KEY
+        fromService: { name: price-atlas, type: web, envVarKey: RESEND_API_KEY }
+      - key: TELEGRAM_BOT_TOKEN
+        fromService: { name: price-atlas, type: web, envVarKey: TELEGRAM_BOT_TOKEN }
       - key: TELEGRAM_WEBHOOK_SECRET
-        sync: false
+        fromService: { name: price-atlas, type: web, envVarKey: TELEGRAM_WEBHOOK_SECRET }
       - key: SCRAPINGBEE_API_KEY
-        sync: false
+        fromService: { name: price-atlas, type: web, envVarKey: SCRAPINGBEE_API_KEY }
+      - key: SCRAPINGBEE_FALLBACK_API_KEYS
+        fromService: { name: price-atlas, type: web, envVarKey: SCRAPINGBEE_FALLBACK_API_KEYS }
       - key: FIRECRAWL_API_KEY
-        sync: false
-      - key: SCRAPER_DIRECT_FIRST
-        value: 'true'
+        fromService: { name: price-atlas, type: web, envVarKey: FIRECRAWL_API_KEY }
+      - key: FIRECRAWL_FALLBACK_API_KEYS
+        fromService: { name: price-atlas, type: web, envVarKey: FIRECRAWL_FALLBACK_API_KEYS }
+      - key: TINYFISH_API_KEY
+        fromService: { name: price-atlas, type: web, envVarKey: TINYFISH_API_KEY }
+      - key: SCRAPER_CREDITS_PER_DAY
+        fromService: { name: price-atlas, type: web, envVarKey: SCRAPER_CREDITS_PER_DAY }
+      - key: SCRAPER_CREDITS_PER_MONTH
+        fromService: { name: price-atlas, type: web, envVarKey: SCRAPER_CREDITS_PER_MONTH }
+      - key: SCRAPER_REQUESTS_PER_DAY
+        fromService: { name: price-atlas, type: web, envVarKey: SCRAPER_REQUESTS_PER_DAY }

@@ -7,3 +7,5 @@ allowBuilds:
   sharp: true
   '@electric-sql/pglite': true
 dangerouslyAllowAllBuilds: true
+overrides:
+  'undici@7': 7.30.5
