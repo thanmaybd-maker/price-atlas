@@ -104,7 +104,9 @@ import {
   parseQueryIntent,
   sameBrand,
   soldAt,
+  storeCounts,
 } from '../../../packages/domain/query-intent';
+import { maxPaiseFromUrl } from '../../../packages/domain/budget-param';
 import {
   buildNearestQuery,
   findNearestProducts,
@@ -134,7 +136,7 @@ import { CompareTray, CompareToolsBar } from './compare-tray';
 import { ProductDetailInsights } from './product-detail';
 import { SavedSearchesPanel } from './saved-searches';
 import { RetailerCoverage } from './retailer-coverage';
-import { classifyPhoneFormFactor } from '../../../packages/domain/ranking';
+import { matchesPhoneType, phoneTypeFrom, type TopPick } from '../../../packages/domain/ranking';
 import { resolveSearchDecision } from '../../../packages/domain/relaxation';
 import type { DimUnit } from '../../../packages/domain/dimensions';
 type User = {
@@ -309,9 +311,6 @@ export default function Atlas({
   const hydratedIdsRef = useRef<Set<string>>(new Set());
   const [serverSearch, setServerSearch] = useState<ServerSearchResult | null>(initialSearch);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [phoneFilter, setPhoneFilter] = useState<
-    'all' | 'smartphone' | 'feature-phone' | '4g' | 'dual-sim'
-  >('all');
   const [visualMatches, setVisualMatches] = useState<{ hint: string; items: Product[] } | null>(
     null,
   );
@@ -394,7 +393,11 @@ export default function Atlas({
   const category = page === 'category' ? route[1] : params.get('category') || '';
   const sort = params.get('sort') || 'recommended';
   const brand = params.get('brand') || '';
-  const maximum = Number(params.get('max') || 0);
+  // Rupees in the address, paise everywhere else. "0" means "any budget" was chosen.
+  const urlMaxPaise = maxPaiseFromUrl(params.get('max'));
+  const anyBudget = urlMaxPaise === null;
+  const maximum = urlMaxPaise ? urlMaxPaise / 100 : 0;
+  const phoneType = phoneTypeFrom(params.get('type'));
   const searchText = params.get('q') || '';
   const searchStore = params.get('store') || 'all';
   const exactSearch = params.get('exact') === '1';
@@ -407,6 +410,24 @@ export default function Atlas({
   const budgetBasis: 'item' | 'delivered' =
     params.get('budgetBasis') === 'delivered' ? 'delivered' : 'item';
   const includeInternational = params.get('intl') === '1';
+  const resultPage = Math.max(1, Math.floor(Number(params.get('page')) || 1));
+  /** Everything that decides which results the server sends. */
+  const searchKey = JSON.stringify([
+    searchText,
+    category,
+    brand,
+    searchStore,
+    sort,
+    anyBudget ? 'any' : (urlMaxPaise ?? ''),
+    dimUnit || '',
+    mustFit,
+    budgetBasis,
+    includeInternational,
+    phoneType || '',
+    resultPage,
+  ]);
+  /** The search the held server result answers. Its counts are only used while they match. */
+  const [serverKey, setServerKey] = useState(initialSearch ? searchKey : '');
   const serverFetchKeyRef = useRef<string | null>(null);
   const collectionLimited =
     lookup.query === searchText &&
@@ -905,30 +926,14 @@ export default function Atlas({
     setProducts(initialProducts);
     setOffers(dedupeOffers(initialOffers));
     setServerSearch(initialSearch);
+    setServerKey(initialSearch ? searchKey : '');
+    if (initialSearch) serverFetchKeyRef.current = searchKey;
     setVisualMatches(null);
   }, [initialProducts, initialOffers, initialHistory, initialSearch]);
   useEffect(() => {
     if (page !== 'search' && page !== 'category') return;
-    const reqKey = JSON.stringify({
-      q: searchText,
-      c: category,
-      b: brand,
-      s: searchStore,
-      so: sort,
-      m: maximum,
-      ab: params.get('max') === '0',
-      u: dimUnit || '',
-      f: mustFit,
-      bb: budgetBasis,
-      intl: includeInternational,
-      p: Number(params.get('page')) || 1,
-    });
-    if (serverFetchKeyRef.current === null && initialSearch) {
-      serverFetchKeyRef.current = reqKey;
-      return;
-    }
-    if (serverFetchKeyRef.current === reqKey) return;
-    serverFetchKeyRef.current = reqKey;
+    if (serverFetchKeyRef.current === searchKey) return;
+    serverFetchKeyRef.current = searchKey;
     const ctrl = new AbortController();
     setSearchLoading(true);
     const qs = new URLSearchParams();
@@ -943,13 +948,15 @@ export default function Atlas({
     if (mustFit) qs.set('fit', '1');
     if (budgetBasis === 'delivered') qs.set('budgetBasis', 'delivered');
     if (includeInternational) qs.set('intl', '1');
-    const pageNum = Math.max(1, Math.floor(Number(params.get('page')) || 1));
+    if (phoneType) qs.set('type', phoneType);
+    const pageNum = resultPage;
     if (pageNum > 1) qs.set('cursor', String((pageNum - 1) * 24));
     fetch(`/api/v1/search?${qs}`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((res: ServerSearchResult | null) => {
         if (!res || ctrl.signal.aborted) return;
         setServerSearch(res);
+        setServerKey(searchKey);
         setProducts((prior) =>
           pageNum > 1
             ? res.products
@@ -961,22 +968,9 @@ export default function Atlas({
       .finally(() => {
         if (!ctrl.signal.aborted) setSearchLoading(false);
       });
+    // Only a different search may cancel this one; other address changes leave it running.
     return () => ctrl.abort();
-  }, [
-    page,
-    searchText,
-    category,
-    brand,
-    searchStore,
-    sort,
-    maximum,
-    dimUnit,
-    mustFit,
-    budgetBasis,
-    includeInternational,
-    params,
-    initialSearch,
-  ]);
+  }, [page, searchKey, initialSearch]);
   // When Gemini Assist refines a conversational/typo query that returned 0 catalog items,
   // fetch matching catalog items for the refined query (never restarting live /discovery).
   useEffect(() => {
@@ -1370,7 +1364,6 @@ export default function Atlas({
   // Budget, category, store and spelling understood from the query itself
   // ("laptop under 1 lakh", "foxtail dewy on nykaa"); Gemini's validated rewrite and
   // fresh retailer lookups are added on top.
-  const anyBudget = params.get('max') === '0';
   const assistedIntent = assistedQuery ? parseQueryIntent(assistedQuery) : null;
   const textMatch = (p: Product, text: string) =>
     matchesQuery(p, text) ||
@@ -1387,25 +1380,16 @@ export default function Atlas({
     brand: brand || undefined,
     store: effectiveStore,
     sort,
-    maxPaiseOverride: maximum ? maximum * 100 : anyBudget ? null : undefined,
+    maxPaiseOverride: urlMaxPaise,
     unitOverride: dimUnit,
     mustFit,
     budgetBasis,
     extraTextMatch: textMatch,
+    phoneType,
   });
   const intent = decision.intent;
-  const matchesPhoneFilter = (p: Product) => {
-    if (phoneFilter === 'all') return true;
-    const ff = classifyPhoneFormFactor(p);
-    if (phoneFilter === 'smartphone') return ff === 'smartphone';
-    if (phoneFilter === 'feature-phone') return ff === 'feature-phone';
-    if (phoneFilter === '4g')
-      return /\b4g\b/i.test(`${p.name} ${p.subtitle} ${p.attributes?.Connectivity || ''}`);
-    if (phoneFilter === 'dual-sim')
-      return /\bdual\s*sim\b/i.test(`${p.name} ${p.subtitle} ${p.description}`);
-    return true;
-  };
-  const filtered = (
+  const matchesPhoneFilter = (p: Product) => matchesPhoneType(p, phoneType);
+  const locallyOrdered = (
     visualMatches
       ? visualMatches.items
       : decision.tier === 'exact'
@@ -1421,6 +1405,18 @@ export default function Atlas({
             { store: effectiveStore, sort, budgetBasis },
           ).map((row) => row.p)
   ).filter(matchesPhoneFilter);
+  const serverNow = serverSearch && serverKey === searchKey && !visualMatches ? serverSearch : null;
+  // The server ranks every match; this page holds 24 of them. Its order wins unless a live
+  // store check has just added something the server has not ranked yet.
+  const serverOrder = new Map(
+    serverNow?.decision.tier === 'exact'
+      ? serverNow.decision.groups[0]?.productIds.map((id, i) => [id, i] as const)
+      : [],
+  );
+  const settled = locallyOrdered.length > 0 && locallyOrdered.every((p) => serverOrder.has(p.id));
+  const filtered = settled
+    ? [...locallyOrdered].sort((a, b) => serverOrder.get(a.id)! - serverOrder.get(b.id)!)
+    : locallyOrdered;
   const exactBadgeById = new Map(
     decision.tier === 'exact'
       ? (decision.groups[0]?.items ?? []).filter((i) => i.badge).map((i) => [i.p.id, i.badge!])
@@ -1508,10 +1504,35 @@ export default function Atlas({
     }
     return base.filter((item) => matchesPhoneFilter(item.p)).slice(0, 16);
   })();
+  // A bare "4 by 6" has no list of its own; the server sends a few of each possible kind.
+  const choices: typeof decision.groups =
+    decision.groups.length || !serverNow
+      ? []
+      : serverNow.decision.groups.map((g) => ({
+          id: g.id,
+          label: g.label,
+          description: g.description,
+          query: g.query,
+          items: g.productIds.flatMap((id) => {
+            const p = products.find((item) => item.id === id);
+            if (!p) return [];
+            return [
+              {
+                p,
+                price: knownPrice(id, offers, effectiveStore, Date.now(), true),
+                deliveredTotal: null,
+                score: 0,
+                storeCount: 1,
+                reasons: g.reasons[id] ?? [],
+                badge: g.badges[id],
+              },
+            ];
+          }),
+        }));
   const visibleDecisionGroups =
     decision.tier === 'exact'
       ? []
-      : decision.groups
+      : (decision.groups.length ? decision.groups : choices)
           .map((grp) => ({
             ...grp,
             items: grp.items.filter((item) => matchesPhoneFilter(item.p)),
@@ -1582,7 +1603,8 @@ export default function Atlas({
           products.filter(
             (p) =>
               (!category || p.category === category) &&
-              (!opts.brand || sameBrand(p.brand, opts.brand)),
+              (!opts.brand || sameBrand(p.brand, opts.brand)) &&
+              matchesPhoneFilter(p),
           ),
           offers,
           {
@@ -1591,7 +1613,7 @@ export default function Atlas({
             category: intent.category || assistedIntent?.category,
           },
           textMatch,
-          { store: opts.store },
+          { store: opts.store, budgetBasis },
         )
       : [];
   const exactBrandPool = resultsWith({ brand: '', store: effectiveStore });
@@ -1662,6 +1684,12 @@ export default function Atlas({
     entry.count++;
     brandCounts.set(key, entry);
   }
+  for (const { name, count } of serverNow?.facets.brands ?? []) {
+    const held = brandCounts.get(name.toLowerCase());
+    if (held) held.count = Math.max(held.count, count);
+    else brandCounts.set(name.toLowerCase(), { name, count });
+  }
+  const brandPoolCount = Math.max(brandPool.length, serverNow?.facets.allBrands ?? 0);
   if (brand && !brandCounts.has(brand.toLowerCase()))
     brandCounts.set(brand.toLowerCase(), { name: brand, count: 0 });
   const brandOptions = [...brandCounts.values()]
@@ -1670,11 +1698,33 @@ export default function Atlas({
   const storePool = usingRecoveryPools
     ? recoveryWith({ brand, store: 'all' })
     : resultsWith({ brand, store: 'all' });
-  // Same rule as the store filter itself (soldAt), so a chip's count is what choosing it shows.
+  const storePoolCount = Math.max(storePool.length, serverNow?.facets.allStores ?? 0);
+  const localStores =
+    listingPage && !usingRecoveryPools
+      ? storeCounts(
+          products.filter(
+            (p) =>
+              (!category || p.category === category) &&
+              (!brand || sameBrand(p.brand, brand)) &&
+              matchesPhoneFilter(p),
+          ),
+          offers,
+          { ...intent, category: intent.category || assistedIntent?.category },
+          textMatch,
+          { budgetBasis },
+        )
+      : null;
+  // A chip's number is what choosing it shows, at that store's own price. The server counts
+  // every match; a live check on this page can only add to that.
   const storeCount = (store: string) =>
-    storePool.filter(({ p }) => soldAt(p, offersByProduct.get(p.id) || [], store)).length;
+    Math.max(
+      localStores
+        ? (localStores.get(store)?.within ?? 0)
+        : storePool.filter(({ p }) => soldAt(p, offersByProduct.get(p.id) || [], store)).length,
+      serverNow?.facets.stores.find((s) => s.name === store)?.count ?? 0,
+    );
   // Same price rule as the budget filter (knownPrice), so "Under ₹X (N)" shows exactly N.
-  const pricePool = (
+  const localPrices = (
     usingRecoveryPools
       ? recoveryWith({ brand, store: effectiveStore, ignoreMax: true })
       : resultsWith({ brand, store: effectiveStore, ignoreMax: true })
@@ -1682,6 +1732,8 @@ export default function Atlas({
     .map(({ price }) => price?.paise ?? null)
     .filter((v): v is number => v != null && v > 0)
     .sort((a, b) => a - b);
+  const serverPrices = serverNow?.facets.prices ?? [];
+  const pricePool = serverPrices.length >= localPrices.length ? serverPrices : localPrices;
   const niceCeil = (rupees: number) => {
     const scale = 10 ** Math.floor(Math.log10(Math.max(1, rupees)));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * scale >= rupees) || 10;
@@ -1704,7 +1756,7 @@ export default function Atlas({
     maximum ||
     searchStore !== 'all' ||
     sort !== 'recommended' ||
-    phoneFilter !== 'all' ||
+    phoneType ||
     budgetBasis === 'delivered' ||
     includeInternational,
   );
@@ -1720,9 +1772,9 @@ export default function Atlas({
       'intl',
       'fit',
       'unit',
+      'type',
     ])
       p.delete(key);
-    setPhoneFilter('all');
     setVisualMatches(null);
     window.history.pushState(
       null,
@@ -1730,20 +1782,43 @@ export default function Atlas({
       `/${page === 'category' ? `category/${category}` : 'search'}${p.size ? `?${p}` : ''}`,
     );
   }
-  const serverTotalCount =
-    serverSearch && serverSearch.decision.interpreted.raw === searchText ? serverSearch.total : 0;
-  const effectiveTotalCount = Math.max(filtered.length, serverTotalCount);
+  const effectiveTotalCount = Math.max(filtered.length, serverNow?.exactTotal ?? 0);
   const pageCount = Math.max(1, Math.ceil(effectiveTotalCount / 24));
-  const currentPage = Math.min(pageCount, Math.max(1, Math.floor(Number(params.get('page')) || 1)));
-  const serverSlicedPage = Boolean(
-    serverSearch &&
-    currentPage > 1 &&
-    serverSearch.decision.interpreted.raw === searchText &&
-    filtered.length <= 24,
+  const currentPage = Math.min(pageCount, resultPage);
+  const onThisPage = (rank: number) => rank >= (currentPage - 1) * 24 && rank < currentPage * 24;
+  const displayedExact = filtered.filter((p, i) =>
+    onThisPage(settled ? serverOrder.get(p.id)! : i),
   );
-  const displayedExact = serverSlicedPage
-    ? filtered
-    : filtered.slice((currentPage - 1) * 24, currentPage * 24);
+  // Picks and budget steps look at every match, not only at the ones loaded here.
+  const picks: TopPick[] =
+    currentPage > 1
+      ? []
+      : !serverNow || !settled
+        ? decision.topPicks
+        : serverNow.decision.topPicks.flatMap((t) => {
+            const product = products.find((p) => p.id === t.productId);
+            const price =
+              product &&
+              knownPrice(
+                product.id,
+                offersByProduct.get(product.id) || [],
+                effectiveStore,
+                Date.now(),
+                true,
+              );
+            return product && price
+              ? [
+                  {
+                    slot: t.slot as TopPick['slot'],
+                    label: t.label,
+                    product,
+                    price,
+                    reason: t.reason,
+                  },
+                ]
+              : [];
+          });
+  const budgetChoices = (serverNow?.decision ?? decision).budgetExplorer;
   function Card({
     p,
     index = 0,
@@ -2140,7 +2215,7 @@ export default function Atlas({
                       : []),
                   ] as const
                 ).map((store) => {
-                  const count = store === 'all' ? storePool.length : storeCount(store);
+                  const count = store === 'all' ? storePoolCount : storeCount(store);
                   const empty = store !== 'all' && count === 0 && searchStore !== store;
                   return (
                     <button
@@ -2178,8 +2253,8 @@ export default function Atlas({
               budgetSteps={budgetSteps}
               budgetCount={budgetCount}
               brandOptions={brandOptions}
-              brandPoolCount={brandPool.length}
-              storePoolCount={storePool.length}
+              brandPoolCount={brandPoolCount}
+              storePoolCount={storePoolCount}
               storeCount={storeCount}
               resultSummary={(() => {
                 if (filtered.length > 0) {
@@ -2199,14 +2274,14 @@ export default function Atlas({
               })()}
               filtersActive={filtersActive}
               budgetBasis={budgetBasis}
-              phoneFilter={phoneFilter}
+              phoneFilter={phoneType || 'all'}
               includeInternational={includeInternational}
               dimUnit={dimUnit}
               mustFit={mustFit}
               hasDimension={Boolean(decision.dimension)}
               onNavigateFilter={navigateFilter}
               onClearFilters={clearFilters}
-              onPhoneFilterChange={setPhoneFilter}
+              onPhoneFilterChange={(next) => navigateFilter('type', next === 'all' ? '' : next)}
             />
             {searchText && !/^https?:\/\//i.test(searchText) && (
               <SearchIntelligence
@@ -2236,14 +2311,18 @@ export default function Atlas({
                 }}
               />
             )}
-            {!bloom && decision.budgetExplorer && decision.budgetExplorer.length > 1 && (
-              <BudgetExplorer
-                steps={decision.budgetExplorer}
-                activeBudgetPaise={decision.intent.maxPaise}
-                onSelectBudget={(rupees) => navigateFilter('max', String(rupees))}
-              />
-            )}
-            {!bloom && decision.topPicks.length > 0 && <AtlasPicks picks={decision.topPicks} />}
+            {!bloom &&
+              currentPage === 1 &&
+              intent.maxPaise != null &&
+              budgetChoices.length > 1 && (
+                <BudgetExplorer
+                  prices={pricePool}
+                  steps={budgetChoices}
+                  budgetPaise={intent.maxPaise}
+                  onSelectBudget={(rupees) => navigateFilter('max', String(rupees))}
+                />
+              )}
+            {!bloom && picks.length > 0 && <AtlasPicks picks={picks} />}
             {searchLoading && !bloom && !hasImmediateResults && (
               <div
                 className="skeleton-grid"
@@ -2352,6 +2431,15 @@ export default function Atlas({
                         </h3>
                         <p>{grp.description}</p>
                       </div>
+                      {grp.query && (
+                        <Link
+                          prefetch={false}
+                          className="outline-button"
+                          href={`/search?q=${encodeURIComponent(grp.query)}`}
+                        >
+                          See all <ArrowRight size={13} />
+                        </Link>
+                      )}
                       {grpIdx === 0 &&
                         (grp.id === 'near_spec' || grp.id === 'category_fallback') && (
                           <div className="nearest-actions">
@@ -2384,7 +2472,7 @@ export default function Atlas({
                   </div>
                 ))}
               </section>
-            ) : filtersActive && (brandPool.length || storePool.length) ? (
+            ) : filtersActive && (brandPoolCount || storePoolCount) ? (
               <div className="empty-state compact" role="status">
                 <h3>No results with these filters</h3>
                 <p>
@@ -2395,7 +2483,7 @@ export default function Atlas({
                   ]
                     .filter(Boolean)
                     .join(', ') || 'The current filters'}{' '}
-                  leave nothing from {brandPool.length || storePool.length} matching products.
+                  leave nothing from {brandPoolCount || storePoolCount} matching products.
                 </p>
                 <button type="button" className="clear-filters" onClick={clearFilters}>
                   Clear filters

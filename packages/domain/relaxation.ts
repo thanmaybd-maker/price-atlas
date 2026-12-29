@@ -26,8 +26,10 @@ import { disambiguationChipsFor, type DisambiguationPlan } from './synonyms';
 import {
   classifyPhoneFormFactor,
   findCheaperEquivalents,
+  matchesPhoneType,
   rankSearchResults,
   selectTopPicks,
+  type PhoneType,
   type RankedResultItem,
   type TopPick,
 } from './ranking';
@@ -48,6 +50,8 @@ export type SearchGroup = {
   label: string;
   description: string;
   items: (RankedResultItem & { badge?: string; subGroup?: string })[];
+  /** Opens the whole list where a group shows only its first few items. */
+  query?: string;
 };
 
 export type BudgetExplorerStep = {
@@ -277,6 +281,7 @@ export function resolveSearchDecision(input: {
   extraTextMatch?: (p: Product, text: string) => boolean;
   historyByProduct?: Map<string, Offer[]>;
   withFacets?: boolean;
+  phoneType?: PhoneType;
 }): SearchDecision {
   const now = input.now ?? Date.now();
   const interpreted = interpretQuery(input.rawQuery, {
@@ -317,7 +322,10 @@ export function resolveSearchDecision(input: {
   };
 
   const anyBrand = input.products.filter(
-    (p) => (!input.category || p.category === input.category) && !isExcluded(p),
+    (p) =>
+      (!input.category || p.category === input.category) &&
+      matchesPhoneType(p, input.phoneType) &&
+      !isExcluded(p),
   );
   const pool = anyBrand.filter((p) => !input.brand || sameBrand(p.brand, input.brand));
 

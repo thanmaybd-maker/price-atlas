@@ -83,6 +83,20 @@ export function hasPhraseMatch(title: string, query: string): boolean {
   return tNorm.includes(` ${phrase} `);
 }
 
+export const PHONE_TYPES = ['smartphone', 'feature-phone', '4g', 'dual-sim'] as const;
+export type PhoneType = (typeof PHONE_TYPES)[number];
+export const phoneTypeFrom = (raw: string | null | undefined): PhoneType | undefined =>
+  PHONE_TYPES.find((t) => t === raw);
+
+export function matchesPhoneType(p: Product, type: PhoneType | undefined): boolean {
+  if (!type) return true;
+  if (type === '4g')
+    return /\b4g\b/i.test(`${p.name} ${p.subtitle} ${p.attributes?.Connectivity || ''}`);
+  if (type === 'dual-sim')
+    return /\bdual\s*sim\b/i.test(`${p.name} ${p.subtitle} ${p.description}`);
+  return classifyPhoneFormFactor(p) === type;
+}
+
 export type BuyAdvice = {
   action: 'buy_now' | 'wait' | 'check_carefully';
   label: string;

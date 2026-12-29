@@ -5,6 +5,8 @@ import Atlas from '@/components/atlas';
 import { notFound } from 'next/navigation';
 import { catalogCard } from '../../../../packages/domain/catalog-card';
 import type { DimUnit } from '../../../../packages/domain/dimensions';
+import { maxPaiseFromUrl } from '../../../../packages/domain/budget-param';
+import { phoneTypeFrom } from '../../../../packages/domain/ranking';
 import { retailerComparisonQuery } from '../../../../packages/domain/retailer-comparison';
 export const dynamic = 'force-dynamic';
 
@@ -75,9 +77,7 @@ export default async function Page({
     const brand = firstParam(sp.brand) || undefined;
     const store = firstParam(sp.store) || 'all';
     const sort = firstParam(sp.sort) || undefined;
-    const maxRaw = firstParam(sp.max);
-    const maxPaiseOverride =
-      maxRaw === '0' ? null : maxRaw && Number(maxRaw) > 0 ? Number(maxRaw) : undefined;
+    const maxPaiseOverride = maxPaiseFromUrl(firstParam(sp.max));
     const unitRaw = firstParam(sp.unit);
     const unitOverride =
       unitRaw === 'ft' ||
@@ -106,6 +106,7 @@ export default async function Page({
       cursor,
       limit: 24,
       includeInternational,
+      phoneType: phoneTypeFrom(firstParam(sp.type)),
     });
     return (
       <Atlas

@@ -55,6 +55,7 @@ import { firecrawlProductSearch, flipkartSearch } from '../../../../../../packag
 import { applyIntent, parseQueryIntent } from '../../../../../../packages/domain/query-intent';
 import { resolveSearchDecision } from '../../../../../../packages/domain/relaxation';
 import { disambiguationChipsFor } from '../../../../../../packages/domain/synonyms';
+import { phoneTypeFrom } from '../../../../../../packages/domain/ranking';
 import { buildNearestQuery } from '../../../../../../packages/domain/nearest';
 import { type DimUnit } from '../../../../../../packages/domain/dimensions';
 import { fxReference } from '../../../../../../packages/providers/fx';
@@ -440,6 +441,7 @@ async function handler(req: NextRequest) {
           cursor,
           limit,
           includeInternational,
+          phoneType: phoneTypeFrom(req.nextUrl.searchParams.get('type')),
         });
 
         if (path[0] === 'suggestions') {

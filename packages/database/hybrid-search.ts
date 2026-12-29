@@ -4,7 +4,8 @@
 // deterministic JS cosine fallback otherwise). Never passes the full 9.5MB catalog to clients.
 import type { Category, Offer, Product, Store } from '../domain/index';
 import { retailers } from '../domain/retailer-registry';
-import { extractProductDimensions, type DimUnit } from '../domain/dimensions';
+import { compareDimensions, extractProductDimensions, type DimUnit } from '../domain/dimensions';
+import type { PhoneType } from '../domain/ranking';
 import { extractPhysicalMemory } from '../domain/specs';
 import { interpretQuery, type InterpretedQuery } from '../domain/query-interpreter';
 import {
@@ -632,6 +633,8 @@ export async function autocompleteCatalogServer(
 export type ServerSearchResult = {
   products: Product[];
   total: number;
+  /** Length of the first list, the one the pages count through. */
+  exactTotal: number;
   offers: Offer[];
   nextCursor: number | null;
   intent: SearchDecision['intent'];
@@ -642,6 +645,7 @@ export type ServerSearchResult = {
       id: SearchDecision['groups'][number]['id'];
       label: string;
       description: string;
+      query?: string;
       productIds: string[];
       badges: Record<string, string>;
       subGroups: Record<string, string>;
@@ -695,7 +699,53 @@ export type SearchServerParams = {
   cursor?: number;
   limit?: number;
   includeInternational?: boolean;
+  phoneType?: PhoneType;
 };
+
+/**
+ * "4 by 6" alone can be a table in feet or a photo frame in inches. Instead of an empty page,
+ * show the best measured few of each kind, under a heading that says which kind it is.
+ */
+async function choiceGroups(
+  decision: SearchDecision,
+  catalog: { products: Product[]; offers: Offer[] } | null,
+) {
+  const answers = await Promise.all(
+    (decision.disambiguation?.chips ?? []).map(async (chip) => {
+      const from =
+        catalog ?? (await queryIndexedCandidates(interpretQuery(chip.query), { limit: 80 }));
+      const answer = resolveSearchDecision({
+        products: from.products,
+        offers: from.offers,
+        rawQuery: chip.query,
+      });
+      const items = answer.groups
+        .filter((g) => g.id === 'exact' || g.id === 'near_spec')
+        .flatMap((g) => g.items)
+        .filter(({ p }) => {
+          const own = extractProductDimensions(p);
+          return Boolean(
+            answer.dimension &&
+            own &&
+            compareDimensions(answer.dimension, own).maxAxisDeltaRatio <= 0.35,
+          );
+        })
+        .slice(0, 4);
+      return { chip, items, offers: from.offers };
+    }),
+  );
+  const found = answers.filter((a) => a.items.length);
+  return {
+    groups: found.map(({ chip, items }): SearchDecision['groups'][number] => ({
+      id: 'alternative_types',
+      label: chip.label,
+      description: chip.reason,
+      query: chip.query,
+      items,
+    })),
+    offers: catalog ? [] : found.flatMap((a) => a.offers),
+  };
+}
 
 /** Counts for alternatives (nothing matched exactly): plain products per store and brand. */
 function alternativeFacets(
@@ -752,6 +802,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
     cur: cursor,
     lim: limit,
     intl: Boolean(params.includeInternational),
+    pt: params.phoneType || '',
     live: isLive,
   });
 
@@ -817,7 +868,17 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
     mustFit: params.mustFit,
     budgetBasis: params.budgetBasis,
     withFacets: true,
+    phoneType: params.phoneType,
   });
+  if (!decision.groups.length && decision.disambiguation?.blockExactOnAmbiguity) {
+    const choices = await choiceGroups(
+      decision,
+      isLive ? null : { products: candidateProducts, offers: candidateOffers },
+    );
+    decision.groups = choices.groups;
+    const known = new Set(candidateOffers.map((o) => o.id));
+    candidateOffers = [...candidateOffers, ...choices.offers.filter((o) => !known.has(o.id))];
+  }
 
   const allItems = decision.groups.flatMap((g) => g.items);
 
@@ -842,7 +903,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
   const pageProducts = [...basePage, ...extraGroupProducts];
   const pageIds = new Set(pageProducts.map((p) => p.id));
   // A pick can sit on a later page; its card needs the product and its offers here.
-  for (const { product } of decision.topPicks)
+  for (const { product } of cursor === 0 ? decision.topPicks : [])
     if (!pageIds.has(product.id)) {
       pageIds.add(product.id);
       pageProducts.push(product);
@@ -861,6 +922,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
   const result: ServerSearchResult = {
     products: pageProducts,
     total: uniqueOrdered.length,
+    exactTotal: decision.tier === 'exact' ? (decision.groups[0]?.items.length ?? 0) : 0,
     offers: scopedOffers,
     nextCursor: uniqueOrdered.length > cursor + limit ? cursor + limit : null,
     intent: decision.intent,
@@ -871,6 +933,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
         id: g.id,
         label: g.label,
         description: g.description,
+        ...(g.query ? { query: g.query } : {}),
         productIds: g.items.map((r) => r.p.id),
         badges: Object.fromEntries(g.items.filter((r) => r.badge).map((r) => [r.p.id, r.badge!])),
         subGroups: Object.fromEntries(
