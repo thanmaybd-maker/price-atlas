@@ -74,6 +74,9 @@ describe('a sister model comes after the model asked for', () => {
 describe('a book about a thing is not the thing', () => {
   it.each([
     ["David Busch's Nikon Z50 II Guide to Digital Photography", 'Nikon Z50 II', true],
+    ['Kindle Paperwhite: Complete User Guide', 'Kindle Paperwhite', true],
+    ['Nikon Z50 II - Das große Praxisbuch', 'Nikon Z50 II', true],
+    ['DJI Mini 4 Pro Guía del Usuario para Principiantes', 'DJI Mini 4 Pro', true],
     ['DJI Mini 4 Pro Benutzerhandbuch', 'DJI Mini 4 Pro', true],
     ['Instant Pot Duo Crisp Cookbook', 'Instant Pot Duo', true],
     ['Atomic Habits Workbook', 'Atomic Habits', true],

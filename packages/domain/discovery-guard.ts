@@ -68,16 +68,14 @@ export function isExtraFor(title: string, question: string): boolean {
 export function isBookAbout(title: string, question: string): boolean {
   if (/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question))
     return false;
+  const GUIDE_RE =
+    /guide|gu[ií]a|usuario|manual|manuel|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b|for\s+seniors|tips\s+and\s+tricks/i;
+  if (GUIDE_RE.test(title)) return true;
   const asked = normalizeQuery(question);
   const own = normalizeQuery(title.split(/[:([|]|\s[-–—]\s/)[0]);
   const bare = (text: string) => text.replace(/^(?:the|a|an)\s/, '');
   if (bare(own) === bare(asked)) return false;
-  return (
-    !bare(own).startsWith(`${bare(asked)} `) ||
-    /guide|manual|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b/i.test(
-      title,
-    )
-  );
+  return !bare(own).startsWith(`${bare(asked)} `);
 }
 
 /** Kinds whose names often leave the word out: "REDMI Note 14 5G", "HP 15s Core i5". */

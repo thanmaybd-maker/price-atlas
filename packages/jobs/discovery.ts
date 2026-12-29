@@ -541,7 +541,7 @@ async function askStores(
 async function readLink(
   url: string,
   data: LookupData,
-  options: { searchMore?: boolean; beforeNetwork?: () => Promise<void> },
+  options: { searchMore?: boolean; beforeNetwork?: () => Promise<void>; maxPaidCredits?: number },
 ) {
   const { store } = canonicalRetailUrl(url);
   data.asked = [store];
@@ -552,10 +552,11 @@ async function readLink(
     if (cached && !options.searchMore) data.productIds.push(cached.productId);
     else {
       await options.beforeNetwork?.();
-      const maximum = Math.max(
-        0,
-        Math.min(MAX_PAID_CREDITS_PER_REQUEST, Number(process.env.LOOKUP_MAX_CREDITS || 10)),
-      );
+      const configuredCap =
+        options.maxPaidCredits !== undefined
+          ? options.maxPaidCredits
+          : Number(process.env.LOOKUP_MAX_CREDITS || 10);
+      const maximum = Math.max(0, Math.min(MAX_PAID_CREDITS_PER_REQUEST, configuredCap));
       let credits = 0;
       const scraped = await fetchProductWithBudget(url, 30_000, (cost) => {
         if (credits + cost > maximum || !Number.isFinite(maximum)) return false;
@@ -601,6 +602,7 @@ export async function discoverProducts(
   options: {
     searchMore?: boolean;
     nearest?: boolean;
+    maxPaidCredits?: number;
     beforeNetwork?: () => Promise<void>;
     signal?: AbortSignal;
   } = {},
@@ -636,14 +638,36 @@ export async function discoverProducts(
   const found: Found = new Map();
   running.set(key, { data, found });
   try {
-    if (url) await readLink(url, data, options);
+    // Enforce rate limiting BEFORE calling Gemini (meantWords) or any external store.
+    if (options.beforeNetwork) {
+      try {
+        await options.beforeNetwork();
+      } catch (error) {
+        data.message =
+          error instanceof ScrapeError ? error.message : 'Fresh discovery is busy.';
+        await postgres()
+          .query('DELETE FROM atlas.search_cache WHERE query_key=$1', [key])
+          .catch(() => {});
+        const busyStores = url
+          ? [canonicalRetailUrl(url).store]
+          : plan?.store && plan.store !== 'all'
+            ? [plan.store]
+            : storesToAsk(plan?.category || 'other');
+        data.asked = busyStores;
+        for (const s of busyStores)
+          data.sources.push({ store: s, method: 'deferred', status: 'busy' });
+        return { ...view('complete', data, found, scope === 'all' ? undefined : scope), cached: false };
+      }
+    }
+    const innerOptions = { ...options, beforeNetwork: undefined };
+    if (url) await readLink(url, data, innerOptions);
     else {
       const words = nearest ? q : await meantWords(q);
       if (words !== q) {
         plan = planLookup(words, scope);
         data.meant = words;
       }
-      await askStores(words, plan!, data, found, options);
+      await askStores(words, plan!, data, found, innerOptions);
     }
     delete data.place;
     data.message = closingWords(data, plan);

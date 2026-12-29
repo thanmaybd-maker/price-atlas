@@ -15,9 +15,11 @@ import * as data from '@database/runtime';
 import {
   searchCatalogServer,
   autocompleteCatalogServer,
+  getCategoryCounts,
   invalidateSearchCache,
 } from '../../../../../../packages/database/hybrid-search';
 import { account, authClient, isAdmin, safeReturn } from '@/lib/auth';
+import { clientIp } from '@/lib/client-ip';
 import {
   importScraped,
   postgres,
@@ -126,9 +128,16 @@ async function handler(req: NextRequest) {
         process.env.APP_ORIGIN || `${req.nextUrl.protocol}//${req.headers.get('host')}`;
       if (origin && origin !== expectedOrigin)
         return json({ error: 'Cross-origin request rejected.', requestId }, 403);
+      if (
+        path[0] === 'discovery' &&
+        expectedOrigin.startsWith('https://') &&
+        !origin &&
+        req.headers.get('sec-fetch-site') !== 'same-origin'
+      )
+        return json({ error: 'Same-origin request required.', requestId }, 403);
       if (Number(req.headers.get('content-length') ?? 0) > 16384)
         return json({ error: 'Request too large.', requestId }, 413);
-      const key = user?.id || req.headers.get('x-forwarded-for') || 'local';
+      const key = user?.id || clientIp(req.headers);
       if (
         data.isLive() &&
         (await limited(`${path[0]}:${key}`, ['auth', 'imports'].includes(path[0]) ? 5 : 60))
@@ -190,6 +199,19 @@ async function handler(req: NextRequest) {
             nextAttemptAt: expansion.nextAttemptAt,
             lastError: expansion.last_error || null,
           },
+        });
+      }
+      if (path[0] === 'catalog' && path[1] === 'status') {
+        const [items, counts] = await Promise.all([data.catalog(), getCategoryCounts()]);
+        return json({
+          mode: data.dataMode(),
+          checkedAt: Date.now(),
+          products: items.length,
+          categories: Object.entries(categoryLabels).map(([id, name]) => ({
+            id,
+            name,
+            count: counts.find((row) => row.id === id)?.count || 0,
+          })),
         });
       }
       if (path[0] === 'discovery' && data.isLive()) {
@@ -258,24 +280,25 @@ async function handler(req: NextRequest) {
         });
       }
       if (path[0] === 'ai-discover') {
+        if (req.headers.get('sec-fetch-site') === 'cross-site')
+          return json({ error: 'Cross-origin request rejected.', requestId }, 403);
         const q = z.string().trim().min(2).max(200).parse(req.nextUrl.searchParams.get('q'));
         const cacheKey = q.toLowerCase();
         const cachedAi = aiDiscoverCache.get(cacheKey);
         if (cachedAi && cachedAi.expiresAt > Date.now()) {
           return json(cachedAi.data);
         }
+        const who = clientIp(req.headers);
         if (
           process.env.AGENT_RESEARCH_ENABLED === 'true' &&
           data.isLive() &&
           (await hasResearchWorkerHeartbeat().catch(() => false))
         ) {
           if (
-            req.headers.get('sec-fetch-site') === 'cross-site' ||
-            (req.headers.get('origin') &&
-              req.headers.get('origin') !== (process.env.APP_ORIGIN || req.nextUrl.origin))
+            req.headers.get('origin') &&
+            req.headers.get('origin') !== (process.env.APP_ORIGIN || req.nextUrl.origin)
           )
             return json({ error: 'Cross-origin request rejected.' }, 403);
-          const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
           return json(
             await requestAgentResearch(
               q,
@@ -286,8 +309,7 @@ async function handler(req: NextRequest) {
           );
         }
         if (process.env.REDIS_URL) {
-          const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-          if (await limited(`ai-discover:${who}`, 24).catch(() => false))
+          if (await limited(`ai-discover:${who}`, 8).catch(() => false))
             return json({
               provider: 'gemini',
               available: true,
@@ -297,16 +319,16 @@ async function handler(req: NextRequest) {
               reason: 'limited',
             });
         }
-        // Gemini (model knowledge, links may be stale) and Flipkart's live search page run
-        // together; live store results go first. Every link is verified on click before a
-        // price is saved.
+        // Only signed-in users trigger paid Firecrawl scraping from GET ai-discover;
+        // anonymous callers receive Gemini/cached suggestions while live store search
+        // runs through rate-limited POST /api/v1/discovery.
         const [found, live] = await Promise.all([
           discoverWithGemini(q),
-          flipkartSearch(q).catch(() => []),
+          user ? flipkartSearch(q).catch(() => []) : Promise.resolve([]),
         ]);
         let payload: Record<string, unknown> = found;
-        // Web results are worth showing with or without Gemini.
-        if (found.reason !== 'limited') {
+        // Web results are worth showing with or without Gemini (signed-in callers only for paid web search).
+        if (user && found.reason !== 'limited') {
           let extra = live;
           if (!found.candidates.length && !live.length)
             extra = (
@@ -377,7 +399,7 @@ async function handler(req: NextRequest) {
             impossibleSpec,
           });
         if (process.env.REDIS_URL) {
-          const who = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+          const who = clientIp(req.headers);
           if (await limited(`assist:${who}`, 20).catch(() => false))
             return json({
               provider: 'gemini',
@@ -630,16 +652,23 @@ async function handler(req: NextRequest) {
           nearest: z.boolean().default(false),
         })
         .parse(await req.json());
-      const key = user?.id || req.headers.get('x-forwarded-for') || 'local';
+      const key = user?.id || clientIp(req.headers);
+      const isDirectUrl = /^https?:\/\//i.test(body.query);
       const result = await discoverProducts(body.query, body.store, {
-        searchMore: body.searchMore,
+        searchMore: Boolean(user) && body.searchMore,
         nearest: body.nearest,
+        ...(user ? {} : { maxPaidCredits: 0 }),
         beforeNetwork: async () => {
-          // One hall shares one address, so a show day opens this door wider.
+          // One hall shares one address, so a show day opens this door wider via env.
           if (await limited(`discovery-fetch:${key}`, setting('ATLAS_SEARCHES_PER_MINUTE', 5, 240)))
             throw new ScrapeError(
               'rate_limited',
               'Fresh discovery is busy. Saved catalog results remain available; try again in a minute.',
+            );
+          if (!user && isDirectUrl && (await limited(`discovery-url:${key}`, 2)))
+            throw new ScrapeError(
+              'rate_limited',
+              'Too many direct link checks from this connection. Wait a minute or sign in.',
             );
         },
       });

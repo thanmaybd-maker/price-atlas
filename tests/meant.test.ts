@@ -31,7 +31,7 @@ describe('what a shopper meant', () => {
     );
     vi.useFakeTimers();
     const slow = meantWords('samsng galxy s25', { words, ask: () => new Promise(() => {}) });
-    await vi.advanceTimersByTimeAsync(2600);
+    await vi.advanceTimersByTimeAsync(4600);
     expect(await slow).toBe('samsung galaxy s25');
     vi.useRealTimers();
   });

@@ -5,7 +5,7 @@ import { postgres } from '../database/postgres';
 import { editDistance } from '../domain/search';
 import { amountsInFigures, assistQuery, geminiConfigured } from '../providers/gemini';
 
-const PATIENCE = 2500;
+const PATIENCE = 4500;
 const HOUR = 3600000;
 let known: { at: number; words: Promise<Map<string, number>> } | null = null;
 
