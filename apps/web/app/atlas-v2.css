@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700&family=Instrument+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
 /* Price Atlas v2: warm paper, Dose glass and plastic, a woodblock sea, a mechanical search flower.
    Loaded after globals.css: it re-themes shared tokens, then styles the new pieces. */
 :root {

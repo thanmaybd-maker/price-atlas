@@ -8,8 +8,10 @@ import {
 } from '@database/runtime';
 import { publicHomeSnapshot } from '@/lib/public-data';
 import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
+import { homeStory } from '../../../../packages/database/story';
+import { familyListings } from '../../../../packages/domain/model-family';
 import Atlas from '@/components/atlas';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { catalogCard } from '../../../../packages/domain/catalog-card';
 import type { DimUnit } from '../../../../packages/domain/dimensions';
 import { maxPaiseFromUrl } from '../../../../packages/domain/budget-param';
@@ -43,10 +45,23 @@ export default async function Page({
         limit: 24,
       }),
     ]);
+    // The cheapest listing of the same model at each other store brings its own history along.
+    const family = familyListings(
+      product,
+      [product, ...related.products],
+      [...productOffers, ...related.offers.filter((o) => o.productId !== product.id)],
+    );
+    const siblings = await Promise.all(
+      (family?.stores ?? [])
+        .filter((l) => l.product.id !== product.id)
+        .slice(0, 3)
+        .map((l) => history(l.product.id, 90)),
+    );
     return (
       <Atlas
         route={path}
         {...source}
+        initialSiblings={siblings.flat()}
         initialProducts={[product, ...related.products.filter((p) => p.id !== product.id)]}
         initialOffers={[
           ...productOffers,
@@ -152,6 +167,7 @@ export default async function Page({
     }
   }
 
+  if (!path.length && firstParam(sp.q)) redirect(`/search?q=${encodeURIComponent(firstParam(sp.q))}`);
   const snapshot = await publicHomeSnapshot();
   return (
     <Atlas
@@ -161,6 +177,7 @@ export default async function Page({
       initialOffers={snapshot.offers}
       initialHistory={[]}
       initialCategoryCounts={snapshot.categoryCounts}
+      initialStory={!path.length && source.mode !== 'demo' ? homeStory() : null}
     />
   );
 }

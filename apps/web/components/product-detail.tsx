@@ -1,204 +1,170 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Clock, Puzzle, Ruler, TrendingDown } from 'lucide-react';
 import { money, type Offer, type Product } from '@domain/index';
-import type { PriceInsight } from '../../../packages/domain/price-insight';
+import { shortName, variantFacts } from '../../../packages/domain/display-name';
 import { knownPrice, type KnownPrice } from '../../../packages/domain/query-intent';
-import { buyNowOrWait, findCheaperEquivalents } from '../../../packages/domain/ranking';
+import { findCheaperEquivalents } from '../../../packages/domain/ranking';
 import {
   compareDimensions,
   extractProductDimensions,
   parseDimensions,
   type DimUnit,
 } from '../../../packages/domain/dimensions';
+import { shortDate } from './price-map';
 
-type CompatibilityItem = {
+type Companion = {
   product: Product;
   score: number;
   reason: string;
+  /** "confirmed" names this model or its connector; "check" only shares the kind of plug. */
+  status?: 'confirmed' | 'check';
   offers: Offer[];
 };
 
-export function ProductDetailInsights({
+/** What a shopper asks next: does it fit, is there something like it for less, what goes with it. */
+export function ProductExtras({
   product,
   products,
   offers,
   headline,
-  insight,
 }: {
   product: Product;
   products: Product[];
   offers: Offer[];
   headline: (KnownPrice & { inStock: boolean }) | null;
-  insight: PriceInsight;
 }) {
-  const [spaceInput, setSpaceInput] = useState('');
-  const [spaceUnit, setSpaceUnit] = useState<DimUnit>('ft');
-  const [compatible, setCompatible] = useState<CompatibilityItem[]>([]);
-
-  const advice = buyNowOrWait(insight, headline);
-  const productDim = extractProductDimensions(product);
-
-  const offersByProduct = new Map<string, Offer[]>();
-  for (const o of offers) {
-    const list = offersByProduct.get(o.productId);
-    if (list) list.push(o);
-    else offersByProduct.set(o.productId, [o]);
-  }
-  const equivalents = headline
-    ? findCheaperEquivalents(product, headline.paise, products, offersByProduct, Date.now(), 4)
-    : [];
+  const [space, setSpace] = useState('');
+  const [unit, setUnit] = useState<DimUnit>('ft');
+  const [companions, setCompanions] = useState<Companion[]>([]);
+  const size = extractProductDimensions(product);
+  const similar = useMemo(() => {
+    if (!headline) return [];
+    const byProduct = new Map<string, Offer[]>();
+    for (const o of offers) {
+      const list = byProduct.get(o.productId);
+      if (list) list.push(o);
+      else byProduct.set(o.productId, [o]);
+    }
+    const seen = new Set<string>();
+    return findCheaperEquivalents(product, headline.paise, products, byProduct, Date.now(), 8)
+      .filter((e) => {
+        const name = shortName(e.product.name);
+        if (seen.has(name) || name === shortName(product.name)) return false;
+        seen.add(name);
+        return true;
+      })
+      .slice(0, 4);
+  }, [product, products, offers, headline]);
 
   useEffect(() => {
-    if (!['phones', 'tablets', 'laptops', 'furniture', 'tvs', 'audio'].includes(product.category)) {
+    if (!['phones', 'tablets', 'laptops', 'furniture', 'tvs', 'audio'].includes(product.category))
       return;
-    }
     const ctrl = new AbortController();
     fetch(`/api/v1/compatibility?productId=${encodeURIComponent(product.id)}`, {
       signal: ctrl.signal,
     })
       .then((r) => (r.ok ? r.json() : { matches: [] }))
       .then((d) => {
-        if (!ctrl.signal.aborted && Array.isArray(d.matches)) {
-          setCompatible(d.matches.slice(0, 4));
-        }
+        if (!ctrl.signal.aborted && Array.isArray(d.matches)) setCompanions(d.matches.slice(0, 4));
       })
+      // Accessories are an extra: without them the page is still complete.
       .catch(() => {});
     return () => ctrl.abort();
   }, [product.id, product.category]);
 
-  const parsedSpace = spaceInput.trim()
-    ? parseDimensions(spaceInput.trim(), { defaultUnit: spaceUnit })
-    : null;
-  const fitCheck =
-    parsedSpace && productDim
-      ? compareDimensions(parsedSpace, productDim, { mustFit: true })
-      : null;
+  const wanted = space.trim() ? parseDimensions(space.trim(), { defaultUnit: unit }) : null;
+  const fit = wanted && size ? compareDimensions(wanted, size, { mustFit: true }) : null;
+  const measurable = size || ['furniture', 'appliances', 'tvs'].includes(product.category);
+  if (!measurable && !similar.length && !companions.length) return null;
 
   return (
-    <div className="detail-intelligence-stack">
-      <div
-        className={`advice-banner advice-${advice.action}`}
-        role="region"
-        aria-label="Buy now or wait recommendation"
-      >
-        <div className="advice-head">
-          {advice.action === 'buy_now' ? (
-            <CheckCircle2 size={18} />
-          ) : advice.action === 'wait' ? (
-            <AlertTriangle size={18} />
-          ) : (
-            <Clock size={18} />
-          )}
-          <strong>{advice.label}</strong>
-        </div>
-        <p>{advice.reason}</p>
-        {insight.raisedBeforeDrop && (
-          <p className="discount-warning">
-            Discount Integrity Alert: listed price jumped {insight.raisedBeforeDrop.risePercent}% to{' '}
-            {money(insight.raisedBeforeDrop.peak)} recently before this discount.
-          </p>
-        )}
-      </div>
-
-      {(productDim ||
-        product.category === 'furniture' ||
-        product.category === 'appliances' ||
-        product.category === 'tvs') && (
-        <section className="fit-checker-panel" aria-label="Dimension fit checker">
-          <div className="fit-head">
-            <Ruler size={16} />
-            <strong>Dimension Fit Checker</strong>
-            {productDim ? (
-              <span className="muted small">
-                Listed item dimensions: {productDim.displayA} × {productDim.displayB}{' '}
-                {productDim.unit}
-              </span>
-            ) : (
-              <span className="muted small">Listed item dimensions not supplied by retailer</span>
-            )}
-          </div>
-          <div className="fit-controls">
-            <input
-              type="text"
-              value={spaceInput}
-              onChange={(e) => setSpaceInput(e.target.value)}
-              placeholder="Enter available space (e.g. 5 by 7)"
-              aria-label="Available space dimensions"
-            />
-            <select
-              value={spaceUnit}
-              onChange={(e) => setSpaceUnit(e.target.value as DimUnit)}
-              aria-label="Available space unit"
-            >
-              <option value="ft">feet (ft)</option>
-              <option value="in">inches (in)</option>
-              <option value="cm">cm</option>
-            </select>
-          </div>
-          {parsedSpace && !productDim && (
-            <p className="small muted">
-              Cannot confirm fit automatically because retailer omitted item measurements.
+    <div className="extras">
+      {measurable && (
+        <section className="chapter" aria-labelledby="fit-title">
+          <header>
+            <h2 id="fit-title">Does it fit?</h2>
+            <p>
+              {size
+                ? `It measures ${size.displayA} × ${size.displayB} ${size.unit}.`
+                : 'The store does not state its size, so we cannot tell.'}
             </p>
-          )}
-          {fitCheck && (
-            <p className={`fit-verdict ${fitCheck.fits ? 'fits' : 'no-fit'}`}>
-              {fitCheck.fits ? 'Fits your available space' : 'Exceeds available space'} —{' '}
-              {fitCheck.deltaLabel}
-            </p>
-          )}
-        </section>
-      )}
-
-      {equivalents.length > 0 && (
-        <section className="equivalents-panel" aria-label="Cheaper verified equivalents">
-          <div className="equiv-head">
-            <TrendingDown size={16} />
-            <strong>Cheaper Verified Equivalents</strong>
-          </div>
-          <div className="equiv-grid">
-            {equivalents.map((eq) => (
-              <Link
-                key={eq.product.id}
-                prefetch={false}
-                href={`/p/${eq.product.slug}`}
-                className="equiv-card"
+          </header>
+          {size && (
+            <div className="fit">
+              <input
+                value={space}
+                onChange={(e) => setSpace(e.target.value)}
+                placeholder="Your space, for example 5 by 7"
+                aria-label="Your space, two sides"
+              />
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as DimUnit)}
+                aria-label="Unit of your space"
               >
-                <strong>{eq.product.name}</strong>
-                <span>
-                  {money(eq.price.paise)} at {eq.price.store} · Save {money(eq.savingsPaise)}
-                </span>
-                <small>{eq.note}</small>
-              </Link>
-            ))}
-          </div>
+                <option value="ft">feet</option>
+                <option value="in">inches</option>
+                <option value="cm">cm</option>
+              </select>
+              {fit && (
+                <p role="status" className={fit.fits ? 'yes' : 'no'}>
+                  {fit.fits ? 'It fits.' : 'It does not fit.'} {fit.deltaLabel}
+                </p>
+              )}
+            </div>
+          )}
         </section>
       )}
-
-      {compatible.length > 0 && (
-        <section className="equivalents-panel" aria-label="Verified compatible accessories">
-          <div className="equiv-head">
-            <Puzzle size={16} />
-            <strong>Compatible Accessories &amp; Add-ons</strong>
-          </div>
-          <div className="equiv-grid">
-            {compatible.map((c) => {
-              const p = knownPrice(c.product.id, c.offers);
-              return (
-                <Link
-                  key={c.product.id}
-                  prefetch={false}
-                  href={`/p/${c.product.slug}`}
-                  className="equiv-card"
-                >
-                  <strong>{c.product.name}</strong>
-                  <span>{p ? `${money(p.paise)} at ${p.store}` : c.product.brand}</span>
-                  <small>{c.reason}</small>
+      {similar.length > 0 && (
+        <section className="chapter" aria-labelledby="similar-title">
+          <header>
+            <h2 id="similar-title">Similar, for less</h2>
+            <p>Different products with the same job. The note says what differs.</p>
+          </header>
+          <ul className="tiles">
+            {similar.map((e) => (
+              <li key={e.product.id}>
+                <Link prefetch={false} href={`/p/${e.product.slug}`}>
+                  <strong>{shortName(e.product.name)}</strong>
+                  <span>{variantFacts(e.product).slice(0, 2).join(', ')}</span>
+                  <b>{money(e.price.paise)}</b>
+                  <small>
+                    {e.price.store}, {shortDate(e.price.observedAt)}. {e.note}
+                  </small>
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {companions.length > 0 && (
+        <section className="chapter" aria-labelledby="with-title">
+          <header>
+            <h2 id="with-title">Goes with it</h2>
+            <p>
+              {companions.some((c) => c.status !== 'confirmed')
+                ? 'Where we could not confirm the match from the listing, it says so.'
+                : 'Each listing names this model or its connector.'}
+            </p>
+          </header>
+          <ul className="tiles">
+            {companions.map((c) => {
+              const price = knownPrice(c.product.id, c.offers);
+              return (
+                <li key={c.product.id}>
+                  <Link prefetch={false} href={`/p/${c.product.slug}`}>
+                    <strong>{shortName(c.product.name)}</strong>
+                    <b>{price ? money(price.paise) : 'No price right now'}</b>
+                    <small>
+                      {c.status === 'confirmed' ? 'Fits: ' : 'Check first: '}
+                      {c.reason}
+                    </small>
+                  </Link>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
       )}
     </div>

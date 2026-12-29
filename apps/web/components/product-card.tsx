@@ -1,20 +1,21 @@
 'use client';
 import Link from 'next/link';
-import { Bookmark, Check, Plus, TrendingDown } from 'lucide-react';
-import { money, rank, STORE_NAMES, type Offer, type Product } from '@domain/index';
-import { knownPrice } from '../../../packages/domain/query-intent';
-import { dedupeOffers, shownOffers } from '../../../packages/domain/offer-rules';
+import { Bookmark, Check, Plus } from 'lucide-react';
+import { money, rank, type Offer, type Product } from '@domain/index';
+import { shortName, variantFacts } from '../../../packages/domain/display-name';
 import { landedCost } from '../../../packages/domain/landed-cost';
-import { unitPrice } from '../../../packages/domain/unit-price';
+import { dedupeOffers, shownOffers } from '../../../packages/domain/offer-rules';
+import { knownPrice } from '../../../packages/domain/query-intent';
 import { otherRetailerListings } from '../../../packages/domain/retailer-comparison';
-import { ProductArt } from './product-art';
+import { unitPrice } from '../../../packages/domain/unit-price';
 import { FxNote, FxPrice } from './fx-note';
+import { shortDate } from './price-map';
+import { ProductArt } from './product-art';
 
 export function ProductCard({
   p,
   products,
   offers,
-  categoryLabel,
   effectiveStore,
   demo,
   index = 0,
@@ -39,196 +40,133 @@ export function ProductCard({
   onSave: (p: Product) => void;
   onToggleCompare: (id: string) => void;
 }) {
-  const po = dedupeOffers(
+  const mine = dedupeOffers(
     offers.filter(
       (o) => o.productId === p.id && (effectiveStore === 'all' || o.store === effectiveStore),
     ),
   );
-  const known = knownPrice(p.id, po);
-  const r = rank(po);
-  const itemRank = rank(po, Date.now(), 'item');
-  const lastObserved = shownOffers(po).sort((a, b) => b.observedAt - a.observedAt)[0];
-  const bestOffer = itemRank.offers[0] || r.offers[0] || lastObserved;
-  const lc = bestOffer ? landedCost(bestOffer, p.category) : null;
-  const activePrice =
-    known?.paise ??
-    lastObserved?.itemPrice ??
-    (p.basePrice && p.basePrice > 0 ? p.basePrice : null);
-  const per = !(p.attributes['Source price'] && !po.length)
-    ? unitPrice(p.name, p.attributes, activePrice, p.category)
-    : null;
-  const also = !demo
-    ? otherRetailerListings(p, products, offers)
+  const known = knownPrice(p.id, mine);
+  const current = rank(mine, Date.now(), 'item').offers;
+  const seen = shownOffers(mine).sort((a, b) => b.observedAt - a.observedAt)[0];
+  const offer = current[0] ?? seen;
+  const cost = offer ? landedCost(offer, p.category) : null;
+  const foreign = Boolean(p.attributes['Source price'] && !mine.length);
+  const currency = p.attributes['Source currency'];
+  const minor = Math.round(
+    Number(String(p.attributes['Source price'] ?? '').replace(/[^0-9.]/g, '')) * 100,
+  );
+  const paise = known?.paise ?? seen?.itemPrice ?? (p.basePrice && p.basePrice > 0 ? p.basePrice : null);
+  const per = foreign ? null : unitPrice(p.name, p.attributes, paise, p.category);
+  const also = demo
+    ? []
+    : otherRetailerListings(p, products, offers)
         .slice(0, 3)
-        .map((other) => ({
-          other,
-          price: knownPrice(other.id, offers, undefined, Date.now(), true),
-        }))
-        .filter(({ price }) => price && price.store)
-    : [];
+        .map((other) => ({ other, price: knownPrice(other.id, offers, undefined, Date.now(), true) }))
+        .filter(({ price }) => price?.store);
+  const where = known
+    ? known.fresh
+      ? `at ${known.store}, ${shortDate(known.observedAt)}`
+      : `seen ${shortDate(known.observedAt)} at ${known.store}`
+    : seen
+      ? `${seen.stock ? 'last seen' : 'sold out,'} ${shortDate(seen.observedAt)} at ${seen.store}`
+      : foreign
+        ? 'before shipping and import duty'
+        : paise
+          ? 'catalogue price, not checked'
+          : effectiveStore !== 'all'
+            ? `no recent price at ${effectiveStore}`
+            : 'no recent price';
+  const notes = (reasons ?? []).filter((r) => r.trim().toLowerCase() !== badge?.trim().toLowerCase());
+  const facts = variantFacts(p);
+  const spread = current.length >= 2 ? current[current.length - 1].itemPrice - current[0].itemPrice : 0;
 
   return (
-    <article className="product-card" style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}>
-      <div className="card-art">
+    <article className="product-card">
+      <div className="card-pic">
         <Link prefetch={false} href={`/p/${p.slug}`} tabIndex={-1} aria-hidden="true">
           <ProductArt product={p} eager={index < 8} />
         </Link>
-        <span className="card-category">{categoryLabel}</span>
         <button
-          className={`save-icon ${saved ? 'selected' : ''}`}
+          type="button"
+          className="card-save"
+          aria-pressed={saved}
           aria-label={`${saved ? 'Unsave' : 'Save'} ${p.name}`}
           onClick={() => onSave(p)}
         >
-          <Bookmark size={18} fill={saved ? 'currentColor' : 'none'} />
+          <Bookmark size={19} fill={saved ? 'currentColor' : 'none'} />
         </button>
       </div>
-      <div className="card-body">
-        {badge && <span className="near-match-badge">{badge}</span>}
-        {(() => {
-          const visibleReasons = (reasons || []).filter(
-            (r) => !badge || r.trim().toLowerCase() !== badge.trim().toLowerCase(),
-          );
-          if (!visibleReasons.length) return null;
-          return (
-            <div className="match-reasons-row" title={visibleReasons.join(' · ')}>
-              {visibleReasons.slice(0, 2).map((reason) => (
-                <span key={reason} className="match-reason-tag">
-                  {reason}
-                </span>
-              ))}
-            </div>
-          );
-        })()}
-        <p className="eyebrow brand">{p.brand}</p>
-        <Link prefetch={false} className="product-name" href={`/p/${p.slug}`}>
-          {p.name}
+      <div className="card-words">
+        {badge && <span className="card-badge">{badge}</span>}
+        <Link prefetch={false} className="product-name" href={`/p/${p.slug}`} title={p.name}>
+          {shortName(p.name)}
         </Link>
-        <p className="variant">{p.subtitle}</p>
-        <div className="card-price-row">
-          <div>
-            <span className="tiny-label">
-              {known
-                ? `${effectiveStore !== 'all' ? `${effectiveStore} · ` : itemRank.offers.length > 1 ? 'Lowest of ' + itemRank.offers.length + ' · ' : ''}${
-                    known.fresh
-                      ? 'item price'
-                      : `last checked ${new Date(known.observedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}`
-                  }`
-                : lastObserved
-                  ? `Last observed · ${new Date(lastObserved.observedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`
-                  : p.attributes['Source price']
-                    ? 'Source price · shipping/import fees extra'
-                    : p.basePrice && p.basePrice > 0
-                      ? effectiveStore !== 'all'
-                        ? `${effectiveStore} · catalog price`
-                        : 'Catalog base price'
-                      : effectiveStore !== 'all'
-                        ? `No recent ${effectiveStore} price`
-                        : 'No recent price'}
-            </span>
-            <strong className="card-price">
-              {p.attributes['Source price'] &&
-              !po.length &&
-              p.attributes['Source currency'] &&
-              p.attributes['Source currency'] !== 'INR' ? (
-                <FxPrice
-                  minor={Math.round(
-                    Number(String(p.attributes['Source price']).replace(/[^0-9.]/g, '')) * 100,
-                  )}
-                  currency={p.attributes['Source currency']}
-                  fallback={p.attributes['Source price']}
-                />
-              ) : p.attributes['Source price'] && !po.length ? (
-                p.attributes['Source price']
-              ) : (
-                money(activePrice)
-              )}
-            </strong>
-            {lc && bestOffer && (
-              <span className="card-delivery-note">
-                {lc.deliveryPaise !== null
-                  ? lc.deliveryPaise === 0
-                    ? `Delivered ${money(lc.totalPaise)} · Free delivery`
-                    : `Delivered ${money(lc.totalPaise)} (+${money(lc.deliveryPaise)} ship)`
-                  : 'Delivery unconfirmed — check retailer'}
-              </span>
+        {(facts.length > 0 || p.brand) && (
+          <p className="card-facts">{facts.length ? facts.join(', ') : p.brand}</p>
+        )}
+        <p className="card-money">
+          <strong className="card-price">
+            {foreign && currency && currency !== 'INR' ? (
+              <FxPrice minor={minor} currency={currency} fallback={p.attributes['Source price']} />
+            ) : foreign ? (
+              p.attributes['Source price']
+            ) : (
+              money(paise)
             )}
-            {per && (
-              <span className="unit-price">
-                {money(per.paise)} / {per.per}
-              </span>
-            )}
-            {p.attributes['Source price'] &&
-              !po.length &&
-              p.attributes['Source currency'] &&
-              p.attributes['Source currency'] !== 'INR' && (
-                <FxNote
-                  minor={Math.round(
-                    Number(String(p.attributes['Source price']).replace(/[^0-9.]/g, '')) * 100,
-                  )}
-                  currency={p.attributes['Source currency']}
-                />
-              )}
-          </div>
-          <span className="micro-trend">
-            <TrendingDown size={22} />
-          </span>
-        </div>
-        {itemRank.offers.length >= 2 && (
-          <div className="card-store-strip" aria-label="Verified store prices">
-            {itemRank.offers.slice(0, 3).map((o) => (
-              <span key={o.id} className="card-store-pill">
-                <strong>{o.store}</strong> {money(o.itemPrice)}
+          </strong>
+          <span>{where}</span>
+          {foreign && currency && currency !== 'INR' && <FxNote minor={minor} currency={currency} />}
+        </p>
+        {(cost || per) && (
+          <p className="card-small">
+            {[
+              cost
+                ? cost.deliveryPaise === null
+                  ? 'delivery fee at checkout'
+                  : cost.deliveryPaise === 0
+                    ? 'free delivery'
+                    : `${money(cost.totalPaise)} with delivery`
+                : '',
+              per ? `${money(per.paise)} per ${per.per}` : '',
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+        )}
+        {current.length >= 2 && (
+          <p className="card-stores">
+            {current.slice(1, 3).map((o) => (
+              <span key={o.id}>
+                {o.store} {money(o.itemPrice)}
               </span>
             ))}
-            {itemRank.offers[itemRank.offers.length - 1].itemPrice - itemRank.offers[0].itemPrice >=
-              10000 && (
-              <span className="card-save-pill">
-                Save{' '}
-                {money(
-                  itemRank.offers[itemRank.offers.length - 1].itemPrice -
-                    itemRank.offers[0].itemPrice,
-                )}
-              </span>
-            )}
-          </div>
+            {spread >= 10_000 && <b>{money(spread)} apart</b>}
+          </p>
         )}
         {also.length > 0 && (
-          <p className="card-also">
-            Also at{' '}
+          <p className="card-small">
+            Similar listing{also.length > 1 ? 's' : ''}:{' '}
             {also.map(({ other, price }, i) => (
               <span key={other.id}>
-                {i > 0 && ' · '}
+                {i > 0 && ', '}
                 <Link prefetch={false} href={`/p/${other.slug}`}>
                   {price!.store} {money(price!.paise)}
                 </Link>
               </span>
-            ))}{' '}
-            <em>similar listing{also.length === 1 ? '' : 's'}</em>
+            ))}
           </p>
         )}
-        <div className="card-bottom">
-          <span>
-            <i className="store-dot" />{' '}
-            {(() => {
-              const n = Math.max(r.offers.length, itemRank.offers.length);
-              if (n > 0) return `${n} available offer${n === 1 ? '' : 's'}`;
-              if (known?.store) return `Last checked · ${known.store}`;
-              if (lastObserved?.store) return `Last observed · ${lastObserved.store}`;
-              if (po.length > 0)
-                return `${po.length} retailer listing${po.length === 1 ? '' : 's'}`;
-              return 'No current offer';
-            })()}
-          </span>
-          <button
-            className={compared ? 'compare-button active' : 'compare-button'}
-            onClick={() => onToggleCompare(p.id)}
-            aria-label={`${compared ? 'Remove' : 'Add'} ${p.name} ${compared ? 'from' : 'to'} comparison`}
-          >
-            {compared ? <Check size={14} /> : <Plus size={14} />} Compare
-          </button>
-        </div>
+        {notes.length > 0 && <p className="card-notes">{notes.slice(0, 2).join('. ')}</p>}
+        <button
+          type="button"
+          className="card-compare"
+          aria-pressed={compared}
+          onClick={() => onToggleCompare(p.id)}
+          aria-label={`${compared ? 'Remove' : 'Add'} ${p.name} ${compared ? 'from' : 'to'} comparison`}
+        >
+          {compared ? <Check size={16} /> : <Plus size={16} />} Compare
+        </button>
       </div>
     </article>
   );
 }
-void STORE_NAMES;

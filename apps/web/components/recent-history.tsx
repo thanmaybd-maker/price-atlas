@@ -1,14 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { shortName } from '../../../packages/domain/display-name';
 type Recent = { label: string; href: string };
 const KEY = 'price_atlas_recent_v1';
 export function RecentHistory({
   query,
   product,
+  show = true,
 }: {
   query: string;
   product?: { name: string; slug: string };
+  /** Every page adds to the list; only the search page offers it. */
+  show?: boolean;
 }) {
   const [items, setItems] = useState<Recent[]>([]);
   useEffect(() => {
@@ -25,7 +29,7 @@ export function RecentHistory({
             .slice(0, 8)
         : [];
       const entry = product
-        ? { label: product.name, href: `/p/${encodeURIComponent(product.slug)}` }
+        ? { label: shortName(product.name), href: `/p/${encodeURIComponent(product.slug)}` }
         : query.trim().length >= 2
           ? { label: query, href: `/search?q=${encodeURIComponent(query)}` }
           : null;
@@ -38,10 +42,10 @@ export function RecentHistory({
       /* Storage may be disabled in private classroom browsers. */
     }
   }, [query, product?.slug, product?.name]);
-  if (!items.length) return null;
+  if (!show || !items.length) return null;
   return (
-    <details className="page-width">
-      <summary>Recent searches & viewed products</summary>
+    <details className="page-width recent">
+      <summary>What you looked at last</summary>
       <ul>
         {items.map((item) => (
           <li key={item.href}>

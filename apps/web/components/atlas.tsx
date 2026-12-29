@@ -9,25 +9,19 @@ import {
   Search,
   Bookmark,
   Bell,
-  ChevronDown,
   Check,
   Plus,
   X,
-  SlidersHorizontal,
   Smartphone,
   Laptop,
   Headphones,
   Tablet,
   Monitor,
   ShieldCheck,
-  TrendingDown,
   Link2,
   LayoutGrid,
   LogOut,
   Settings,
-  ExternalLink,
-  Activity,
-  CheckCheck,
   Menu,
   Sparkles,
   Droplets,
@@ -48,7 +42,6 @@ import {
 import {
   money,
   rank,
-  total,
   eligible,
   STORE_NAMES,
   type Product,
@@ -56,38 +49,25 @@ import {
   type Rule,
   type Category,
 } from '@domain/index';
-import { landedCost } from '../../../packages/domain/landed-cost';
 import { retailerSearchHint } from '../../../packages/domain/retailer-search-hint';
 import { ProductArt } from './product-art';
-import { PriceChart } from './chart';
 import { LiveLogin } from './live-login';
 import { Operations } from './operations';
 import { Mfa } from './mfa';
 import { TelegramSettings } from './telegram-settings';
 import { DiscordSettings } from './discord-settings';
-import { RingHero } from './ring-hero';
 import { SearchFlower } from './search-flower';
-import { WeekLedger } from './week-ledger';
-import dynamic from 'next/dynamic';
-import { TidesWorld } from './tides-world';
 import { CategoriesBoard } from './categories-board';
-// The home "worlds" sit below the fold; loading them after the page is interactive keeps the
-// search box responsive on first paint.
-const HomeWorlds = dynamic(() => import('./home-worlds').then((m) => m.HomeWorlds), {
-  ssr: false,
-});
+import { shortName } from '../../../packages/domain/display-name';
+import { HomeStoryPage } from './home-story';
+import { ProductPage } from './product-page';
 import { RecentHistory } from './recent-history';
 import { matchesQuery, normalizeQuery } from '../../../packages/domain/search';
 import { retailers } from '../../../packages/domain/retailers';
-import { variantLabel } from '../../../packages/domain/variant-guard';
 import type { SearchCandidate } from '../../../packages/providers/search';
-import { historyEvidence } from '../../../packages/domain/evidence';
 import { localState, sessionState } from '../lib/browser-storage';
 import { visiblePoll } from '../lib/visible-poll';
 import { fetchJson } from '../lib/fetch-json';
-import type { PinDraft } from './home-worlds';
-import { historyCoverage } from '../../../packages/domain/history-coverage';
-import { OfferEvidence } from './offer-evidence';
 import { RetailerOutcomes } from './retailer-outcomes';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
 import { discoveryConflict } from '../../../packages/domain/discovery-guard';
@@ -95,7 +75,6 @@ import {
   otherRetailerListings,
   retailerComparisonQuery,
 } from '../../../packages/domain/retailer-comparison';
-import { nativeMoney } from '../../../packages/providers/fx';
 import { retailerSearchUrl } from '../../../packages/domain/retailers';
 import {
   applyIntent,
@@ -113,18 +92,14 @@ import {
   nearestStoresFor,
   type NearestMatch,
 } from '../../../packages/domain/nearest';
-import { priceInsight } from '../../../packages/domain/price-insight';
 import {
   alertSent,
   dedupeOffers,
+  matchingRule,
   mergeOffers,
   ruleNow,
-  shownOffers,
 } from '../../../packages/domain/offer-rules';
-import { publicSpecs } from '../../../packages/domain/specs';
-import { unitPrice } from '../../../packages/domain/unit-price';
-import { categoryRegistry } from '../../../packages/matching/index';
-import { FxNote, FxPrice } from './fx-note';
+import { FxNote } from './fx-note';
 import { GeminiBadge, GeminiFinds } from './gemini-finds';
 import { SearchIntelligence } from './search-intelligence';
 import { AtlasPicks } from './atlas-picks';
@@ -133,7 +108,6 @@ import { BudgetExplorer } from './budget-explorer';
 import { ProductCard } from './product-card';
 import { FilterSidebar } from './filter-sidebar';
 import { CompareTray, CompareToolsBar } from './compare-tray';
-import { ProductDetailInsights } from './product-detail';
 import { SavedSearchesPanel } from './saved-searches';
 import { RetailerCoverage } from './retailer-coverage';
 import { matchesPhoneType, phoneTypeFrom, type TopPick } from '../../../packages/domain/ranking';
@@ -217,62 +191,8 @@ async function api(path: string, method = 'GET', body?: unknown, headers?: Recor
     method === 'GET' ? 15000 : 30000,
   );
 }
-function relative(at: number) {
-  const mins = Math.floor((Date.now() - at) / 60000);
-  return mins < 1
-    ? 'Just checked'
-    : mins < 60
-      ? `Checked ${mins}m ago`
-      : mins < 2880
-        ? `Checked ${Math.floor(mins / 60)}h ago`
-        : `Checked ${Math.floor(mins / 1440)} days ago`;
-}
-/** Item price, GST inside it, delivery and the estimated checkout total. */
-function LandedLine({
-  offer,
-  category,
-  wide = false,
-}: {
-  offer: Offer;
-  category: Product['category'];
-  wide?: boolean;
-}) {
-  const c = landedCost(offer, category);
-  return (
-    <span className={wide ? 'landed landed-wide' : 'landed'}>
-      <span>
-        {c.gstRate
-          ? `Includes ≈${money(c.gstPaise)} GST (${c.gstRate}%)`
-          : 'No GST on this category'}
-      </span>
-      <span title={c.deliveryNote}>
-        {c.deliveryPaise === null
-          ? 'Delivery unconfirmed — check retailer'
-          : c.deliveryPaise === 0
-            ? 'Free delivery'
-            : `+ ${money(c.deliveryPaise)} delivery`}
-        {offer.charges > 0 ? ` · + ${money(offer.charges)} store fees` : ''}
-      </span>
-      {c.totalPaise !== null && <strong>You pay ≈ {money(c.totalPaise)}</strong>}
-    </span>
-  );
-}
-// Pipeline bookkeeping kept on the product for evidence, not shopper-facing specs.
-const HIDDEN_SPECS = new Set([
-  'Checked at',
-  'Product URL',
-  'Fetch method',
-  'Base product ID',
-  'Verification status',
-  'Delivery note',
-  'Source category',
-  'Retailer',
-  'Availability',
-  'Source currency',
-  'Parser version',
-  'Extraction method',
-]);
 import type { ServerSearchResult } from '../../../packages/database/hybrid-search';
+import type { HomeStory } from '../../../packages/database/story';
 
 export default function Atlas({
   route,
@@ -284,6 +204,8 @@ export default function Atlas({
   initialSearch = null,
   initialCategoryCounts = [],
   initialShortlist = null,
+  initialStory = null,
+  initialSiblings = [],
 }: {
   route: string[];
   mode?: 'demo' | 'live' | 'recorded';
@@ -294,6 +216,10 @@ export default function Atlas({
   initialHistory: Offer[];
   initialSearch?: ServerSearchResult | null;
   initialCategoryCounts?: { id: string; count: number }[];
+  /** What the home page tells: computed from recorded prices on the server. */
+  initialStory?: HomeStory | null;
+  /** Recorded prices of other listings of the same model, for the product page. */
+  initialSiblings?: Offer[];
   initialShortlist?: {
     id: string;
     title: string;
@@ -330,6 +256,7 @@ export default function Atlas({
   const [extraProducts, setExtraProducts] = useState<Product[]>([]);
   const [extraOffers, setExtraOffers] = useState<Offer[]>([]);
   const hydratedIdsRef = useRef<Set<string>>(new Set());
+  const [hydrateTry, setHydrateTry] = useState(0);
   const [serverSearch, setServerSearch] = useState<ServerSearchResult | null>(initialSearch);
   const [searchLoading, setSearchLoading] = useState(false);
   const [visualMatches, setVisualMatches] = useState<{ hint: string; items: Product[] } | null>(
@@ -338,7 +265,6 @@ export default function Atlas({
   const [session, setSession] = useState<Session>(empty);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [themeReady, setThemeReady] = useState(false);
-  const [pinDraft, setPinDraft] = useState<PinDraft>();
   const [query, setQuery] = useState(params.get('q') || '');
   const [toast, setToast] = useState('');
   const [auth, setAuth] = useState(false);
@@ -354,12 +280,6 @@ export default function Atlas({
   }>({ query: '', busy: false, ids: [], message: '', candidates: [] });
   const [compare, setCompare] = useState<string[]>([]);
   const [history, setHistory] = useState(initialHistory);
-  const [range, setRange] = useState(
-    [7, 30, 90].includes(Number(params.get('days'))) ? Number(params.get('days')) : 30,
-  );
-  const [historyBasis, setHistoryBasis] = useState<'item' | 'delivered'>(
-    params.get('basis') === 'delivered' ? 'delivered' : 'item',
-  );
   const [adminError, setAdminError] = useState('');
   const [admin, setAdmin] = useState<Admin | null>(null);
   const [menu, setMenu] = useState(false);
@@ -693,7 +613,11 @@ export default function Atlas({
   }, [demo, page, searchText, lookup.busy, lookup.query]);
   // Product page: look up the same product at the other stores in the background, so their
   // prices can sit next to this one. They stay separate listings until the variant matches.
-  const [compareLookup, setCompareLookup] = useState({ id: '', busy: false });
+  const [compareLookup, setCompareLookup] = useState<{
+    id: string;
+    busy: boolean;
+    sources: LookupSource[];
+  }>({ id: '', busy: false, sources: [] });
   useEffect(() => {
     if (offline || page !== 'p' || !current) return;
     if (otherRetailerListings(current, products, offers).length >= 2) return;
@@ -702,7 +626,7 @@ export default function Atlas({
     const id = current.id;
     let active = true;
     const controller = new AbortController();
-    setCompareLookup({ id, busy: true });
+    setCompareLookup({ id, busy: true, sources: [] });
     void (async () => {
       const response = await fetch('/api/v1/discovery', {
         method: 'POST',
@@ -730,9 +654,9 @@ export default function Atlas({
         ]);
         setOffers((prior) => mergeOffers(prior, incoming));
       }
-      setCompareLookup({ id, busy: false });
+      setCompareLookup({ id, busy: false, sources: result.sources || [] });
     })().catch(() => {
-      if (active) setCompareLookup({ id, busy: false });
+      if (active) setCompareLookup({ id, busy: false, sources: [] });
     });
     return () => {
       active = false;
@@ -880,22 +804,14 @@ export default function Atlas({
               } catch {}
             }
             if (product) {
-              const draft = {
-                productId: product.id,
-                target: Math.round(Number(intent.target) * 100),
-                store: intent.scope || 'all',
-                basis: intent.basis || 'item',
-                id: intent.id,
-              } as PinDraft;
-              setPinDraft(draft);
-              router.push(`/?pin=${encodeURIComponent(product.id)}#targets`);
+              if (route[0] !== 'p') router.push(`/p/${product.slug}#price-map`);
               if (intent.type === 'pin')
                 await commitPin(
                   product,
                   Number(intent.target),
-                  draft.store!,
-                  draft.basis!,
-                  draft.id,
+                  intent.scope || 'all',
+                  intent.basis === 'delivered' ? 'delivered' : 'item',
+                  intent.id,
                 );
             }
           } else if (intent.type === 'import') {
@@ -1050,8 +966,6 @@ export default function Atlas({
       setQuery(params.get('q') || '');
     }
     prevParamsRef.current = nextStr;
-    setRange([7, 30, 90].includes(Number(params.get('days'))) ? Number(params.get('days')) : 30);
-    setHistoryBasis(params.get('basis') === 'delivered' ? 'delivered' : 'item');
     setMenu(false);
   }, [params]);
   useEffect(() => {
@@ -1137,11 +1051,15 @@ export default function Atlas({
           setExtraOffers((prev) => mergeOffers(prev, incomingO));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        for (const id of missing) hydratedIdsRef.current.delete(id);
+        if (active && hydrateTry < 4)
+          setTimeout(() => active && setHydrateTry((n) => n + 1), 1500 * 2 ** hydrateTry);
+      });
     return () => {
       active = false;
     };
-  }, [neededHydrateKey, products, extraProducts]);
+  }, [neededHydrateKey, products, extraProducts, hydrateTry]);
   useEffect(() => {
     if (!(auth || reportProduct)) return;
     const previous = document.activeElement as HTMLElement;
@@ -1235,13 +1153,7 @@ export default function Atlas({
     );
   }
   function openTarget(p: Product, rule?: Rule) {
-    setPinDraft({
-      productId: p.id,
-      ...(rule ? { id: rule.id, target: rule.target, store: rule.store, basis: rule.basis } : {}),
-    });
-    router.push(
-      `/?pin=${encodeURIComponent(p.id)}${rule ? `&rule=${encodeURIComponent(rule.id)}` : ''}#targets`,
-    );
+    router.push(`/p/${p.slug}${rule ? `?rule=${encodeURIComponent(rule.id)}` : ''}#price-map`);
   }
   async function commitPin(
     p: Product,
@@ -1250,10 +1162,12 @@ export default function Atlas({
     priceBasis: 'delivered' | 'item',
     requestedRuleId?: string,
   ) {
-    // Pinning the same product and store again updates that target instead of stacking a copy.
-    const ruleId =
-      requestedRuleId ||
-      session.rules.find((rule) => rule.productId === p.id && rule.store === store)?.id;
+    // Same product, store and price basis: that target changes. Anything else is a new one,
+    // so asking for the delivered price never overwrites an item-price target.
+    const existing =
+      session.rules.find((rule) => rule.id === requestedRuleId) ??
+      matchingRule(session.rules, { productId: p.id, store, basis: priceBasis });
+    const ruleId = existing?.id;
     const result = await api('rules', ruleId ? 'PATCH' : 'POST', {
       ...(ruleId ? { id: ruleId } : {}),
       productId: p.id,
@@ -1261,7 +1175,7 @@ export default function Atlas({
       store,
       basis: priceBasis,
       operator: 'lte',
-      enabled: true,
+      enabled: existing?.enabled ?? true,
     });
     setSession((prior) => ({
       ...prior,
@@ -1271,7 +1185,6 @@ export default function Atlas({
         : [...prior.watches, { id: p.id, product_id: p.id, collection: 'My shortlist' }],
     }));
     sessionState.removeItem('atlas-pending-intent');
-    setPinDraft(undefined);
     const c = result.check as
       | {
           checked: boolean;
@@ -1283,8 +1196,12 @@ export default function Atlas({
       | undefined;
     const target = Math.round(rupees * 100);
     notify(
-      !c
-        ? 'Target pinned. We check it every hour.'
+      !result.rule.enabled
+        ? 'Changed. This one is still paused.'
+        : !c
+          ? offline
+            ? 'Kept on this device. This copy asks no store, so it can only judge recorded prices.'
+            : 'We check it every hour and tell you once.'
         : c.alerted
           ? `Live check: ${money(c.price)} at ${c.store}. Target met, alert sent to your channels.`
           : !c.checked && c.price == null
@@ -1883,7 +1800,6 @@ export default function Atlas({
     'Dell India',
   ] as const;
   const countForCat = (id: Category) => initialCategoryCounts.find((c) => c.id === id)?.count ?? 0;
-  const heroProduct = products[0];
   return (
     <>
       <div className="demo-bar">
@@ -1975,18 +1891,23 @@ export default function Atlas({
         </div>
       </header>
       <main id="main-content">
-        {!demo && <RecentHistory query={searchText} product={page === 'p' ? current : undefined} />}
+        {!demo && (
+          <RecentHistory
+            query={searchText}
+            product={page === 'p' ? current : undefined}
+            show={page === 'search' && !searchText}
+          />
+        )}
         {page === 'home' ? (
-          <>
-            <section className="v2-hero page-width">
-              <div className="v2-copy">
-                <h1>
-                  The right product. <span>The better price.</span>
-                </h1>
-                <p className="v2-lede">
-                  Describe what you want, discover real alternatives, compare across{' '}
-                  {STORE_NAMES.length} retailers, and verify when to buy.
-                </p>
+          <HomeStoryPage
+            story={initialStory}
+            note={
+              offline
+                ? sourceNote
+                : 'Name searches are free. A pasted product link may use a paid check, at most ten credits.'
+            }
+            hero={
+              <>
                 <SearchBar
                   hero
                   query={query}
@@ -1998,149 +1919,35 @@ export default function Atlas({
                     router.push(`/search?q=${encodeURIComponent(hint)}`);
                   }}
                 />
-                <div className="v2-stores" role="group" aria-label="Retailer scope">
-                  {homeFeaturedStores.map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      className={`v2-store${heroStore === st ? ' on' : ''}`}
-                      aria-pressed={heroStore === st}
-                      onClick={() => setHeroStore(st)}
-                    >
-                      {st === 'all' ? 'All' : st === 'Amazon' ? 'Amazon.in' : st}
-                    </button>
-                  ))}
-                  <Link prefetch={false} href="/help#retailers" className="v2-store">
-                    +{STORE_NAMES.length - (homeFeaturedStores.length - 1)} more
-                  </Link>
-                </div>
-                <p className="v2-hint">
-                  {offline
-                    ? sourceNote
-                    : 'Name searches are free. A pasted product link may use a paid check, capped at ten credits.'}
-                </p>
-              </div>
-              <div className="v2-art">
-                <RingHero theme={theme} />
-              </div>
-            </section>
-            <section className="v2-cats page-width" aria-labelledby="v2-cats-title">
-              <div className="v2-cats-head">
-                <h2 id="v2-cats-title">Shop by category</h2>
-                <Link prefetch={false} href="/categories">
-                  See every category
-                </Link>
-              </div>
-              <div className="v2-cat-grid">
-                {categories.map((c) => {
-                  const cnt = countForCat(c.id);
-                  return (
-                    <Link prefetch={false} className="v2-cat" key={c.id} href={`/category/${c.id}`}>
-                      <c.icon size={30} strokeWidth={1.8} />
-                      <span>
-                        {c.name}
-                        {cnt > 0 && (
-                          <small className="cat-count"> · {cnt.toLocaleString('en-IN')}</small>
-                        )}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-            <HomeWorlds
-              products={products}
-              offers={offers}
-              watches={session.watches}
-              rules={session.rules}
-              notifications={session.notifications}
-              emailAvailable={Boolean(session.delivery?.emailAvailable)}
-              onSave={save}
-              onPin={pinTarget}
-              onRemoveTarget={(id) =>
-                perform(async () => {
-                  await api(`rules/${id}`, 'DELETE');
-                  await refresh();
-                  notify('Target removed.');
-                })
-              }
-              initialTarget={
-                pinDraft ||
-                (params.get('pin')
-                  ? {
-                      productId: params.get('pin')!,
-                      ...session.rules.find((rule) => rule.id === params.get('rule')),
-                    }
-                  : undefined)
-              }
-            />
-            <section className="discovery-section page-width">
-              <div className="section-heading">
-                <div>
-                  <h2>A little closer to your next upgrade.</h2>
-                </div>
-                <Link prefetch={false} className="text-link" href="/search">
-                  Explore all products <ArrowUpRight size={17} />
-                </Link>
-              </div>
+                <label className="hero-scope">
+                  Look in
+                  <select value={heroStore} onChange={(e) => setHeroStore(e.target.value)}>
+                    <option value="all">all {STORE_NAMES.length} stores</option>
+                    {STORE_NAMES.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            }
+            categories={categories
+              .map((c) => ({ id: c.id, name: c.name, count: countForCat(c.id) }))
+              .filter((c) => c.count > 0)}
+            recent={
               <div className="product-grid">
-                {products.slice(0, 4).map((p, i) => Card({ p, index: i }))}
-                {!products.length && (
-                  <p>No imported products yet. Add a supported retailer link to begin.</p>
-                )}
+                {products
+                  .filter(
+                    (p, i) =>
+                      products.findIndex((o) => shortName(o.name) === shortName(p.name)) === i,
+                  )
+                  .slice(0, 4)
+                  .map((p, i) => Card({ p, index: i }))}
+                {!products.length && <p>No products yet. Paste a store link to add the first.</p>}
               </div>
-              <div className="catalog-note">
-                <ShieldCheck size={14} /> Prices include known delivery charges. Conditional bank
-                and exchange offers never influence the ranking.
-              </div>
-            </section>
-            <section className="manifesto page-width">
-              <div className="manifesto-intro">
-                <span className="eyebrow">BUY WITH A LITTLE MORE CERTAINTY</span>
-                <h2>
-                  Your next purchase.
-                  <br />
-                  With the full picture.
-                </h2>
-                <p>We make the details clear, so the decision can be yours.</p>
-                <Link prefetch={false} href="/help" className="text-link">
-                  The Price Atlas approach <ArrowUpRight size={16} />
-                </Link>
-              </div>
-              <div className="benefit">
-                <span className="benefit-icon">
-                  <CheckCheck />
-                </span>
-                <span className="step-number">01</span>
-                <h3>Apples to apples.</h3>
-                <p>
-                  Same model. Same storage. Same color. We compare the details that actually matter.
-                </p>
-              </div>
-              <div className="benefit">
-                <span className="benefit-icon">
-                  <Activity />
-                </span>
-                <span className="step-number">02</span>
-                <h3>See the bigger picture.</h3>
-                <p>
-                  A price is a moment. Recorded history gives it context, with every gap made
-                  visible.
-                </p>
-              </div>
-              <div className="benefit">
-                <span className="benefit-icon">
-                  <Bell />
-                </span>
-                <span className="step-number">03</span>
-                <h3>Let your price come to you.</h3>
-                <p>
-                  Set a target, step away. Get an in-app reminder when a fresh matching offer
-                  qualifies.
-                </p>
-              </div>
-            </section>
-          </>
+            }
+          />
         ) : page === 'categories' ? (
           <CategoriesBoard />
         ) : page === 'search' || page === 'category' ? (
@@ -2846,7 +2653,55 @@ export default function Atlas({
             )}
           </section>
         ) : page === 'p' && current ? (
-          ProductDetail()
+          <ProductPage
+            key={current.id}
+            product={current}
+            products={products}
+            offers={offers}
+            history={history}
+            siblings={initialSiblings}
+            category={categories.find((c) => c.id === current.category)?.name ?? 'Products'}
+            rules={session.rules}
+            saved={saved(current.id)}
+            compared={compare.includes(current.id)}
+            demo={demo}
+            offline={offline}
+            sources={compareLookup.sources}
+            checking={compareLookup.busy && compareLookup.id === current.id}
+            stores={nearestStoresFor(current.category)}
+            wantedTarget={Number(params.get('target')) >= 1 ? Number(params.get('target')) * 100 : null}
+            wantedRule={params.get('rule')}
+            onSave={() => save(current)}
+            onCompare={() => toggleCompare(current.id)}
+            onPin={(rupees, store, basis, ruleId) => pinTarget(current, rupees, store, basis, ruleId)}
+            onToggleRule={async (rule) => {
+              const { id, productId, target, store, basis, operator, enabled } = rule;
+              const result = await api('rules', 'PATCH', {
+                id,
+                productId,
+                target,
+                store,
+                basis,
+                operator,
+                enabled: !enabled,
+              });
+              setSession((prior) => ({
+                ...prior,
+                rules: prior.rules.map((r) => (r.id === id ? result.rule : r)),
+              }));
+              notify(enabled ? 'Paused. No messages until you resume it.' : 'Watching again.');
+            }}
+            onRemoveRule={async (rule) => {
+              await api(`rules/${rule.id}`, 'DELETE');
+              setSession((prior) => ({
+                ...prior,
+                rules: prior.rules.filter((r) => r.id !== rule.id),
+              }));
+              notify('Removed.');
+            }}
+            onReport={() => setReportProduct(current)}
+            notify={notify}
+          />
         ) : page === 's' && initialShortlist ? (
           <section className="page-width utility-page">
             <PageHeading
@@ -3296,688 +3151,6 @@ export default function Atlas({
     </>
   );
 
-  function ProductDetail() {
-    if (!current) return null;
-    const p = current;
-    const otherListings = otherRetailerListings(p, products, offers);
-    const po = dedupeOffers(offers.filter((o) => o.productId === p.id));
-    const international = po.filter((o) => retailers[o.store].international);
-    const domestic = po.filter((o) => !retailers[o.store].international);
-    const variantOffers = domestic.filter((o) => o.condition !== 'new' || !o.accepted);
-    const primaryOffers = shownOffers(domestic);
-    // The top price uses the same rule as cards: new, same product, shown, never refurbished.
-    const headline = knownPrice(p.id, po);
-    const specs = publicSpecs(p.attributes);
-    // "Why these offers match" lists the attributes matching actually compares.
-    const identity = (categoryRegistry[p.category] || [])
-      .map((k) => [k, p.attributes[k]] as const)
-      .filter(([, v]) => Boolean(v));
-    const perUnit = unitPrice(p.name, p.attributes, headline?.paise, p.category);
-    const r = rank(po);
-    const itemRank = rank(po, Date.now(), 'item');
-    const rule = session.rules.find((r) => r.productId === p.id);
-    const comparableHistory = history.filter(
-      (o) =>
-        o.currency === 'INR' &&
-        !retailers[o.store].international &&
-        o.accepted &&
-        o.condition === 'new',
-    );
-    const visibleHistory = comparableHistory.filter(
-      (o) => o.observedAt >= Date.now() - range * 86400000,
-    );
-    const historyPrices = visibleHistory
-      .filter((o) => o.historyAllowed && o.stock)
-      .map((o) => total(o, historyBasis))
-      .filter((value): value is number => value !== null);
-    const insight = priceInsight(
-      comparableHistory,
-      historyBasis,
-      historyBasis === 'item' ? (headline?.paise ?? null) : r.lowest,
-      range,
-    );
-    // Same category, priced within 25% of this product, closest price first.
-    const anchor = headline?.paise ?? null;
-    const similar =
-      anchor == null
-        ? []
-        : products
-            .filter((other) => other.id !== p.id && other.category === p.category)
-            .map((other) => ({ other, price: knownPrice(other.id, offers)?.paise ?? null }))
-            .filter(
-              (row): row is { other: Product; price: number } =>
-                row.price != null && Math.abs(row.price - anchor) <= anchor * 0.25,
-            )
-            .sort((a, b) => Math.abs(a.price - anchor) - Math.abs(b.price - anchor))
-            .slice(0, 4);
-    return (
-      <section className="page-width detail-page">
-        <div className="breadcrumbs">
-          <Link prefetch={false} href="/">
-            Home
-          </Link>
-          <span>/</span>
-          <Link prefetch={false} href={`/category/${p.category}`}>
-            {categories.find((c) => c.id === p.category)?.name}
-          </Link>
-          <span>/</span>
-          {p.name}
-        </div>
-        <div className="detail-grid">
-          <div>
-            <div className="detail-art">
-              <span className="detail-art-label">
-                <ShieldCheck size={14} />{' '}
-                {p.attributes['Verification status'] === 'PARTIAL_UNVERIFIED'
-                  ? 'PARTIAL · UNVERIFIED'
-                  : 'LISTING VARIANT'}
-              </span>
-              <ProductArt product={p} hero />
-              <span className="art-caption">
-                {demo ? 'Illustrative demo artwork' : 'Retailer-supplied image'}
-              </span>
-            </div>
-            <div className="detail-thumbs">
-              <span>
-                <ProductArt product={p} />
-              </span>
-              <p>
-                {demo ? 'Every detail matched.' : 'Identity from the imported listing.'}
-                <br />
-                <strong>
-                  {demo
-                    ? 'No smaller storage. No different color.'
-                    : identity.length >= 2
-                      ? `Matched on ${identity
-                          .slice(0, 3)
-                          .map(([k]) => k)
-                          .join(', ')}.`
-                      : identity.length === 1
-                        ? `Matched on ${identity[0][0]}.`
-                        : 'Some variant specs are still unconfirmed.'}
-                </strong>
-              </p>
-            </div>
-          </div>
-          <div className="detail-info">
-            <p className="eyebrow">
-              {p.brand} / {categories.find((c) => c.id === p.category)?.name}
-            </p>
-            <h1>{p.name}</h1>
-            <p className="detail-description">{p.description}</p>
-            <div className="variant-chips">
-              {!demo && <span>{variantLabel(p.name, p.attributes)}</span>}
-              {Object.entries(p.attributes)
-                .filter(([k]) => ['RAM', 'Storage', 'Color', 'Connectivity'].includes(k))
-                .map(([k, v]) => (
-                  <span key={k}>
-                    <Check size={12} />
-                    {v}
-                  </span>
-                ))}
-            </div>
-            <div className="detail-price">
-              <span className="tiny-label">
-                {(() => {
-                  const storeCount = new Set(itemRank.offers.map((o) => o.store)).size;
-                  return storeCount > 1
-                    ? `Lowest item price of ${storeCount} stores · shipping shown at checkout`
-                    : itemRank.offers.length
-                      ? 'Item price · shipping shown at checkout'
-                      : p.attributes['Source price']
-                        ? 'Source price · shipping/import fees extra'
-                        : headline
-                          ? 'Last checked item price · not confirmed right now'
-                          : 'No fresh eligible offers';
-                })()}
-              </span>
-              <div>
-                <strong>
-                  {p.attributes['Source price'] &&
-                  !po.length &&
-                  p.attributes['Source currency'] &&
-                  p.attributes['Source currency'] !== 'INR' ? (
-                    <FxPrice
-                      minor={Math.round(
-                        Number(String(p.attributes['Source price']).replace(/[^0-9.]/g, '')) * 100,
-                      )}
-                      currency={p.attributes['Source currency']}
-                      fallback={p.attributes['Source price']}
-                    />
-                  ) : p.attributes['Source price'] && !po.length ? (
-                    p.attributes['Source price']
-                  ) : (
-                    money(headline?.paise)
-                  )}
-                </strong>
-                {perUnit && (
-                  <span className="unit-price">
-                    {money(perUnit.paise)} / {perUnit.per}
-                  </span>
-                )}
-                {headline && !headline.fresh && (
-                  <span className="unit-price">
-                    last checked{' '}
-                    {new Date(headline.observedAt).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                      timeZone: 'Asia/Kolkata',
-                    })}
-                  </span>
-                )}
-                <span className="status-pill">
-                  {itemRank.winners.length > 1
-                    ? 'Price tie'
-                    : `${itemRank.offers.length} matching offer${itemRank.offers.length === 1 ? '' : 's'}`}
-                </span>
-              </div>
-              {itemRank.winners[0] && (
-                <LandedLine offer={itemRank.winners[0]} category={p.category} wide />
-              )}
-              <p suppressHydrationWarning>
-                <span className="live-dot" />
-                {po[0] ? relative(po[0].observedAt) : 'Awaiting observation'} ·{' '}
-                {demo ? 'Synthetic demo prices' : 'Retailer observation'}
-              </p>
-            </div>
-            {p.attributes['Delivery note'] && (
-              <p className="muted">{p.attributes['Delivery note']}</p>
-            )}
-            {p.attributes['Price note'] && <p className="muted">{p.attributes['Price note']}</p>}
-            {p.attributes['Source price'] && (
-              <p className="muted" suppressHydrationWarning>
-                {p.attributes.Availability} · Checked{' '}
-                {p.attributes['Checked at']
-                  ? relative(Date.parse(p.attributes['Checked at']))
-                  : 'at source'}
-                . Original currency; excluded from INR comparisons and alerts.
-              </p>
-            )}
-            {p.attributes['Product URL'] && (
-              <a
-                className="outline-button"
-                href={p.attributes['Product URL']}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                View on {p.attributes.Retailer} <ExternalLink size={15} />
-              </a>
-            )}
-            <div className="detail-actions">
-              {!offline && p.attributes['Product URL'] && !headline?.fresh && (
-                <Link
-                  prefetch={false}
-                  className="outline-button"
-                  href={`/search?q=${encodeURIComponent(p.attributes['Product URL'])}&verify=1`}
-                >
-                  Check latest price
-                </Link>
-              )}
-              <button
-                className="primary"
-                disabled={
-                  Boolean(p.attributes['Source currency']) ||
-                  Boolean(
-                    retailers[p.attributes.Retailer as (typeof STORE_NAMES)[number]]?.international,
-                  )
-                }
-                onClick={() => openTarget(p, rule)}
-              >
-                <Bell size={17} />
-                {rule ? 'Edit price target' : 'Set a price target'}
-              </button>
-              <button
-                className={`outline-button ${saved(p.id) ? 'saved' : ''}`}
-                onClick={() => save(p)}
-              >
-                <Bookmark size={17} />
-                {saved(p.id) ? 'Saved' : 'Save product'}
-              </button>
-              <button
-                className="icon-button boxed"
-                aria-label={compare.includes(p.id) ? 'Remove from comparison' : 'Add to comparison'}
-                onClick={() => toggleCompare(p.id)}
-              >
-                {compare.includes(p.id) ? <Check size={19} /> : <Plus size={19} />}
-              </button>
-            </div>
-            <details className="match-details">
-              <summary>
-                <ShieldCheck size={16} /> Why these offers match <ChevronDown size={16} />
-              </summary>
-              <p>
-                {demo
-                  ? `Both synthetic listings are assigned to the exact ${p.name} variant below. Unknown identity fields would require review before comparison.`
-                  : 'Each imported listing retains its identity. Cross-store offers join only after their decisive attributes pass matching review.'}
-              </p>
-              {identity.length > 0 && (
-                <dl>
-                  {identity.map(([k, v]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </details>
-            {specs.length > 0 && (
-              <details className="spec-sheet" open={specs.length <= 12}>
-                <summary>
-                  Specifications <span className="count-badge">{specs.length}</span>{' '}
-                  <ChevronDown size={16} />
-                </summary>
-                <p className="muted small">As listed on the store page.</p>
-                <dl>
-                  {specs.map(([k, v]) => (
-                    <div key={k}>
-                      <dt>{k}</dt>
-                      <dd>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            )}
-            <ProductDetailInsights
-              product={p}
-              products={products}
-              offers={offers}
-              headline={headline}
-              insight={insight}
-            />
-          </div>
-        </div>
-        <div className="section-heading detail-section-heading">
-          <div>
-            <p className="eyebrow">THE SAME PRODUCT. SIDE BY SIDE.</p>
-            <h2>Where to buy it.</h2>
-          </div>
-        </div>
-        <div className="offers-table offers-lean">
-          <div className="offers-head">
-            <span>Store</span>
-            <span>Price</span>
-            <span>Availability</span>
-            <span />
-          </div>
-          {primaryOffers.map((o) => (
-            <div
-              className={`offer-row ${itemRank.winners.some((w) => w.id === o.id) ? 'winner' : ''}`}
-              key={o.id}
-            >
-              <div>
-                <strong className={`offer-store ${o.store.toLowerCase()}`}>{o.store}</strong>
-                <span>{o.seller}</span>
-              </div>
-              <div className="offer-price">
-                <span className="mobile-label">Price</span>
-                <strong>
-                  {o.displayAllowed && o.validUntil > Date.now()
-                    ? money(o.itemPrice)
-                    : `Last ${money(o.itemPrice)}`}
-                </strong>
-                <LandedLine offer={o} category={p.category} />
-                {itemRank.winners.some((w) => w.id === o.id) && primaryOffers.length > 1 && (
-                  <span className="best-label">
-                    {itemRank.winners.length > 1 ? 'Equal lowest' : 'Lowest price'}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="stock-label">
-                  <i />
-                  {o.validUntil <= Date.now()
-                    ? 'Refresh needed'
-                    : o.stock
-                      ? 'In stock'
-                      : p.attributes.Availability === 'Not confirmed by source'
-                        ? 'Stock unverified'
-                        : 'Out of stock'}
-                </span>
-                <span suppressHydrationWarning>{relative(o.observedAt)}</span>
-                <OfferEvidence offer={o} basis="item" />
-              </div>
-              {!demo && o.purchaseUrl ? (
-                <a
-                  className="store-button"
-                  href={o.purchaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Visit {o.store} <ArrowUpRight size={16} />
-                </a>
-              ) : (
-                <button
-                  className="store-button"
-                  onClick={() =>
-                    notify(
-                      'Demo listing: no retailer destination is attached. Live purchase links require an authorized source.',
-                    )
-                  }
-                  aria-label={`About ${o.store} demo purchase link`}
-                >
-                  Demo offer <ArrowUpRight size={16} />
-                </button>
-              )}
-            </div>
-          ))}
-          {!demo && otherListings.length > 0 && (
-            <p className="similar-note">
-              Similar listings at other stores. The variant is not confirmed yet, so these prices
-              are shown for comparison and not ranked.
-            </p>
-          )}
-          {!demo &&
-            otherListings.map((other) => {
-              const known = knownPrice(other.id, offers, undefined, Date.now(), true);
-              const store =
-                known?.store ||
-                offers.find((o) => o.productId === other.id)?.store ||
-                other.attributes.Retailer ||
-                'Other store';
-              return (
-                <div className="offer-row similar" key={`similar-${other.id}`}>
-                  <div>
-                    <strong className={`offer-store ${String(store).toLowerCase()}`}>
-                      {store}
-                    </strong>
-                    <span className="similar-name">{other.name}</span>
-                  </div>
-                  <div className="offer-price">
-                    <span className="mobile-label">Price</span>
-                    <strong>
-                      {known
-                        ? known.fresh
-                          ? money(known.paise)
-                          : `Last ${money(known.paise)}`
-                        : 'Not checked yet'}
-                    </strong>
-                    <span>Similar listing · variant not confirmed</span>
-                  </div>
-                  <div>
-                    <span className="stock-label">
-                      <i />
-                      {!known ? 'Unknown' : known.inStock ? 'In stock' : 'Out of stock'}
-                    </span>
-                    <span suppressHydrationWarning>{known ? relative(known.observedAt) : ''}</span>
-                  </div>
-                  <Link className="store-button" prefetch={false} href={`/p/${other.slug}`}>
-                    Open listing <ArrowUpRight size={16} />
-                  </Link>
-                </div>
-              );
-            })}
-          {!offline && compareLookup.busy && compareLookup.id === p.id && (
-            <p className="similar-note" role="status">
-              Checking other stores for this product…
-            </p>
-          )}
-        </div>
-        {!primaryOffers.length && (
-          <p className="muted">
-            No verified domestic offer is currently available for this exact variant.
-          </p>
-        )}
-        {!demo && (
-          <section className="chart-panel" aria-label="Other retailer listings and variants">
-            <h3>Check other retailers</h3>
-            <p className="muted">
-              Related listings stay separate until model, size, storage, colour and condition are
-              confirmed. Each price belongs to its own listing.
-            </p>
-            <Link
-              className="outline-button"
-              prefetch={false}
-              href={`/search?q=${encodeURIComponent(retailerComparisonQuery(p))}&store=all`}
-            >
-              Search all retailers for this product
-            </Link>
-            {otherListings.length > 0 && (
-              <div className="product-grid">
-                {otherListings.map((product) => (
-                  <Card key={product.id} p={product} />
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-        {variantOffers.length > 0 && (
-          <section>
-            <h3>Other variants / conditions</h3>
-            {variantOffers.map((o) => (
-              <p key={o.id}>
-                {o.store} · {o.condition} · {money(o.itemPrice)} · Excluded from best-price ranking{' '}
-                {o.purchaseUrl && (
-                  <a href={o.purchaseUrl} target="_blank" rel="noopener noreferrer">
-                    Check on store
-                  </a>
-                )}
-              </p>
-            ))}
-          </section>
-        )}
-        {(international.length > 0 || p.attributes['Source price']) && (
-          <section>
-            <h3>International / cross-border offers</h3>
-            <p>
-              Listed prices exclude unverified international shipping and import duty. Check India
-              eligibility and the landed total at checkout.
-            </p>
-            {p.attributes['Source price'] && (
-              <p>
-                {p.attributes.Retailer} · {p.attributes['Source price']}{' '}
-                {p.attributes['Source currency']} · {p.attributes['Checked at']}{' '}
-                {Number.isFinite(Number(p.attributes['Source price'])) && (
-                  <FxNote
-                    minor={Math.round(Number(p.attributes['Source price']) * 100)}
-                    currency={p.attributes['Source currency'] || ''}
-                  />
-                )}
-              </p>
-            )}
-            {international.map((o) => (
-              <p key={o.id} suppressHydrationWarning>
-                {o.store} ·{' '}
-                {o.currency === 'INR' ? money(o.itemPrice) : nativeMoney(o.itemPrice, o.currency)}{' '}
-                (native {o.currency}) · {relative(o.observedAt)}{' '}
-                <FxNote
-                  minor={o.itemPrice}
-                  currency={o.currency}
-                  date={new Date(o.observedAt).toISOString().slice(0, 10)}
-                />{' '}
-                {o.purchaseUrl && (
-                  <a href={o.purchaseUrl} target="_blank" rel="noopener noreferrer">
-                    Check landed cost on store
-                  </a>
-                )}
-              </p>
-            ))}
-          </section>
-        )}
-        <p className="fine-print">
-          {demo
-            ? 'Illustrative prices, not retailer quotes.'
-            : 'Observed prices may change at checkout. Delivery location has not been personalized.'}{' '}
-          Bank, exchange, membership, and coupon discounts are excluded.{' '}
-          <button className="text-button" onClick={() => setReportProduct(p)}>
-            Report a price or match issue
-          </button>
-        </p>
-        <div className="hs">
-          <TidesWorld
-            embedded
-            basis={historyBasis}
-            lede="One wave per store, recorded prices only. A gap means nothing was observed that day. Drag across to read any day; pick a store to follow it."
-            ridges={[...new Set(comparableHistory.map((o) => o.store))]
-              .map((s) => ({
-                key: s,
-                name: s === 'Amazon' ? 'Amazon.in' : s,
-                obs: comparableHistory.filter((o) => o.store === s),
-              }))
-              .sort((a, b) => b.obs.length - a.obs.length)
-              .slice(0, 4)}
-          />
-        </div>
-        <WeekLedger observations={comparableHistory} basis={historyBasis} />
-        {similar.length > 0 && (
-          <section className="similar-priced" aria-label="Similar products at this price">
-            <h3>Also around {money(anchor)}</h3>
-            <ul>
-              {similar.map(({ other, price }) => (
-                <li key={other.id}>
-                  <Link prefetch={false} href={`/p/${other.slug}`}>
-                    {other.name}
-                  </Link>
-                  <span>
-                    {money(price)} · {other.brand}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <p className="fine-print">
-          {historyCoverage(comparableHistory, historyBasis, range).recordedDays} of {range} days
-          have recorded {historyBasis} prices for this product. New tracking cannot supply prices
-          from before its first real check.
-        </p>
-        <div className="history-panel">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">CONTEXT FOR YOUR NEXT MOVE</p>
-              <h2>A price has a story.</h2>
-            </div>
-            <div className="range-control">
-              {[7, 30, 90].map((d) => (
-                <button
-                  key={d}
-                  className={range === d ? 'selected' : ''}
-                  onClick={() => setRange(d)}
-                >
-                  {d} days
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="detail-actions">
-            <label>
-              History price basis{' '}
-              <select
-                aria-label="History price basis"
-                value={historyBasis}
-                onChange={(event) => setHistoryBasis(event.target.value as 'item' | 'delivered')}
-              >
-                <option value="item">Item price · shipping excluded</option>
-                <option value="delivered">Delivered total · known shipping only</option>
-              </select>
-            </label>
-            <button
-              className="outline-button"
-              disabled={!visibleHistory.some((o) => o.historyAllowed)}
-              onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob([historyEvidence(p, visibleHistory, historyBasis)], {
-                    type: 'text/csv;charset=utf-8',
-                  }),
-                );
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `price-atlas-${p.id}-${range}d-${historyBasis}.csv`;
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              }}
-            >
-              Export history CSV
-            </button>
-            <button
-              className="outline-button"
-              onClick={() =>
-                void perform(async () => {
-                  const url = new URL(window.location.href);
-                  url.searchParams.set('basis', historyBasis);
-                  url.searchParams.set('days', String(range));
-                  await navigator.clipboard.writeText(url.toString());
-                  notify('History view link copied.');
-                })
-              }
-            >
-              Copy history view link
-            </button>
-          </div>
-          <div className={`price-insight ${insight.verdict}`} role="status">
-            <strong>
-              {insight.verdict === 'good'
-                ? 'Good price right now'
-                : insight.verdict === 'fair'
-                  ? 'Fair price'
-                  : insight.verdict === 'high'
-                    ? 'Higher than usual'
-                    : 'Not enough history to judge yet'}
-            </strong>
-            <span>{insight.reason}</span>
-            {insight.raisedBeforeDrop && (
-              <span className="price-insight-warning">
-                This drop only undoes a recent increase: the price rose{' '}
-                {insight.raisedBeforeDrop.risePercent}% (to {money(insight.raisedBeforeDrop.peak)})
-                in the last two weeks, and is now back near its usual{' '}
-                {money(insight.raisedBeforeDrop.usual)}.
-              </span>
-            )}
-            {insight.days > 0 && (
-              <span className="price-insight-stats">
-                Low {money(insight.low)} · Average {money(insight.average)} · High{' '}
-                {money(insight.high)} · {insight.days} recorded days
-              </span>
-            )}
-          </div>
-          <div className="history-summary">
-            <div>
-              <span className="tiny-label">Lowest in shown checks</span>
-              <strong>
-                {historyPrices.length ? money(Math.min(...historyPrices)) : 'No comparable checks'}
-              </strong>
-            </div>
-            <div>
-              <span className="tiny-label">Your target {rule ? `· ${rule.basis} price` : ''}</span>
-              <strong>{rule ? money(rule.target) : 'Make it yours'}</strong>
-            </div>
-            <div className="history-note">
-              {demo
-                ? 'Synthetic history for exploring the experience.'
-                : 'Only permitted retained observations appear here.'}
-              <br />
-              {demo
-                ? 'Real charts will start with permitted observations.'
-                : 'No history means no recorded retained checks yet.'}
-            </div>
-          </div>
-          <PriceChart
-            demo={demo}
-            observations={visibleHistory}
-            target={rule?.basis === historyBasis ? rule.target : undefined}
-            basis={historyBasis}
-            days={range}
-          />
-        </div>
-        <div className="spec-section">
-          <div>
-            <p className="eyebrow">THE DETAILS THAT MATTER</p>
-            <h2>Know exactly what you’re comparing.</h2>
-          </div>
-          <dl className="spec-list">
-            {Object.entries(p.attributes)
-              .filter(([k]) => !HIDDEN_SPECS.has(k))
-              .map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-          </dl>
-        </div>
-      </section>
-    );
-  }
   function ComparePage() {
     const ids = params.get('items')?.split(',').filter(Boolean) || compare;
     const selected = allKnownProducts.filter((p) => ids.includes(p.id)).slice(0, 4);

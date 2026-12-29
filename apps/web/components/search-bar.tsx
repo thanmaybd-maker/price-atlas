@@ -164,7 +164,7 @@ export function SearchBar({
           ref={inputRef}
           name="q"
           aria-label="Search products or paste a retailer link"
-          placeholder="Search any product, specs (e.g. 8/128 phone under 15k) or paste a retailer URL"
+          placeholder={hero ? 'Search or ask anything' : 'Search a product, ask a question or paste a store link'}
           defaultValue={query}
           onFocus={() => {
             if (inputRef.current && inputRef.current.value !== query) {

@@ -7,6 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { catalog, offers, postgres } from '../packages/database/postgres';
+import { categoryFor } from '../packages/matching/index';
 import { livePolicy } from '../packages/providers/live';
 import { eligible, STORE_NAMES, type Offer } from '../packages/domain/index';
 
@@ -53,9 +54,12 @@ async function main() {
   });
 
   const priced = new Set(currentOffers.map((o) => o.productId));
-  const products = allProducts.filter(
-    (p) => priced.has(p.id) && !/^Saved product\b.*expired$/i.test(p.name),
-  );
+  const products = allProducts
+    .filter((p) => priced.has(p.id) && !/^Saved product\b.*expired$/i.test(p.name))
+    // Filed under "other" before the rules knew its name ("Samsung S25 Ultra").
+    .map((p) =>
+      p.category === 'other' ? { ...p, category: categoryFor(p.name, p.attributes) } : p,
+    );
   const kept = new Set(products.map((p) => p.id));
 
   // The lowest check per product, store and day is all the history charts use.
