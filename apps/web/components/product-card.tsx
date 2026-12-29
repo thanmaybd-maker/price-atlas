@@ -76,7 +76,15 @@ export function ProductCard({
           : effectiveStore !== 'all'
             ? `no recent price at ${effectiveStore}`
             : 'no recent price';
-  const notes = (reasons ?? []).filter((r) => r.trim().toLowerCase() !== badge?.trim().toLowerCase());
+  // The date and the kind of phone stand on the card already.
+  const plain = /^(?:dated check|smartphone|feature phone|keypad phone)$/i;
+  const label = badge
+    ?.split(' · ')
+    .filter((part) => !plain.test(part.trim()))
+    .join(', ');
+  const notes = (reasons ?? []).filter(
+    (r) => !plain.test(r.trim()) && r.trim().toLowerCase() !== badge?.trim().toLowerCase(),
+  );
   const facts = variantFacts(p);
   const spread = current.length >= 2 ? current[current.length - 1].itemPrice - current[0].itemPrice : 0;
 
@@ -97,7 +105,7 @@ export function ProductCard({
         </button>
       </div>
       <div className="card-words">
-        {badge && <span className="card-badge">{badge}</span>}
+        {label && <span className="card-badge">{label}</span>}
         <Link prefetch={false} className="product-name" href={`/p/${p.slug}`} title={p.name}>
           {shortName(p.name)}
         </Link>

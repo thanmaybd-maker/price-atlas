@@ -66,7 +66,15 @@ export function FilterSidebar({
     (s) => !retailers[s]?.international || includeInternational,
   );
 
+  const extra = [
+    budgetBasis === 'delivered',
+    phoneFilter !== 'all',
+    includeInternational,
+    mustFit,
+  ].filter(Boolean).length;
   const subRow = (
+    <details className="more-filters">
+      <summary>More filters{extra ? ` (${extra})` : ''}</summary>
     <div
       className="filter-sub-row quick-segment-row"
       role="group"
@@ -79,7 +87,7 @@ export function FilterSidebar({
           aria-pressed={budgetBasis === 'item'}
           onClick={() => onNavigateFilter('budgetBasis', '')}
         >
-          <ShieldCheck size={13} /> Listed price + visible shipping
+          <ShieldCheck size={13} /> Budget for the item
         </button>
         <button
           type="button"
@@ -87,7 +95,7 @@ export function FilterSidebar({
           aria-pressed={budgetBasis === 'delivered'}
           onClick={() => onNavigateFilter('budgetBasis', 'delivered')}
         >
-          Strict delivered budget
+          Budget with delivery
         </button>
       </div>
 
@@ -145,9 +153,10 @@ export function FilterSidebar({
         onClick={() => onNavigateFilter('intl', includeInternational ? '' : '1')}
       >
         <Globe size={12} />{' '}
-        {includeInternational ? 'Including International (Ubuy/iHerb)' : 'Include International'}
+        Stores outside India
       </button>
     </div>
+    </details>
   );
 
   const coreSelects = (
@@ -167,7 +176,7 @@ export function FilterSidebar({
                   onNavigateFilter('store', e.target.value === 'all' ? '' : e.target.value)
                 }
               >
-                <option value="all">All retailers ({storePoolCount})</option>
+                <option value="all">All stores ({storePoolCount})</option>
                 {featuredRetailers.map((store) => (
                   <option key={store} value={store}>
                     {store} ({storeCount(store)})

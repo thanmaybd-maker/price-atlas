@@ -4,12 +4,20 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { Offer, Product } from '../domain/index';
+import { familyKey } from '../domain/model-family';
 import { priceStory, type PriceStory } from '../domain/price-story';
 
 export type StoryWatch = { product: Product; observations: Offer[] };
 export type HomeStory = PriceStory & { play: StoryWatch[] };
 
-let held: { key: string; story: HomeStory } | null = null;
+let held: { key: string; story: HomeStory; families: Map<string, string[]> } | null = null;
+
+/** Every listing of the same model and memory, also those a text search would miss. */
+export function familyMembers(p: Product): string[] {
+  const key = familyKey(p);
+  if (!key || !homeStory()) return [];
+  return (held?.families.get(`${p.category}:${key}`) ?? []).filter((id) => id !== p.id);
+}
 
 function file(): string | null {
   const name = process.env.ATLAS_RECORDED || path.join('exhibition', 'recorded-copy.json.gz');
@@ -85,6 +93,15 @@ export function homeStory(): HomeStory | null {
     });
     if (play.length === 5) break;
   }
-  held = { key, story: { ...story, play } };
+  const families = new Map<string, string[]>();
+  for (const p of copy.products) {
+    const model = familyKey(p);
+    if (!model) continue;
+    const id = `${p.category}:${model}`;
+    const list = families.get(id);
+    if (list) list.push(p.id);
+    else families.set(id, [p.id]);
+  }
+  held = { key, story: { ...story, play }, families };
   return held.story;
 }

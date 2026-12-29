@@ -1952,29 +1952,13 @@ export default function Atlas({
           <CategoriesBoard />
         ) : page === 'search' || page === 'category' ? (
           <section className="page-width results-page">
-            <div className="breadcrumbs">
-              <Link prefetch={false} href="/">
-                Home
-              </Link>
-              <span>/</span>Discover
-              {category && (
-                <>
-                  <span>/</span>
-                  {categories.find((c) => c.id === category)?.name}
-                </>
-              )}
-            </div>
             <div className="results-heading">
               <div>
-                <p className="eyebrow">YOUR NEXT GOOD FIND</p>
                 <h1>
                   {category
                     ? categories.find((c) => c.id === category)?.name
-                    : params.get('q')
-                      ? `Results for “${params.get('q')}”`
-                      : 'Explore the atlas.'}
+                    : searchText || 'Everything in the atlas'}
                 </h1>
-                <p className="muted">Exact variants. Transparent prices. A clearer choice.</p>
                 {searchText && !exactSearch && assist?.for === searchText && assist.available && (
                   <p className="assist-note" role="status">
                     {assistedQuery ? (
@@ -2008,7 +1992,7 @@ export default function Atlas({
                 }}
               />
             </div>
-            <div className="category-tabs">
+            {!searchText && <div className="category-tabs">
               <Link
                 prefetch={false}
                 className={`category-tab ${!category ? 'selected' : ''}`}
@@ -2028,7 +2012,7 @@ export default function Atlas({
                   {c.name}
                 </Link>
               ))}
-            </div>
+            </div>}
             {!demo && (
               <div className="retailer-chips-row" role="group" aria-label="Filter by retailer">
                 {(
@@ -2059,7 +2043,7 @@ export default function Atlas({
                           : undefined
                       }
                     >
-                      {store === 'all' ? 'All Retailers' : store}
+                      {store === 'all' ? 'All stores' : store}
                       <span className="chip-count" aria-hidden="true">
                         {count}
                       </span>
@@ -2137,6 +2121,7 @@ export default function Atlas({
                 }}
               />
             )}
+            {!bloom && picks.length > 0 && <AtlasPicks picks={picks} />}
             {!bloom &&
               currentPage === 1 &&
               intent.maxPaise != null &&
@@ -2148,7 +2133,6 @@ export default function Atlas({
                   onSelectBudget={(rupees) => navigateFilter('max', String(rupees))}
                 />
               )}
-            {!bloom && picks.length > 0 && <AtlasPicks picks={picks} />}
             {searchLoading && !bloom && !hasImmediateResults && (
               <div
                 className="skeleton-grid"
@@ -2252,7 +2236,7 @@ export default function Atlas({
                         <h3>
                           {grpIdx === 0 &&
                           (grp.id === 'near_spec' || grp.id === 'category_fallback')
-                            ? `${grp.label} — No exact match for “${searchText}”`
+                            ? `Nothing matches “${searchText}” exactly. ${grp.label}`
                             : grp.label}
                         </h3>
                         <p>{grp.description}</p>

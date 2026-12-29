@@ -12,6 +12,8 @@ const FILLER =
 export function shortName(name: string): string {
   let n = tidyName(name)
     .replace(/^["'“”]+|["'“”]+$/g, '')
+    .replace(/\uFFFD+/g, '')
+    .replace(/\bsamsung\s+(?=[szamf]\d{2}\b)/i, 'Samsung Galaxy ')
     // "Nothing Phone (4a)": here the bracket is the model.
     .replace(/\b(Phone|Buds|Watch|Pad)\s*\((\d\w{0,2})\)/i, '$1 $2');
   // The first bracket, bar, comma, " - " or " with " ends the name once it says something.
@@ -27,7 +29,14 @@ export function shortName(name: string): string {
   return n.replace(/[\s\-–,:&]+$/, '') || name;
 }
 
-const gb = (n: number) => (n >= 1024 && n % 1024 === 0 ? `${n / 1024} TB` : `${n} GB`);
+/** 0.03125 GB is what a keypad phone calls 32 MB. */
+function gb(n: number) {
+  if (n >= 1024 && n % 1024 === 0) return `${n / 1024} TB`;
+  if (n >= 1) return `${n} GB`;
+  const mb = n * 1024;
+  const round = 2 ** Math.round(Math.log2(mb));
+  return `${Math.abs(mb - round) / round < 0.06 ? round : Math.round(mb)} MB`;
+}
 const COLOUR =
   /\b(?:black|white|silver|gr[ae]y|blue|navy|green|pink|gold|purple|violet|lavender|red|yellow|orange|beige|cream|mint|graphite|titanium|midnight|starlight|silverblue|jetblack|wintergreen|obsidian|coral|teal|ivory|brown|sage|ultramarine|charcoal)\b/i;
 
@@ -37,7 +46,9 @@ export function variantFacts(p: Pick<Product, 'name' | 'attributes' | 'category'
   const memory = extractPhysicalMemory(p as Product);
   if (['phones', 'tablets', 'laptops', 'computers'].includes(p.category)) {
     if (memory.storageGB) facts.push(gb(memory.storageGB));
-    if (memory.ramGB) facts.push(`${gb(memory.ramGB)} RAM`);
+    // Below 1 GB a store often repeats the storage figure as RAM: say it once.
+    if (memory.ramGB && !(memory.ramGB < 1 && memory.ramGB === memory.storageGB))
+      facts.push(`${gb(memory.ramGB)} RAM`);
   }
   const listed = p.attributes.Color || p.attributes.Colour || p.color;
   const inTitle = [...p.name.matchAll(/\(([^()]*)\)/g)]

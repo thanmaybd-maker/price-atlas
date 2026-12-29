@@ -99,6 +99,7 @@ describe('names people can read', () => {
     ['CASIO FX-991MS Scientific Scientific Calculator (12 Digit)', 'CASIO FX-991MS Scientific Calculator'],
     ['OnePlus Nord 6', 'OnePlus Nord 6'],
     ['Nothing Phone (4a) (Black, 256 GB) (8 GB RAM)', 'Nothing Phone 4a'],
+    ['Samsung S25 Ultra 5G (256 GB Storage, 12 GB RAM)', 'Samsung Galaxy S25 Ultra 5G'],
   ])('%s', (long, short) => expect(shortName(long)).toBe(short));
   it('keeps what sets the variant apart', () => {
     expect(
@@ -109,6 +110,16 @@ describe('names people can read', () => {
         color: 'Not supplied',
       }),
     ).toEqual(['256 GB', '12 GB RAM', 'Titanium Silverblue']);
+  });
+  it('writes the memory of a keypad phone in MB', () => {
+    expect(
+      variantFacts({
+        name: 'Nokia 105 (32 MB RAM, 32 MB Storage)',
+        attributes: {},
+        category: 'phones',
+        color: '',
+      })[0],
+    ).toBe('32 MB');
   });
 });
 

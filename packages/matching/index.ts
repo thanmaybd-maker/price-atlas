@@ -1,4 +1,5 @@
 import { exactMatch, type Category } from '../domain/index';
+import { tidyProduct } from '../domain/tidy';
 import { compareVariants, variantSignature } from '../domain/variant-guard';
 import { isIsbn13 } from '../domain/isbn';
 export const categoryRegistry: Record<Category, string[]> = {
@@ -339,6 +340,14 @@ export function computerSubType(title: string): ComputerSubType {
   )
     return 'desktop';
   return null;
+}
+
+/** A stored product as shoppers should see it: tidy name and brand, and a real shelf. */
+export function readProduct<
+  T extends { name: string; brand: string; category: Category; attributes: Record<string, string> },
+>(stored: T): T {
+  const p = tidyProduct(stored);
+  return p.category === 'other' ? { ...p, category: categoryFor(p.name, p.attributes) } : p;
 }
 
 const POSITIVE_CATEGORY_PATTERNS: Partial<Record<Category, RegExp>> = {

@@ -1,4 +1,4 @@
-import { tidyProduct } from '../domain/tidy';
+import { readProduct } from '../matching/index';
 import { Pool, type PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import {
@@ -91,7 +91,7 @@ export async function syncAccount(user: {
   });
 }
 function normalizeProduct(raw: Product): Product {
-  const clean = tidyProduct(raw);
+  const clean = readProduct(raw);
   const inferred = categoryFor(clean.name, clean.attributes || {});
   return inferred !== 'other' && inferred !== clean.category
     ? { ...clean, category: inferred }

@@ -8,7 +8,7 @@ import {
 } from '@database/runtime';
 import { publicHomeSnapshot } from '@/lib/public-data';
 import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
-import { homeStory } from '../../../../packages/database/story';
+import { familyMembers, homeStory } from '../../../../packages/database/story';
 import { familyListings } from '../../../../packages/domain/model-family';
 import Atlas from '@/components/atlas';
 import { notFound, redirect } from 'next/navigation';
@@ -36,7 +36,7 @@ export default async function Page({
   if (path[0] === 'p') {
     const product = await findProduct(path[1]);
     if (!product) notFound();
-    const [observations, productOffers, related] = await Promise.all([
+    const [observations, productOffers, found, members] = await Promise.all([
       history(product.id, 90),
       offers(product.id),
       searchCatalogServer({
@@ -44,7 +44,20 @@ export default async function Page({
         category: product.category,
         limit: 24,
       }),
+      source.mode === 'demo'
+        ? []
+        : Promise.all(
+            familyMembers(product)
+              .slice(0, 16)
+              .map(async (id) => ({ product: await findProduct(id), offers: await offers(id) })),
+          ),
     ]);
+    const seen = new Set(found.products.map((p) => p.id));
+    const added = members.filter((m) => m.product && !seen.has(m.product.id));
+    const related = {
+      products: [...found.products, ...added.map((m) => m.product!)],
+      offers: [...found.offers, ...added.flatMap((m) => m.offers)],
+    };
     // The cheapest listing of the same model at each other store brings its own history along.
     const family = familyListings(
       product,

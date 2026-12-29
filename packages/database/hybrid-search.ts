@@ -16,7 +16,7 @@ import {
 import { normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { embedText, cosineSimilarity, toPgVector } from '../domain/semantic-embedder';
 import { categoryFor } from '../matching/index';
-import { tidyProduct } from '../domain/tidy';
+import { readProduct } from '../matching/index';
 import { postgres } from './postgres';
 import * as demoDb from './index';
 import { livePolicy } from '../providers/live';
@@ -123,7 +123,7 @@ export async function syncProductSearchIndex(productIds?: string[]): Promise<num
 
   let synced = 0;
   const upsertRow = async (row: (typeof rows)[number]) => {
-    const clean = tidyProduct(row.data);
+    const clean = readProduct(row.data);
     const inferred = categoryFor(clean.name, clean.attributes || {});
     const cat = inferred !== 'other' ? inferred : clean.category;
     const searchText = buildSearchText({ ...clean, category: cat });
@@ -283,7 +283,7 @@ export function buildSafeOrTsquery(text: string): string | null {
 }
 
 function normalizeProductRow(raw: Product): Product {
-  const clean = tidyProduct(raw);
+  const clean = readProduct(raw);
   const inferred = categoryFor(clean.name, clean.attributes || {});
   return inferred !== 'other' && inferred !== clean.category
     ? { ...clean, category: inferred }
