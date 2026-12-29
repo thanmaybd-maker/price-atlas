@@ -117,7 +117,7 @@ export function shopSaid(source: LookupSource | undefined): Said {
   switch (source.status) {
     case 'complete':
       return source.best
-        ? { tone: 'found', big: money(source.best), small: source.count === 1 ? '1 match' : `${source.count} matches` }
+        ? { tone: 'found', big: money(source.best), small: source.loose ? 'only similar things' : source.count === 1 ? '1 match' : `${source.count} matches` }
         : { tone: 'none', big: 'sold out', small: 'listed, not in stock' };
     case 'no_results':
       return { tone: 'none', big: 'no match', small: 'does not sell it' };
@@ -141,4 +141,4 @@ export function shopSaid(source: LookupSource | undefined): Said {
 export const lowestSaid = (sources: LookupSource[]) =>
   sources
     .filter((s) => s.best)
-    .sort((a, b) => a.best! - b.best!)[0] as (LookupSource & { best: number }) | undefined;
+    .sort((a, b) => Number(!!a.loose) - Number(!!b.loose) || a.best! - b.best!)[0] as (LookupSource & { best: number }) | undefined;

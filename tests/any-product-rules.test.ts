@@ -160,3 +160,33 @@ describe('found with thirty people searching at once', () => {
     expect(isBookAbout('Atomic Habits: Tiny Changes', 'Atomic Habits')).toBe(false);
   });
 });
+
+describe('one plain word: the thing itself stands in front', () => {
+  it.each([
+    ['guitar', 'Juarez Acoustic Guitar, 38 Inch Cutaway, Rosewood', true],
+    ['guitar', 'Yamaha F310, 6-Strings Acoustic Guitar, Tobacco Brown', true],
+    ['guitar', 'Kadence Slowhand Premium Jumbo Semi Acoustic Guitar Black', true],
+    ['guitar', 'Number Plates Big Wall Sign Rock Zone Guitar Music Theme', false],
+    ['guitar', "The Roadster Lifestyle Co. Men's Black Guitar Leather Bracelet", false],
+    ['rice', 'India Gate Basmati Rice Classic, 5kg', false],
+    ['rice', 'Daawat Rozana Super Basmati Rice 5 kg', true],
+    ['rice', 'Pigeon Rice Cooker 1.8 L', false],
+    ['smart watch', 'boAt Wave Call 3 Smartwatch', true],
+    ['phone', 'REDMI Note 14 5G (Mystique White, 256 GB)', true],
+    ['office chair', 'Green Soul Seoul Office Chair, Mid Back', true],
+    ['office chair', 'Office Chair Wheels Replacement', false],
+    ['water bottle', 'Milton Thermosteel Flask Bottle 1 L, Water Bottle for Office', true],
+    ['iPhone 16', 'Apple iPhone 16 (128GB, Black)', true],
+  ])('%s: %s', async (question, title, itself) => {
+    const { namesItself } = await import('../packages/domain/discovery-guard');
+    expect(namesItself(title, question)).toBe(itself);
+  });
+});
+
+it('a toy or a wall sign of the thing comes later, unless it was asked for', async () => {
+  const { isImageOf } = await import('../packages/domain/discovery-guard');
+  expect(isImageOf('Bottle Caps Wall Decor Sign Premier League Football', 'football')).toBe(true);
+  expect(isImageOf('Kidoyz 8 Keys Battery Operated Guitar', 'guitar')).toBe(true);
+  expect(isImageOf('Yamaha F310 Acoustic Guitar', 'guitar')).toBe(false);
+  expect(isImageOf('Ajanta Wall Clock', 'wall clock')).toBe(false);
+});

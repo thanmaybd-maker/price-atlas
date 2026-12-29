@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { meantWords } from '../packages/jobs/meant';
 
 const shelf = new Map(
-  Object.entries({ wireless: 80, headphones: 90, headphone: 20, samsung: 70, galaxy: 60, gym: 5, lamp: 30, cooking: 9, mother: 5, kettle: 12 }),
+  Object.entries({ wireless: 80, headphones: 90, headphone: 20, samsung: 70, galaxy: 60, gym: 5, lamp: 30, cooking: 9, mother: 5, kettle: 12, foyer: 5, lite: 30, litre: 15 }),
 );
 const words = async () => shelf;
 
@@ -39,5 +39,13 @@ describe('what a shopper meant', () => {
     expect(
       await meantWords('wireles hedphones', { words: async () => Promise.reject(new Error('x')) }),
     ).toBe('wireles hedphones');
+  });
+  it('does not turn a rare word into another thing while Gemini is slow', async () => {
+    const busy = async () => ({ reason: 'error' });
+    expect(await meantWords('philips fryer', { words, ask: busy })).toBe('philips fryer');
+    expect(await meantWords('oil 1 litre', { words, ask: busy })).toBe('oil 1 litre');
+    expect(await meantWords('wireles hedphones', { words, ask: busy })).toBe(
+      'wireless headphones',
+    );
   });
 });

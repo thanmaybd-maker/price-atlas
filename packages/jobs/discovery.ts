@@ -19,7 +19,7 @@ import {
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { discoveryConflict, isExtraFor, anotherModel, isBookAbout, isKit } from '../domain/discovery-guard';
+import { discoveryConflict, isExtraFor, anotherModel, isBookAbout, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
 import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
@@ -58,6 +58,7 @@ export type StoreNote = {
   /** How many fitting products it showed, and the lowest price among them in paise. */
   count?: number;
   best?: number;
+  loose?: boolean;
   over?: number;
 };
 export type LookupData = {
@@ -204,6 +205,15 @@ function giveTurn() {
 }
 
 // ---- saving: results of several stores and several visitors go into one database step ----
+/** A lost answer leaves a trace: the step and the error code, never the question or a key. */
+const lost = (step: string, error: unknown) =>
+  console.error(
+    JSON.stringify({
+      event: 'search_step_failed',
+      step,
+      code: (error as { code?: string })?.code || (error as Error)?.message?.slice(0, 120),
+    }),
+  );
 type Batch = { cards: ScrapedProduct[]; done: (ids: string[]) => void; fail: (e: unknown) => void };
 let waiting: Batch[] = [];
 let saving = false;
@@ -373,6 +383,8 @@ async function askStores(
       const one = found.get(id);
       const later =
         (one && anotherModel(one.product.name, q) ? 2000 : 0) +
+        (one && !namesItself(one.product.name, q) ? 1500 : 0) +
+        (one && isImageOf(one.product.name, q) ? 60 : 0) +
         (one && isKit(one.product.name, q) ? 20 : 0) +
         (one && !one.offers.some((o) => o.stock) ? 500 : 0);
       place.set(id, Math.min(place.get(id) ?? Infinity, first + i + later));
@@ -402,7 +414,7 @@ async function askStores(
         1000,
       );
     })
-    .catch(() => {});
+    .catch((error) => lost('saved matches', error));
   const everyone = (status: string) => {
     for (const store of stores) data.sources.push({ store, method: 'deferred', status });
   };
@@ -479,19 +491,28 @@ async function askStores(
         }
         data.candidates.push(...answer.links.filter((link) => plan.fits(link.title)).slice(0, 4));
         const sister = (card: ScrapedProduct) => anotherModel(card.title, q);
-        const cards = [...right.filter((c) => !sister(c)), ...right.filter(sister)].slice(0, most);
+        const about = (card: ScrapedProduct) =>
+          (sister(card) ? 2 : 0) + (namesItself(card.title, q) && !isImageOf(card.title, q) ? 0 : 1);
+        const cards = right.sort((a, b) => about(a) - about(b)).slice(0, most);
         if (cards.length) {
           try {
             const ids = await saveCards(cards);
             for (const [id, one] of await load([...new Set(ids)])) found.set(id, one);
-            show([...new Set(ids)].filter((id) => found.has(id)), 0);
+            // A shop where the word mostly stands on other things comes after the shops that sell it.
+            const sells = right.filter((c) => namesItself(c.title, q) && !isImageOf(c.title, q));
+            show(
+              [...new Set(ids)].filter((id) => found.has(id)),
+              sells.length * 2 >= right.length ? 0 : 40,
+            );
             note.count = right.length;
-            const same = cards.filter((c) => !sister(c));
+            const same = cards.filter((c) => about(c) === about(cards[0]));
+            if (about(cards[0]) % 2) note.loose = true;
             note.best = Math.min(
               ...(same.length ? same : cards).filter((c) => c.stock).map((c) => c.itemPrice!),
             );
             if (!Number.isFinite(note.best)) delete note.best;
-          } catch {
+          } catch (error) {
+            lost(`save ${store}`, error);
             note.status = 'not_saved';
           }
         } else if (answer.end === 'found') note.status = 'no_results';

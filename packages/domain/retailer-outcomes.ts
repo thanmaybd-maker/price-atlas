@@ -7,6 +7,8 @@ export type LookupSource = {
   ms?: number;
   count?: number;
   best?: number;
+  /** Only things that carry the word in their name; the lowest price is not taken from them. */
+  loose?: boolean;
   /** The lowest price above the visitor's budget, where nothing fits inside it. */
   over?: number;
 };

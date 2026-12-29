@@ -2,7 +2,7 @@
 // for nothing. Only an unknown word or a whole sentence is read by Gemini first, for at most two
 // and a half seconds; without Gemini the nearest known word is taken.
 import { postgres } from '../database/postgres';
-import { editDistance, normalizeQuery } from '../domain/search';
+import { editDistance } from '../domain/search';
 import { amountsInFigures, assistQuery, geminiConfigured } from '../providers/gemini';
 
 const PATIENCE = 2500;
@@ -17,8 +17,9 @@ export function knownWords(): Promise<Map<string, number>> {
       .then(({ rows }) => {
         const count = new Map<string, number>();
         for (const { name } of rows)
-          for (const w of new Set(normalizeQuery(String(name || '')).split(' ')))
-            if (/^[a-z]{3,}$/.test(w)) count.set(w, (count.get(w) || 0) + 1);
+          // The words as they are written, not as the search folds them: "fryer", "litre".
+          for (const w of new Set(String(name || '').toLowerCase().split(/[^a-z]+/)))
+            if (w.length > 2) count.set(w, (count.get(w) || 0) + 1);
         return count;
       });
     known = { at: Date.now(), words };
@@ -37,7 +38,8 @@ const SENTENCE = /\b(?:i|my|me|need|want|looking|which|who|gift|suggest|somethin
 const isKnown = (word: string, words: Map<string, number>) =>
   EVERYDAY.has(word) ||
   words.has(word) ||
-  words.has(word.replace(/e?s$/, '')) ||
+  words.has(word.replace(/s$/, '')) ||
+  words.has(word.replace(/es$/, '')) ||
   (!word.endsWith('s') && words.has(`${word}s`));
 
 /** The known word one slip away from this one, the most common first. */
@@ -45,8 +47,8 @@ function nearestWord(word: string, words: Map<string, number>) {
   let best = '';
   for (const [w, n] of words)
     if (
-      n >= 4 &&
-      w[0] === word[0] &&
+      n >= 12 &&
+      w.slice(0, 2) === word.slice(0, 2) &&
       Math.abs(w.length - word.length) <= 1 &&
       n > (words.get(best) || 0) &&
       editDistance(word, w) <= 1
@@ -59,7 +61,7 @@ export async function meantWords(
   question: string,
   using: {
     words?: () => Promise<Map<string, number>>;
-    ask?: (q: string) => Promise<{ refined?: string }>;
+    ask?: (q: string) => Promise<{ refined?: string; reason?: string }>;
   } = {},
 ): Promise<string> {
   const said = amountsInFigures(question);
@@ -78,7 +80,8 @@ export async function meantWords(
     ]);
     clearTimeout(clock);
     // Gemini has read it, so its word stands, also when it changes nothing.
-    if (answer) return answer.refined || said;
+    if (answer && !['error', 'timeout', 'limited'].includes(answer.reason || ''))
+      return answer.refined || said;
   }
   return typed
     .map((w) => (odd.includes(w) && w.length >= 5 && nearestWord(w.toLowerCase(), words)) || w)

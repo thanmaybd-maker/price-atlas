@@ -80,6 +80,47 @@ export function isBookAbout(title: string, question: string): boolean {
   );
 }
 
+/** Kinds whose names often leave the word out: "REDMI Note 14 5G", "HP 15s Core i5". */
+const UNSAID = new Set<string>(['phones', 'laptops', 'tablets', 'wearables', 'computers', 'monitors', 'books']);
+
+/** Small words that may stand after the thing in a name: "Guitar Set", "Bottle Black 1 L". */
+const AFTER =
+  /^(?:.*\d.*|sets?|packs?|combos?|kits?|pcs|pieces?|new|latest|original|online|men|mens|women|womens|boys|girls|kids|adults|beginners?|unisex|large|small|medium|mini|big|black|white|blue|red|green|pink|grey|gray|silver|gold|golden|brown|beige|yellow|purple|orange|multicolou?r|natural|ml|l|kg|g|gm|litres?|liters?|inch|cm|mm|gb|tb)$/;
+const VAGUE =
+  /^(?:the|and|best|good|cheap|cheapest|new|latest|top|buy|price|under|below|above|online|india|men|women|boys|girls|kids|black|white|blue|red|green|large|small|mini|big)$/;
+
+/**
+ * Is this name about the thing itself? "Acoustic Guitar, Rosewood" is a guitar, "Rock Zone Guitar
+ * Music Theme Wall Sign" is not. A phone is a phone without the word, so a known kind counts too.
+ * It only decides who stands in front: nothing disappears because of it.
+ */
+export function namesItself(title: string, question: string): boolean {
+  const kind = parseQueryIntent(question).category || categoryFor(question, {});
+  if (UNSAID.has(kind) && categoryFor(title, {}) === kind) return true;
+  const asked = parseQueryIntent(question).text || question;
+  const words = normalizeQuery(asked.split(/\b(?:for|with|from|by|to)\b/i)[0])
+    .split(' ')
+    .filter((w) => /^[a-z]{3,}$/.test(w) && !VAGUE.test(w));
+  if (!words.length || /\d/.test(asked)) return true;
+  return title
+    .split(/\b(?:for|with|compatible|featuring)\b/i)[0]
+    .split(/[,(|:;[\]/•]|\s[-–—]\s/)
+    .slice(0, 4)
+    .some((part) => {
+      const own = normalizeQuery(part).split(' ').filter(Boolean);
+      while (own.length > 1 && AFTER.test(own[own.length - 1])) own.pop();
+      const end = own.slice(-2).join('').replace(/(?<=[a-z]{3})s$/, '');
+      return words.some((w) => end.endsWith(w.replace(/(?<=[a-z]{3})s$/, '')));
+    });
+}
+
+/** A toy, a print or a wall decoration of the thing. */
+export const isImageOf = (title: string, question: string) => {
+  const image =
+    /\b(?:toys?|show\s?pieces?|miniatures?|wall\s+(?:decor|d.cor|art|clock|sign|sticker|hanging)|wall|clocks?|posters?|stickers?|key\s?chains?|figurines?|t-?shirts?|printed|frozen|battery\s+operated|dolls?|puzzles?)\b/i;
+  return image.test(title) && !image.test(question);
+};
+
 /** The thing in a bundle with other things. It is right, but the thing alone comes first. */
 export const isKit = (title: string, question: string) => {
   const kit = /\b(?:kit|combo|bundle|pack\s+of\s+\d|set\s+of\s+\d)\b/i;

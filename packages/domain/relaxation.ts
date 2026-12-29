@@ -1,5 +1,6 @@
 // Shared 6-stage search decision & zero-dead-end relaxation ladder.
 // Consumed identically by GET /api/v1/search, autocomplete, discovery, and the search UI.
+import { namesItself } from './discovery-guard';
 import { money, type Category, type Offer, type Product } from './index';
 import { matchesQuery } from './search';
 import {
@@ -490,7 +491,10 @@ export function resolveSearchDecision(input: {
       intendedUse: interpreted.intendedUse,
       odd: matching().odd,
     });
-    const topPicks = ranked.length >= 2 ? selectTopPicks(ranked) : [];
+    // The best price for a guitar is not the price of a bracelet with a guitar on it.
+    const own = ranked.filter((r) => namesItself(r.p.name, interpreted.corrected));
+    const shortlist = own.length >= 2 ? own : ranked;
+    const topPicks = shortlist.length >= 2 ? selectTopPicks(shortlist) : [];
     const items: (RankedResultItem & { badge?: string; subGroup?: string })[] = ranked.map((r) => {
       let badge: string | undefined;
       let subGroup: string | undefined;

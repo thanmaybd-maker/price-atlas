@@ -73,7 +73,7 @@ import { localState, sessionState } from '../lib/browser-storage';
 import { visiblePoll } from '../lib/visible-poll';
 import { fetchJson } from '../lib/fetch-json';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
-import { discoveryConflict, isExtraFor } from '../../../packages/domain/discovery-guard';
+import { discoveryConflict, isExtraFor, namesItself } from '../../../packages/domain/discovery-guard';
 import {
   otherRetailerListings,
   retailerComparisonQuery,
@@ -1341,7 +1341,9 @@ export default function Atlas({
     const place = new Map(lookup.ids.map((id, i) => [id, i]));
     // A cookbook for an air fryer stands behind the air fryers.
     const rank = (p: Product, at: number) =>
-      (isExtraFor(p.name, searchText) ? 1e6 : 0) + (at < 0 ? 9999 : at);
+      (isExtraFor(p.name, searchText) ? 1e6 : 0) +
+      (namesItself(p.name, searchText) ? 0 : 1e5) +
+      (at < 0 ? 9999 : at);
     const best = [...filtered].sort(
       (a, b) => rank(a, place.get(a.id) ?? -1) - rank(b, place.get(b.id) ?? -1),
     );
