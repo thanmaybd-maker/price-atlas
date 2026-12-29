@@ -478,21 +478,9 @@ function TargetsWorld({
   initialTarget?: PinDraft;
 }) {
   const [removing, setRemoving] = useState('');
-  // Live: once a pinned target's alert has gone out, the sheet says so, then clears itself.
+  // Once a pinned target's alert has gone out, the sheet says so and stays until it is removed.
   // Same rule as the Targets page (packages/domain/offer-rules.ts).
   const sentFor = (r: Rule) => alertSent(r, notifications);
-  const cleared = useRef(new Set<string>());
-  useEffect(() => {
-    const done = rules.filter((r) => sentFor(r) && !cleared.current.has(r.id));
-    if (!done.length) return;
-    const t = setTimeout(() => {
-      for (const r of done) {
-        cleared.current.add(r.id);
-        void onRemove(r.id).catch(() => cleared.current.delete(r.id));
-      }
-    }, 6000);
-    return () => clearTimeout(t);
-  }, [rules, notifications]);
   const pool = useMemo(() => {
     const saved = watches
       .map((w) => products.find((p) => p.id === w.product_id))
@@ -526,7 +514,11 @@ function TargetsWorld({
   ];
   const [selectedId, setSelectedId] = useState(initialTarget?.productId || pool[0]?.id || '');
   const [filter, setFilter] = useState('');
-  const p = available.find((q) => q.id === selectedId) || pool[0];
+  // The chosen product stays chosen, also when the list around it changes.
+  const kept = useRef<Product | undefined>(undefined);
+  const listed = available.find((q) => q.id === selectedId);
+  if (listed) kept.current = listed;
+  const p = listed || (kept.current?.id === selectedId ? kept.current : pool[0]);
   useEffect(() => {
     if (!pickerOpen) return;
     const controller = new AbortController();
@@ -577,8 +569,9 @@ function TargetsWorld({
   const [feedback, setFeedback] = useState('');
   const amount = dt ?? String(suggested(p) || '');
   // Only stores that can actually send an alert (same rule as the alert engine).
-  const stores = ['all', ...alertStores(pOffers)];
-  const activeStore = stores.includes(ds) ? ds : 'all';
+  // A store that was chosen is never swapped for "All" behind the visitor's back.
+  const stores = [...new Set(['all', ...alertStores(pOffers), ds])];
+  const activeStore = ds;
   useEffect(() => {
     if (initialTarget) {
       setSelectedId(initialTarget.productId);
@@ -801,7 +794,7 @@ function TargetsWorld({
                       role={sent ? 'status' : undefined}
                     >
                       {sent
-                        ? `✓ alert sent ${new Date(sent.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })} · clearing`
+                        ? `✓ alert sent ${new Date(sent.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`
                         : !r.enabled
                           ? 'paused'
                           : met
@@ -1028,11 +1021,10 @@ function WeekWorld({
           </div>
         )}
         <div className="budget rv">
-          <span>1,000 requests a day</span>
-          <span>0 paid credits per name search</span>
-          <span>10 paid credits at most per pasted link</span>
+          <span>shops asked directly</span>
           <span>targets checked hourly</span>
-          <span>bulk catalog weekly</span>
+          <span>one message per drop</span>
+          <span>gaps stay gaps</span>
         </div>
         {status && (
           <div className="prog rv">
@@ -1095,7 +1087,7 @@ function AlertsWorld({
   const name = latest
     ? products.find((p) => p.id === latest.productId)?.name || latest.title
     : sample?.name;
-  const price = latest ? latest.price : sampleBest ? total(sampleBest) : null;
+  const price = latest ? latest.price : sampleBest ? total(sampleBest, 'item') : null;
   const store = latest ? latest.store : sampleBest?.store;
   return (
     <section className="uv" id="alerts">
@@ -1139,7 +1131,7 @@ function AlertsWorld({
             <div className="msg">
               {latest
                 ? 'Price basis follows your saved target. Delivery may be extra; verify at checkout.'
-                : 'This example uses a recorded delivered total. Bank offers were not counted.'}
+                : 'This example uses a recorded item price. Bank offers were not counted.'}
               <small>price atlas</small>
             </div>
             <div className="msg">

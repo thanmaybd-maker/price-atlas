@@ -2,8 +2,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { canWebGL, cssColor, loadThree, reducedMotion } from './three-loader';
-import { STORE_NAMES, retailers } from '../../../packages/domain/retailer-registry';
-import { categoryLabels } from '../../../packages/domain/categories';
 
 // Three counter-rotating rings of price tags. Drag or scroll to spin them faster;
 // fast spins push the tags back into depth. The phrase in the middle cycles.
@@ -33,68 +31,89 @@ const post = `
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-/** A price tag drawn on canvas: category, store, and a redacted price bar (no made-up numbers). */
-function tag(T: any, i: number, ink: string, accent: string, paper: string, surface: string) {
-  const store = STORE_NAMES[i % STORE_NAMES.length];
-  const categories = retailers[store].categories.includes('all')
-    ? Object.keys(categoryLabels)
-    : retailers[store].categories;
-  const category = categories[
-    Math.floor(i / STORE_NAMES.length) % categories.length
-  ] as keyof typeof categoryLabels;
-  const w = 256;
-  const h = 320;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const x = c.getContext('2d') as CanvasRenderingContext2D;
-  const r = 22;
+export type HeroTag = {
+  slug: string;
+  name: string;
+  store: string;
+  paise: number;
+  /** A picture from this site; one from elsewhere could not be drawn on the tag. */
+  picture: string | null;
+};
+const W = 320;
+const H = 400;
+
+/** A real price tag: picture, name, price and shop of something in the catalogue. */
+function paint(
+  x: CanvasRenderingContext2D,
+  tag: HeroTag | undefined,
+  picture: HTMLImageElement | null,
+  look: { ink: string; accent: string; paper: string; surface: string },
+) {
+  const r = 26;
   // paint the corners in the hero paper so the rounded tag edges don't show as black
-  x.fillStyle = paper;
-  x.fillRect(0, 0, w, h);
-  x.fillStyle = surface;
+  x.fillStyle = look.paper;
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = look.surface;
   x.beginPath();
   x.moveTo(r, 0);
-  x.arcTo(w, 0, w, h, r);
-  x.arcTo(w, h, 0, h, r);
-  x.arcTo(0, h, 0, 0, r);
-  x.arcTo(0, 0, w, 0, r);
+  x.arcTo(W, 0, W, H, r);
+  x.arcTo(W, H, 0, H, r);
+  x.arcTo(0, H, 0, 0, r);
+  x.arcTo(0, 0, W, 0, r);
   x.closePath();
   x.fill();
   x.strokeStyle = 'rgba(0,0,0,0.08)';
   x.lineWidth = 3;
   x.stroke();
   // punched hole like a shop tag
-  x.fillStyle = paper;
+  x.fillStyle = look.paper;
   x.beginPath();
-  x.arc(w / 2, 34, 11, 0, Math.PI * 2);
+  x.arc(W / 2, 28, 11, 0, Math.PI * 2);
   x.fill();
-  x.fillStyle = ink;
+  if (!tag) return;
+  if (picture) {
+    x.fillStyle = '#fff';
+    x.fillRect(24, 52, W - 48, 172);
+    const k = Math.min((W - 72) / picture.naturalWidth, 156 / picture.naturalHeight);
+    const [w, h] = [picture.naturalWidth * k, picture.naturalHeight * k];
+    x.drawImage(picture, (W - w) / 2, 60 + (156 - h) / 2, w, h);
+  }
+  x.fillStyle = look.ink;
   x.textAlign = 'left';
-  x.font = '700 34px "Schibsted Grotesk", system-ui, sans-serif';
-  x.fillText(categoryLabels[category] || category, 24, 118, w - 48);
-  x.globalAlpha = 0.6;
-  x.font = '500 20px "DM Mono", ui-monospace, monospace';
-  x.fillText(store === 'Amazon' ? 'Amazon.in' : store, 24, 154, w - 48);
+  x.font = '600 23px "Schibsted Grotesk", system-ui, sans-serif';
+  const lines = [''];
+  for (const word of tag.name.split(/\s+/)) {
+    const longer = `${lines[lines.length - 1]} ${word}`.trim();
+    if (x.measureText(longer).width <= W - 48) lines[lines.length - 1] = longer;
+    else if (lines.length < 2) lines.push(word);
+    else {
+      lines[1] = `${lines[1]}…`;
+      break;
+    }
+  }
+  lines.forEach((line, i) => x.fillText(line, 24, 260 + i * 28, W - 48));
+  x.font = '800 40px "Schibsted Grotesk", system-ui, sans-serif';
+  x.fillStyle = look.accent;
+  x.fillText(`₹${Math.round(tag.paise / 100).toLocaleString('en-IN')}`, 24, 342, W - 48);
+  x.fillStyle = look.ink;
+  x.globalAlpha = 0.65;
+  x.font = '500 19px "DM Mono", ui-monospace, monospace';
+  x.fillText(tag.store, 24, 374, W - 48);
   x.globalAlpha = 1;
-  x.fillStyle = 'rgba(0,0,0,0.07)';
-  x.fillRect(24, 196, w - 48, 2);
-  x.fillStyle = ink;
-  x.font = '700 30px "Schibsted Grotesk", system-ui, sans-serif';
-  x.fillText('₹', 24, 252);
-  x.fillStyle = 'rgba(0,0,0,0.12)';
-  x.fillRect(52, 228, 110 + ((i * 37) % 60), 26);
-  x.fillStyle = accent;
-  x.beginPath();
-  x.arc(w - 36, 242, 9, 0, Math.PI * 2);
-  x.fill();
-  const t = new T.CanvasTexture(c);
-  t.encoding = T.sRGBEncoding;
-  t.anisotropy = 4;
-  return t;
 }
 
-export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
+export function RingHero({
+  theme = 'light',
+  tags = [],
+  onOpen,
+}: {
+  theme?: 'light' | 'dark';
+  tags?: HeroTag[];
+  /** A tap on a tag opens the product on it. */
+  onOpen?: (slug: string) => void;
+}) {
+  const open = useRef(onOpen);
+  open.current = onOpen;
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [word, setWord] = useState(0);
@@ -135,16 +154,48 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
         const ink = getComputedStyle(F).getPropertyValue('--v2-ink').trim() || '#1b2a25';
         const accent = getComputedStyle(F).getPropertyValue('--v2-green').trim() || '#1f7a55';
         const style = getComputedStyle(F);
-        const textures = Array.from({ length: UNIQUE }, (_, i) =>
-          tag(
-            T,
-            i,
-            ink,
-            accent,
-            style.getPropertyValue('--sea-paper').trim(),
-            style.getPropertyValue('--v2-white').trim(),
-          ),
-        );
+        const look = {
+          ink,
+          accent,
+          paper: style.getPropertyValue('--sea-paper').trim(),
+          surface: style.getPropertyValue('--v2-white').trim(),
+        };
+        const boards = Array.from({ length: UNIQUE }, (_, i) => {
+          const board = document.createElement('canvas');
+          board.width = W;
+          board.height = H;
+          const x = board.getContext('2d') as CanvasRenderingContext2D;
+          const tag = tags.length ? tags[i % tags.length] : undefined;
+          const texture = new T.CanvasTexture(board);
+          texture.encoding = T.sRGBEncoding;
+          texture.anisotropy = 4;
+          paint(x, tag, null, look);
+          return { x, tag, texture, picture: null as HTMLImageElement | null };
+        });
+        const textures = boards.map((b) => b.texture);
+        let redraw = () => {};
+        const again = (b: (typeof boards)[number]) => {
+          if (cancelled) return;
+          paint(b.x, b.tag, b.picture, look);
+          b.texture.needsUpdate = true;
+          redraw();
+        };
+        for (const b of boards) {
+          if (!b.tag?.picture?.startsWith('/')) continue;
+          const picture = new Image();
+          picture.onload = () => {
+            b.picture = picture;
+            again(b);
+          };
+          picture.src = b.tag.picture;
+        }
+        void Promise.all([
+          document.fonts.load('800 40px "Schibsted Grotesk"', '₹1'),
+          document.fonts.load('600 23px "Schibsted Grotesk"', 'a'),
+          document.fonts.load('500 19px "DM Mono"', 'a'),
+        ])
+          .then(() => boards.forEach(again))
+          .catch(() => {});
 
         const sum = (n: number) => (n * (n + 1)) / 2;
         const RINGS = 3;
@@ -154,6 +205,7 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
         const lines: any[] = [];
         const geos: any[] = [];
         const mats: any[] = [];
+        const meshes: any[] = [];
         for (let i = 0; i < RINGS; i++) {
           const n = (sum(i + 1) - sum(i)) * UNIT;
           const ring = new T.Group();
@@ -166,9 +218,12 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
             const line = new T.Group();
             ring.add(line);
             lines.push(line);
-            const mat = new T.MeshBasicMaterial({ map: textures[(j + i * 7) % UNIQUE] });
+            const which = (j + i * 7) % UNIQUE;
+            const mat = new T.MeshBasicMaterial({ map: textures[which] });
             mats.push(mat);
             const mesh = new T.Mesh(geo, mat);
+            mesh.userData.slug = boards[which].tag?.slug;
+            meshes.push(mesh);
             mesh.position.x = R * (i + 1);
             mesh.rotation.z = -Math.PI / 2;
             line.rotation.z = (j / n) * Math.PI * 2;
@@ -221,7 +276,26 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
         let delta = 0;
         const wheel = (e: WheelEvent) => (target2 += e.deltaY);
         let drag: { x: number; y: number } | null = null;
-        const down = (e: PointerEvent) => (drag = { x: e.clientX, y: e.clientY });
+        let start = { x: 0, y: 0 };
+        const down = (e: PointerEvent) => {
+          drag = { x: e.clientX, y: e.clientY };
+          start = drag;
+        };
+        const ray = new T.Raycaster();
+        // A tap without a drag opens the product on the tag under it.
+        const tap = (e: MouseEvent) => {
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
+          const box = cv.getBoundingClientRect();
+          ray.setFromCamera(
+            new T.Vector2(
+              ((e.clientX - box.left) / box.width) * 2 - 1,
+              1 - ((e.clientY - box.top) / box.height) * 2,
+            ),
+            cam,
+          );
+          const slug = ray.intersectObjects(meshes)[0]?.object.userData.slug;
+          if (slug) open.current?.(slug);
+        };
         const move = (e: PointerEvent) => {
           if (!drag) return;
           const dx = e.clientX - drag.x;
@@ -232,6 +306,7 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
         const up = () => (drag = null);
         F.addEventListener('wheel', wheel, { passive: true });
         cv.addEventListener('pointerdown', down);
+        cv.addEventListener('click', tap);
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
 
@@ -288,7 +363,10 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
         };
         document.addEventListener('visibilitychange', visibility);
         io.observe(F);
-        if (reduce) draw(t0);
+        if (reduce) {
+          draw(t0);
+          redraw = () => draw(performance.now());
+        }
         else loop();
         setReady(true);
         stop = () => {
@@ -298,6 +376,7 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
           ro.disconnect();
           F.removeEventListener('wheel', wheel);
           cv.removeEventListener('pointerdown', down);
+          cv.removeEventListener('click', tap);
           window.removeEventListener('pointermove', move);
           window.removeEventListener('pointerup', up);
           textures.forEach((t) => t.dispose());
@@ -319,7 +398,7 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
       cancelled = true;
       stop();
     };
-  }, [paused, theme]);
+  }, [paused, theme, tags]);
 
   const w = WORDS[word];
   return (
@@ -327,7 +406,7 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
       <canvas
         ref={canvas}
         role="img"
-        aria-label="Three rings of store price tags turning around the words search, compare, track, save"
+        aria-label="Three rings of real price tags turning around the words search, compare, track, save"
       />
       <div className="v2-ring-load" aria-hidden="true">
         {'LOADING'.split('').map((ch, i) => (
@@ -351,8 +430,8 @@ export function RingHero({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
           {available
             ? paused
               ? 'Animation paused'
-              : 'Drag or scroll to spin'
-            : 'Compare recorded prices across stores'}
+              : 'Drag to spin, tap a tag to open it'
+            : 'Compare real prices across shops'}
         </p>
       </div>
       {available && (

@@ -38,6 +38,8 @@ import {
   Armchair,
   Server,
   Tv,
+  CheckCheck,
+  Activity,
 } from 'lucide-react';
 import {
   money,
@@ -48,6 +50,7 @@ import {
   type Offer,
   type Rule,
   type Category,
+  type Store,
 } from '@domain/index';
 import { retailerSearchHint } from '../../../packages/domain/retailer-search-hint';
 import { ProductArt } from './product-art';
@@ -56,10 +59,11 @@ import { Operations } from './operations';
 import { Mfa } from './mfa';
 import { TelegramSettings } from './telegram-settings';
 import { DiscordSettings } from './discord-settings';
-import { SearchFlower } from './search-flower';
+import dynamic from 'next/dynamic';
+import { RingHero, type HeroTag } from './ring-hero';
+import { ShopsSaid, StoreRing } from './store-ring';
+import { liveSearch, type LiveAnswer } from '../lib/live-search';
 import { CategoriesBoard } from './categories-board';
-import { shortName } from '../../../packages/domain/display-name';
-import { HomeStoryPage } from './home-story';
 import { ProductPage } from './product-page';
 import { RecentHistory } from './recent-history';
 import { matchesQuery, normalizeQuery } from '../../../packages/domain/search';
@@ -68,7 +72,6 @@ import type { SearchCandidate } from '../../../packages/providers/search';
 import { localState, sessionState } from '../lib/browser-storage';
 import { visiblePoll } from '../lib/visible-poll';
 import { fetchJson } from '../lib/fetch-json';
-import { RetailerOutcomes } from './retailer-outcomes';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
 import { discoveryConflict } from '../../../packages/domain/discovery-guard';
 import {
@@ -192,7 +195,11 @@ async function api(path: string, method = 'GET', body?: unknown, headers?: Recor
   );
 }
 import type { ServerSearchResult } from '../../../packages/database/hybrid-search';
-import type { HomeStory } from '../../../packages/database/story';
+// The home sections sit below the fold; loading them after the page is interactive keeps the
+// search box responsive on first paint.
+const HomeWorlds = dynamic(() => import('./home-worlds').then((m) => m.HomeWorlds), {
+  ssr: false,
+});
 
 export default function Atlas({
   route,
@@ -204,7 +211,7 @@ export default function Atlas({
   initialSearch = null,
   initialCategoryCounts = [],
   initialShortlist = null,
-  initialStory = null,
+  heroTags = [],
   initialSiblings = [],
 }: {
   route: string[];
@@ -216,8 +223,8 @@ export default function Atlas({
   initialHistory: Offer[];
   initialSearch?: ServerSearchResult | null;
   initialCategoryCounts?: { id: string; count: number }[];
-  /** What the home page tells: computed from recorded prices on the server. */
-  initialStory?: HomeStory | null;
+  /** Real products with their prices for the turning circle. */
+  heroTags?: HeroTag[];
   /** Recorded prices of other listings of the same model, for the product page. */
   initialSiblings?: Offer[];
   initialShortlist?: {
@@ -276,7 +283,13 @@ export default function Atlas({
     message: string;
     candidates: SearchCandidate[];
     sources?: LookupSource[];
-    searchLinks?: { store: (typeof STORE_NAMES)[number]; url: string }[];
+    searchLinks?: { store: Store; url: string }[];
+    /** Every shop that is asked, and the place in the line while the site is full. */
+    asked?: Store[];
+    place?: number;
+    /** Right, but above the budget. */
+    overIds?: string[];
+    extras?: LiveAnswer['extras'];
   }>({ query: '', busy: false, ids: [], message: '', candidates: [] });
   const [compare, setCompare] = useState<string[]>([]);
   const [history, setHistory] = useState(initialHistory);
@@ -286,7 +299,13 @@ export default function Atlas({
   const [collection, setCollection] = useState('All collections');
   const [reportProduct, setReportProduct] = useState<Product | null>(null);
   const [heroStore, setHeroStore] = useState('all');
-  const [bloom, setBloom] = useState(false);
+  /** The search whose circle has finished its show. */
+  const [ringDone, setRingDone] = useState('');
+  const orderRef = useRef<{ key: string; ids: string[]; kept: boolean }>({
+    key: '',
+    ids: [],
+    kept: false,
+  });
   const [lookupVersion, setLookupVersion] = useState(0);
   const [nearestLookup, setNearestLookup] = useState<{
     for: string;
@@ -311,14 +330,8 @@ export default function Atlas({
   });
   const nearestControllerRef = useRef<AbortController | null>(null);
   const autoNearestRef = useRef<string>('');
-  const [pendingMore, setPendingMore] = useState<{
-    query: string;
-    products: Product[];
-    offers: Offer[];
-  }>({ query: '', products: [], offers: [] });
   const visibleCountRef = useRef(0);
   const exactCountRef = useRef(0);
-  const bloomRef = useRef(false);
   const productsRef = useRef(products);
   const allKnownProducts = (() => {
     if (!extraProducts.length) return products;
@@ -327,7 +340,6 @@ export default function Atlas({
   })();
   const allKnownOffers = extraOffers.length ? mergeOffers(offers, extraOffers) : offers;
   productsRef.current = allKnownProducts;
-  bloomRef.current = bloom;
   const pending = useRef<(() => void) | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const current = products.find((p) => p.slug === route[1] || p.id === route[1]);
@@ -412,100 +424,60 @@ export default function Atlas({
   const discoveryText = searchText;
   useEffect(() => {
     if (offline || page !== 'search' || searchText.trim().length < 2) return;
-    let active = true;
-    const startedAt = Date.now();
     const controller = new AbortController();
-    setPendingMore({ query: '', products: [], offers: [] });
+    const link = /^https?:\/\//i.test(searchText);
     setLookup({ query: searchText, busy: true, ids: [], message: '', candidates: [] });
-    void (async () => {
-      const response = await fetch('/api/v1/discovery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query: discoveryText,
-          store: searchStore,
-          searchMore: params.get('verify') === '1' || lookupVersion > 0,
-        }),
-        signal: controller.signal,
-      });
-      let result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error || 'Product lookup is temporarily unavailable.');
-      for (let attempt = 0; result.state === 'pending' && attempt < 30 && active; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const status = await fetch(
-          `/api/v1/discovery?q=${encodeURIComponent(discoveryText)}&store=${encodeURIComponent(searchStore)}`,
-          {
-            signal: controller.signal,
-          },
-        );
-        result = await status.json();
-        if (!status.ok)
-          throw new Error(result.error || 'Unable to read lookup status. Please retry.');
+    setRingDone('');
+    const take = (answer: LiveAnswer, busy: boolean) => {
+      if (controller.signal.aborted) return;
+      const found = [...answer.products, ...answer.over];
+      if (found.length) {
+        const ids = new Set(found.map((p) => p.id));
+        setProducts((prior) => [...found, ...prior.filter((p) => !ids.has(p.id))]);
+        setOffers((prior) => mergeOffers(prior, answer.offers));
       }
-      if (!active) return;
-      if (result.state === 'pending' || result.state === 'missing')
-        throw new Error(
-          'The retailer check is taking longer than expected. Recorded results remain available; retry shortly for its final status.',
-        );
-      const found = (result.products || []) as Product[];
-      const incoming = (result.offers || []) as Offer[];
-      const existingIds = new Set(productsRef.current.map((p) => p.id));
-      const brandNew = found.filter((f) => !existingIds.has(f.id));
-      const arrivedLate =
-        Date.now() - startedAt > 3000 &&
-        !bloomRef.current &&
-        exactCountRef.current >= 12 &&
-        !/^https?:\/\//i.test(searchText);
-      if (arrivedLate && brandNew.length > 0) {
-        // Keep the grid stable when slow live checks finish after the shopper is already
-        // reading results: refresh existing offers silently and let the shopper pull in new ones.
-        const brandNewIds = new Set(brandNew.map((p) => p.id));
-        const existingOffers = incoming.filter((o) => !brandNewIds.has(o.productId));
-        if (existingOffers.length) setOffers((prior) => mergeOffers(prior, existingOffers));
-        setPendingMore({
-          query: searchText,
-          products: brandNew,
-          offers: incoming.filter((o) => brandNewIds.has(o.productId)),
-        });
-      } else {
-        setProducts((prior) => [
-          ...found,
-          ...prior.filter((p) => !found.some((f) => f.id === p.id)),
-        ]);
-        setOffers((prior) => mergeOffers(prior, incoming));
-      }
+      // The best order comes once, at the end, and not while somebody reads further down.
+      if (!busy) orderRef.current.kept = window.scrollY > 240;
       setLookup({
         query: searchText,
-        busy: false,
-        ids: found.map((p) => p.id),
-        message:
-          result.message ||
-          (found.length
-            ? `${found.length} product${found.length === 1 ? '' : 's'} found. Prices and availability are from recorded retailer checks.`
-            : 'No verified details found. Try a specific model name or retailer product URL.'),
-        candidates: (result.candidates || []).filter(
-          (candidate: SearchCandidate) =>
-            /^https?:\/\//i.test(searchText) || !discoveryConflict(candidate.title, searchText),
+        busy,
+        ids: answer.products.map((p) => p.id),
+        overIds: answer.over.map((p) => p.id),
+        message: answer.message || '',
+        candidates: answer.candidates.filter(
+          (candidate) => link || !discoveryConflict(candidate.title, searchText),
         ),
-        searchLinks: result.searchLinks || [],
-        sources: result.sources || [],
+        searchLinks: answer.searchLinks,
+        sources: answer.sources,
+        asked: answer.asked,
+        place: answer.place,
+        extras: answer.extras,
       });
-      if (/^https?:\/\//i.test(searchText) && found[0]) router.push(`/p/${found[0].slug}`);
-    })().catch((error) => {
-      if (active)
-        setLookup({
+    };
+    liveSearch(
+      {
+        query: discoveryText,
+        store: searchStore,
+        searchMore: params.get('verify') === '1' || lookupVersion > 0,
+      },
+      controller.signal,
+      (answer) => take(answer, true),
+    )
+      .then((answer) => {
+        take(answer, false);
+        if (link && answer.products[0] && !controller.signal.aborted)
+          router.push(`/p/${answer.products[0].slug}`);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setLookup((prior) => ({
+          ...(prior.query === searchText ? prior : { ids: [], candidates: [] }),
           query: searchText,
           busy: false,
-          ids: [],
-          message: error instanceof Error ? error.message : 'Unable to check products.',
-          candidates: [],
-        });
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
+          message: error instanceof Error ? error.message : 'The shops could not be asked.',
+        }));
+      });
+    return () => controller.abort();
   }, [
     demo,
     page,
@@ -526,91 +498,12 @@ export default function Atlas({
     )
       return;
     if (lookup.busy || lookup.query !== searchText || exactCountRef.current > 0) return;
+    if (lookup.overIds?.length) return;
     const autoKey = `${searchText}:${searchStore}`;
     if (autoNearestRef.current === autoKey) return;
     autoNearestRef.current = autoKey;
     void fetchNearest(false);
   }, [demo, page, searchText, searchStore, lookup.busy, lookup.query, lookup.ids.length]);
-  // A search that found listings at only one store also looks up its top result at the
-  // other stores, so the results can be compared across retailers.
-  const [related, setRelated] = useState<{ query: string; ids: string[]; busy: boolean }>({
-    query: '',
-    ids: [],
-    busy: false,
-  });
-  useEffect(() => {
-    if (offline || page !== 'search' || /^https?:\/\//i.test(searchText)) return;
-    if (lookup.busy || lookup.query !== searchText || !lookup.ids.length) return;
-    if (related.query === searchText) return;
-    const stores = new Set(
-      offers.filter((o) => lookup.ids.includes(o.productId)).map((o) => o.store),
-    );
-    const top = products.find((p) => p.id === lookup.ids[0]);
-    if (stores.size !== 1 || !top) return;
-    const query = retailerComparisonQuery(top);
-    if (query.trim().length < 2) return;
-    const forSearch = searchText;
-    let active = true;
-    const controller = new AbortController();
-    setRelated({ query: forSearch, ids: [], busy: true });
-    void (async () => {
-      const response = await fetch('/api/v1/discovery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, store: 'all' }),
-        signal: controller.signal,
-      });
-      let result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Store lookup unavailable.');
-      for (let attempt = 0; result.state === 'pending' && attempt < 30 && active; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const status = await fetch(`/api/v1/discovery?q=${encodeURIComponent(query)}&store=all`, {
-          signal: controller.signal,
-        });
-        result = await status.json();
-        if (!status.ok) throw new Error(result.error || 'Store lookup unavailable.');
-      }
-      if (!active) return;
-      const found = (result.products || []) as Product[];
-      const incoming = (result.offers || []) as Offer[];
-      if (found.length) {
-        const existingIds = new Set(productsRef.current.map((p) => p.id));
-        const brandNew = found.filter((f) => !existingIds.has(f.id));
-        const brandNewIds = new Set(brandNew.map((p) => p.id));
-        const existingOffers = incoming.filter((o) => !brandNewIds.has(o.productId));
-        if (existingOffers.length) setOffers((prior) => mergeOffers(prior, existingOffers));
-        if (brandNew.length && exactCountRef.current >= 12 && !bloomRef.current) {
-          setPendingMore((prior) => {
-            const base =
-              prior.query === forSearch ? prior : { query: forSearch, products: [], offers: [] };
-            const seenP = new Set(base.products.map((p) => p.id));
-            return {
-              query: forSearch,
-              products: [...base.products, ...brandNew.filter((p) => !seenP.has(p.id))],
-              offers: mergeOffers(
-                base.offers,
-                incoming.filter((o) => brandNewIds.has(o.productId)),
-              ),
-            };
-          });
-        } else {
-          setProducts((prior) => [
-            ...prior,
-            ...found.filter((f) => !prior.some((p) => p.id === f.id)),
-          ]);
-          setOffers((prior) => mergeOffers(prior, incoming));
-        }
-      }
-      setRelated({ query: forSearch, ids: found.map((p) => p.id), busy: false });
-    })().catch(() => {
-      if (active) setRelated({ query: forSearch, ids: [], busy: false });
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-    // starts once per finished search; its own catalog updates must not restart it
-  }, [demo, page, searchText, lookup.busy, lookup.query]);
   // Product page: look up the same product at the other stores in the background, so their
   // prices can sit next to this one. They stay separate listings until the variant matches.
   const [compareLookup, setCompareLookup] = useState<{
@@ -624,47 +517,27 @@ export default function Atlas({
     const query = retailerComparisonQuery(current);
     if (query.trim().length < 2) return;
     const id = current.id;
-    let active = true;
     const controller = new AbortController();
     setCompareLookup({ id, busy: true, sources: [] });
-    void (async () => {
-      const response = await fetch('/api/v1/discovery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, store: 'all' }),
-        signal: controller.signal,
-      });
-      let result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Store lookup unavailable.');
-      for (let attempt = 0; result.state === 'pending' && attempt < 30 && active; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const status = await fetch(`/api/v1/discovery?q=${encodeURIComponent(query)}&store=all`, {
-          signal: controller.signal,
-        });
-        result = await status.json();
-        if (!status.ok) throw new Error(result.error || 'Store lookup unavailable.');
-      }
-      if (!active) return;
-      const found = (result.products || []) as Product[];
-      const incoming = (result.offers || []) as Offer[];
-      if (found.length) {
+    const take = (answer: LiveAnswer, busy: boolean) => {
+      if (controller.signal.aborted) return;
+      if (answer.products.length) {
         setProducts((prior) => [
           ...prior,
-          ...found.filter((f) => !prior.some((p) => p.id === f.id)),
+          ...answer.products.filter((f) => !prior.some((p) => p.id === f.id)),
         ]);
-        setOffers((prior) => mergeOffers(prior, incoming));
+        setOffers((prior) => mergeOffers(prior, answer.offers));
       }
-      setCompareLookup({ id, busy: false, sources: result.sources || [] });
-    })().catch(() => {
-      if (active) setCompareLookup({ id, busy: false, sources: [] });
-    });
-    return () => {
-      active = false;
-      controller.abort();
+      setCompareLookup({ id, busy, sources: answer.sources });
     };
+    liveSearch({ query }, controller.signal, (answer) => take(answer, true))
+      .then((answer) => take(answer, false))
+      .catch(() => {
+        if (!controller.signal.aborted) setCompareLookup({ id, busy: false, sources: [] });
+      });
+    return () => controller.abort();
     // once per product page: catalog updates from this lookup must not restart it
   }, [demo, page, current?.id]);
-  // Bloom state is managed below after exact/recovery/nearest result counts are computed.
   useEffect(() => {
     nearestControllerRef.current?.abort();
     nearestControllerRef.current = null;
@@ -704,39 +577,16 @@ export default function Atlas({
       sources: [],
     });
     try {
-      const response = await fetch('/api/v1/discovery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await liveSearch(
+        {
           query: effectiveNearestQuery,
           store: forStore,
           nearest: true,
           searchMore: forceRefresh,
-        }),
-        signal: controller.signal,
-      });
-      let result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error || 'Nearest product lookup is temporarily unavailable.');
-      for (
-        let attempt = 0;
-        result.state === 'pending' && attempt < 30 && !controller.signal.aborted;
-        attempt++
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        const status = await fetch(
-          `/api/v1/discovery?q=${encodeURIComponent(effectiveNearestQuery)}&store=${encodeURIComponent(forStore)}&nearest=1`,
-          { signal: controller.signal },
-        );
-        result = await status.json();
-        if (!status.ok)
-          throw new Error(result.error || 'Unable to read nearest lookup status. Please retry.');
-      }
+        },
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
-      if (result.state === 'pending' || result.state === 'missing')
-        throw new Error(
-          'The nearest store lookup took longer than expected. Please retry shortly.',
-        );
       const found = (result.products || []) as Product[];
       const incoming = (result.offers || []) as Offer[];
       if (found.length) {
@@ -1306,7 +1156,6 @@ export default function Atlas({
   const textMatch = (p: Product, text: string) =>
     matchesQuery(p, text) ||
     (lookup.query === searchText && lookup.ids.includes(p.id)) ||
-    (related.query === searchText && related.ids.includes(p.id)) ||
     Boolean(assistedIntent?.text && matchesQuery(p, assistedIntent.text));
   const rawIntent = parseQueryIntent(searchText);
   const effectiveStore = searchStore !== 'all' ? searchStore : rawIntent.store || 'all';
@@ -1365,30 +1214,7 @@ export default function Atlas({
   );
   visibleCountRef.current = filtered.length;
   exactCountRef.current = filtered.length;
-  const pendingMatches =
-    pendingMore.query === searchText && pendingMore.products.length
-      ? applyIntent(
-          pendingMore.products.filter(
-            (p) => (!category || p.category === category) && (!brand || sameBrand(p.brand, brand)),
-          ),
-          [...pendingMore.offers, ...offers],
-          { ...intent, category: intent.category || assistedIntent?.category },
-          textMatch,
-          { store: effectiveStore, sort },
-        ).map((row) => row.p)
-      : [];
-  function applyPendingMore() {
-    if (!pendingMore.products.length) return;
-    const addProducts = pendingMore.products;
-    const addOffers = pendingMore.offers;
-    setProducts((prior) => [
-      ...prior,
-      ...addProducts.filter((f) => !prior.some((p) => p.id === f.id)),
-    ]);
-    setOffers((prior) => mergeOffers(prior, addOffers));
-    setPendingMore({ query: '', products: [], offers: [] });
-  }
-  const near = filtered.length
+  const near = filtered.length || (lookup.query === searchText && lookup.overIds?.length)
     ? []
     : nearMisses(
         products.filter((p) => !brand || sameBrand(p.brand, brand)),
@@ -1403,7 +1229,11 @@ export default function Atlas({
   const nearestState =
     nearestLookup.for === searchText && nearestLookup.store === searchStore ? nearestLookup : null;
   const nearestResult =
-    !filtered.length && !near.length && searchText && !/^https?:\/\//i.test(searchText)
+    !filtered.length &&
+    !near.length &&
+    searchText &&
+    !(lookup.query === searchText && lookup.overIds?.length) &&
+    !/^https?:\/\//i.test(searchText)
       ? findNearestProducts(products, offers, assistedQuery || searchText, {
           store: effectiveStore,
           category: category || undefined,
@@ -1476,34 +1306,60 @@ export default function Atlas({
             items: grp.items.filter((item) => matchesPhoneFilter(item.p)),
           }))
           .filter((grp) => grp.items.length > 0);
+  /** Shops are being asked for what stands in the search box. */
+  const searching =
+    !offline &&
+    page === 'search' &&
+    searchText.trim().length >= 2 &&
+    (lookup.query !== searchText || lookup.busy);
+  const live = !offline && page === 'search' && lookup.query === searchText;
+  const overBudget =
+    live && !filtered.length
+      ? (lookup.overIds || []).flatMap((id) => products.find((p) => p.id === id) || [])
+      : [];
   const hasImmediateResults =
     filtered.length > 0 ||
+    overBudget.length > 0 ||
     visibleDecisionGroups.length > 0 ||
     near.length > 0 ||
     nearestItems.length > 0;
   visibleCountRef.current =
     filtered.length ||
+    overBudget.length ||
     visibleDecisionGroups.reduce((s, g) => s + g.items.length, 0) ||
     near.length ||
     nearestItems.length;
-  useEffect(() => {
-    const forceVerify = /^https?:\/\//i.test(searchText) || params.get('verify') === '1';
-    if (offline || page !== 'search' || searchText.trim().length < 2) {
-      setBloom(false);
-      return;
-    }
-    if (forceVerify) {
-      setBloom(true);
-      return;
-    }
-    if (hasImmediateResults) {
-      setBloom(false);
-      return;
-    }
-    if (!searchLoading) {
-      setBloom(true);
-    }
-  }, [demo, page, searchText, searchStore, hasImmediateResults, searchLoading, params]);
+  /** Nothing to show yet, but shops are still answering. */
+  const bloom = searching && !hasImmediateResults;
+  // While shops answer, what is on the page keeps its place and new things join below it. When
+  // the last one has answered, the order of the search counts: the right model first.
+  if (orderRef.current.key !== searchKey) orderRef.current = { key: searchKey, ids: [], kept: false };
+  const ownOrder =
+    live && resultPage === 1 && sort === 'recommended' && !intent.rankingMode && !visualMatches;
+  const ordered = (() => {
+    if (!ownOrder) return filtered;
+    const place = new Map(lookup.ids.map((id, i) => [id, i]));
+    const best = [...filtered].sort(
+      (a, b) => (place.get(a.id) ?? 9999) - (place.get(b.id) ?? 9999),
+    );
+    const held = orderRef.current;
+    if (!lookup.busy && !held.kept) return best;
+    for (const p of best) if (!held.ids.includes(p.id)) held.ids.push(p.id);
+    return best.sort((a, b) => held.ids.indexOf(a.id) - held.ids.indexOf(b.id));
+  })();
+  /** The picture on each shop's tag: its cheapest thing that fits. */
+  const shopPictures = new Map(
+    (live ? lookup.sources || [] : []).flatMap((s) => {
+      const paise = s.best || s.over;
+      const offer = paise && offers.find((o) => o.store === s.store && o.itemPrice === paise);
+      const picture = offer && products.find((p) => p.id === offer.productId)?.imageUrl;
+      return picture ? [[s.store as string, picture] as const] : [];
+    }),
+  );
+  const ringShown =
+    page === 'search' &&
+    !/^https?:\/\//i.test(searchText) &&
+    (searching || (live && ringDone !== searchText));
   const nearestExternalStores = nearestStoresFor(nearestPlan?.category);
   const externalSearchPhrase = nearestPlan?.query || assistedQuery || searchText;
   // Budget searches also list matches that fit the budget but are sold out right now,
@@ -1721,12 +1577,13 @@ export default function Atlas({
     );
   }
   const effectiveTotalCount = Math.max(filtered.length, serverNow?.exactTotal ?? 0);
-  const pageCount = Math.max(1, Math.ceil(effectiveTotalCount / 24));
+  const pageCount =
+    ownOrder && effectiveTotalCount <= 60 ? 1 : Math.max(1, Math.ceil(effectiveTotalCount / 24));
   const currentPage = Math.min(pageCount, resultPage);
   const onThisPage = (rank: number) => rank >= (currentPage - 1) * 24 && rank < currentPage * 24;
-  const displayedExact = filtered.filter((p, i) =>
-    onThisPage(settled ? serverOrder.get(p.id)! : i),
-  );
+  const displayedExact = ownOrder
+    ? ordered.slice(0, 60)
+    : filtered.filter((p, i) => onThisPage(settled ? serverOrder.get(p.id)! : i));
   // Picks and budget steps look at every match, not only at the ones loaded here.
   const picks: TopPick[] =
     currentPage > 1
@@ -1899,15 +1756,16 @@ export default function Atlas({
           />
         )}
         {page === 'home' ? (
-          <HomeStoryPage
-            story={initialStory}
-            note={
-              offline
-                ? sourceNote
-                : 'Name searches are free. A pasted product link may use a paid check, at most ten credits.'
-            }
-            hero={
-              <>
+          <>
+            <section className="v2-hero page-width">
+              <div className="v2-copy">
+                <h1>
+                  The right product. <span>The better price.</span>
+                </h1>
+                <p className="v2-lede">
+                  Type any product. Price Atlas asks the shops while you watch, keeps every price it
+                  sees, and tells you when yours is there.
+                </p>
                 <SearchBar
                   hero
                   query={query}
@@ -1919,35 +1777,150 @@ export default function Atlas({
                     router.push(`/search?q=${encodeURIComponent(hint)}`);
                   }}
                 />
-                <label className="hero-scope">
-                  Look in
-                  <select value={heroStore} onChange={(e) => setHeroStore(e.target.value)}>
-                    <option value="all">all {STORE_NAMES.length} stores</option>
-                    {STORE_NAMES.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            }
-            categories={categories
-              .map((c) => ({ id: c.id, name: c.name, count: countForCat(c.id) }))
-              .filter((c) => c.count > 0)}
-            recent={
-              <div className="product-grid">
-                {products
-                  .filter(
-                    (p, i) =>
-                      products.findIndex((o) => shortName(o.name) === shortName(p.name)) === i,
-                  )
-                  .slice(0, 4)
-                  .map((p, i) => Card({ p, index: i }))}
-                {!products.length && <p>No products yet. Paste a store link to add the first.</p>}
+                <div className="v2-stores" role="group" aria-label="Retailer scope">
+                  {homeFeaturedStores.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`v2-store${heroStore === st ? ' on' : ''}`}
+                      aria-pressed={heroStore === st}
+                      onClick={() => setHeroStore(st)}
+                    >
+                      {st === 'all' ? 'All' : st === 'Amazon' ? 'Amazon.in' : st}
+                    </button>
+                  ))}
+                  <Link prefetch={false} href="/help#retailers" className="v2-store">
+                    +{STORE_NAMES.length - (homeFeaturedStores.length - 1)} more
+                  </Link>
+                </div>
+                <p className="v2-hint">
+                  {offline ? sourceNote : 'Costs nothing and needs no account.'}
+                </p>
               </div>
-            }
-          />
+              <div className="v2-art">
+                <RingHero
+                  theme={theme}
+                  tags={heroTags}
+                  onOpen={(slug) => router.push(`/p/${slug}`)}
+                />
+              </div>
+            </section>
+            <section className="v2-cats page-width" aria-labelledby="v2-cats-title">
+              <div className="v2-cats-head">
+                <h2 id="v2-cats-title">Shop by category</h2>
+                <Link prefetch={false} href="/categories">
+                  See every category
+                </Link>
+              </div>
+              <div className="v2-cat-grid">
+                {categories.map((c) => {
+                  const cnt = countForCat(c.id);
+                  return (
+                    <Link prefetch={false} className="v2-cat" key={c.id} href={`/category/${c.id}`}>
+                      <c.icon size={30} strokeWidth={1.8} />
+                      <span>
+                        {c.name}
+                        {cnt > 0 && (
+                          <small className="cat-count"> · {cnt.toLocaleString('en-IN')}</small>
+                        )}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+            <HomeWorlds
+              products={products}
+              offers={offers}
+              watches={session.watches}
+              rules={session.rules}
+              notifications={session.notifications}
+              emailAvailable={Boolean(session.delivery?.emailAvailable)}
+              onSave={save}
+              onPin={pinTarget}
+              onRemoveTarget={(id) =>
+                perform(async () => {
+                  await api(`rules/${id}`, 'DELETE');
+                  await refresh();
+                  notify('Target removed.');
+                })
+              }
+              initialTarget={
+                params.get('pin')
+                  ? {
+                      productId: params.get('pin')!,
+                      ...session.rules.find((rule) => rule.id === params.get('rule')),
+                    }
+                  : undefined
+              }
+            />
+            <section className="discovery-section page-width">
+              <div className="section-heading">
+                <div>
+                  <h2>A little closer to your next upgrade.</h2>
+                </div>
+                <Link prefetch={false} className="text-link" href="/search">
+                  Explore all products <ArrowUpRight size={17} />
+                </Link>
+              </div>
+              <div className="product-grid">
+                {products.slice(0, 4).map((p, i) => Card({ p, index: i }))}
+                {!products.length && (
+                  <p>No imported products yet. Add a supported retailer link to begin.</p>
+                )}
+              </div>
+              <div className="catalog-note">
+                <ShieldCheck size={14} /> Item prices as the shops showed them. Bank and exchange
+                offers never influence the order.
+              </div>
+            </section>
+            <section className="manifesto page-width">
+              <div className="manifesto-intro">
+                <span className="eyebrow">BUY WITH A LITTLE MORE CERTAINTY</span>
+                <h2>
+                  Your next purchase.
+                  <br />
+                  With the full picture.
+                </h2>
+                <p>We make the details clear, so the decision can be yours.</p>
+                <Link prefetch={false} href="/help" className="text-link">
+                  The Price Atlas approach <ArrowUpRight size={16} />
+                </Link>
+              </div>
+              <div className="benefit">
+                <span className="benefit-icon">
+                  <CheckCheck />
+                </span>
+                <span className="step-number">01</span>
+                <h3>Apples to apples.</h3>
+                <p>
+                  Same model. Same storage. Same color. We compare the details that actually matter.
+                </p>
+              </div>
+              <div className="benefit">
+                <span className="benefit-icon">
+                  <Activity />
+                </span>
+                <span className="step-number">02</span>
+                <h3>See the bigger picture.</h3>
+                <p>
+                  A price is a moment. Recorded history gives it context, with every gap made
+                  visible.
+                </p>
+              </div>
+              <div className="benefit">
+                <span className="benefit-icon">
+                  <Bell />
+                </span>
+                <span className="step-number">03</span>
+                <h3>Let your price come to you.</h3>
+                <p>
+                  Set a target, step away. Get an in-app reminder when a fresh matching offer
+                  qualifies.
+                </p>
+              </div>
+            </section>
+          </>
         ) : page === 'categories' ? (
           <CategoriesBoard />
         ) : page === 'search' || page === 'category' ? (
@@ -1992,6 +1965,20 @@ export default function Atlas({
                 }}
               />
             </div>
+            {ringShown ? (
+              <StoreRing
+                key={`${searchText}:${searchStore}`}
+                busy={searching}
+                asked={live ? lookup.asked || [] : []}
+                sources={live ? lookup.sources || [] : []}
+                place={live ? lookup.place : undefined}
+                pictures={shopPictures}
+                onDone={() => setRingDone(searchText)}
+              />
+            ) : (
+              live &&
+              !lookup.busy && <ShopsSaid question={searchText} sources={lookup.sources || []} />
+            )}
             {!searchText && <div className="category-tabs">
               <Link
                 prefetch={false}
@@ -2121,8 +2108,8 @@ export default function Atlas({
                 }}
               />
             )}
-            {!bloom && picks.length > 0 && <AtlasPicks picks={picks} />}
-            {!bloom &&
+            {!ringShown && picks.length > 0 && <AtlasPicks picks={picks} />}
+            {!ringShown &&
               currentPage === 1 &&
               intent.maxPaise != null &&
               budgetChoices.length > 1 && (
@@ -2142,30 +2129,6 @@ export default function Atlas({
                 {[0, 1, 2, 3].map((k) => (
                   <div key={k} className="skeleton-card" />
                 ))}
-              </div>
-            )}
-            {bloom && (
-              <SearchFlower
-                key={`${searchText}:${searchStore}`}
-                query={searchText}
-                busy={lookup.query !== searchText || lookup.busy}
-                found={Math.max(
-                  lookup.query === searchText ? lookup.ids.length : 0,
-                  lookup.query === searchText && !lookup.busy ? filtered.length : 0,
-                )}
-                message={lookup.query === searchText && !filtered.length ? lookup.message : ''}
-                onDone={() => setBloom(false)}
-              />
-            )}
-            {pendingMatches.length > 0 && (
-              <div className="pending-results-banner" role="status">
-                <span>
-                  {pendingMatches.length} more live store{' '}
-                  {pendingMatches.length === 1 ? 'result is' : 'results are'} ready.
-                </span>
-                <button type="button" className="outline-button" onClick={applyPendingMore}>
-                  Show {pendingMatches.length} more
-                </button>
               </div>
             )}
             {displayedExact.length ? (
@@ -2227,7 +2190,23 @@ export default function Atlas({
                       </section>
                     ))}
               </>
-            ) : bloom ? null : visibleDecisionGroups.length > 0 ? (
+            ) : bloom ? null : overBudget.length > 0 ? (
+              <section aria-label="Just above the budget" className="nearest-section">
+                <div className="nearest-banner">
+                  <div className="nearest-header">
+                    <h3>
+                      Nothing{' '}
+                      {intent.maxPaise != null ? `under ${money(intent.maxPaise)}` : 'in the budget'}{' '}
+                      at these shops today
+                    </h3>
+                    <p>The closest ones, cheapest first. Set a target and we tell you when one drops.</p>
+                  </div>
+                </div>
+                <div className="product-grid">
+                  {overBudget.map((p, i) => Card({ p, index: i }))}
+                </div>
+              </section>
+            ) : visibleDecisionGroups.length > 0 ? (
               <section aria-label="Closest matching options" className="nearest-section">
                 {visibleDecisionGroups.map((grp, grpIdx) => (
                   <div key={`${grp.id}-${grpIdx}`} className="nearest-group">
@@ -2472,7 +2451,6 @@ export default function Atlas({
                         <button
                           className="primary"
                           onClick={() => {
-                            setBloom(true);
                             if (params.get('verify') === '1') setLookupVersion((v) => v + 1);
                             else navigateFilter('verify', '1');
                           }}
@@ -2548,13 +2526,6 @@ export default function Atlas({
             )}
             {!offline && searchText && (
               <section aria-label="Live product lookup" className="post-grid-lookup">
-                <RetailerOutcomes
-                  offers={offers.filter((o) =>
-                    products.some((p) => p.id === o.productId && matchesQuery(p, searchText)),
-                  )}
-                  sources={lookup.query === searchText ? lookup.sources || [] : []}
-                  pending={lookup.query !== searchText || lookup.busy}
-                />
                 {lookup.query === searchText &&
                   !lookup.busy &&
                   !hasImmediateResults &&
@@ -2563,19 +2534,29 @@ export default function Atlas({
                       {lookup.message}
                     </p>
                   )}
-                {related.query === searchText && related.busy && (
-                  <p className="similar-note" role="status">
-                    Checking the other stores for the top result…
-                  </p>
+                {live && !lookup.busy && Boolean(lookup.extras?.length) && (
+                  <details>
+                    <summary>Goes with it: {lookup.extras!.length} accessories and parts</summary>
+                    <ul>
+                      {lookup.extras!.map((x) => (
+                        <li key={x.url}>
+                          <a href={x.url} target="_blank" rel="noopener noreferrer">
+                            {x.title}
+                          </a>{' '}
+                          · {money(x.itemPrice)} at {x.store}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {lookup.query === searchText && lookup.candidates.length > 0 && (
                   <details>
-                    <summary>Discovery links · live prices unverified</summary>
+                    <summary>More pages found, price not read yet</summary>
                     <ul>
                       {lookup.candidates.map((c) => (
                         <li key={c.url}>
                           <Link prefetch={false} href={`/search?q=${encodeURIComponent(c.url)}`}>
-                            Verify details: {c.title}
+                            Read its price: {c.title}
                           </Link>{' '}
                           · {c.store}
                         </li>
@@ -2589,12 +2570,11 @@ export default function Atlas({
                       <button
                         className="outline-button"
                         onClick={() => {
-                          setBloom(true);
                           if (params.get('verify') === '1') setLookupVersion((v) => v + 1);
                           else navigateFilter('verify', '1');
                         }}
                       >
-                        Deep Verify this URL
+                        Read this page again
                       </button>
                     )}
                     <button
@@ -2608,11 +2588,11 @@ export default function Atlas({
                           .catch(() => notify('Copy the link from your address bar.'));
                       }}
                     >
-                      Copy Shareable Link
+                      Copy a link to this search
                     </button>
                     {Boolean(lookup.searchLinks?.length) && (
                       <details>
-                        <summary>Search directly on stores · prices unverified</summary>
+                        <summary>Look at the shops yourself</summary>
                         <ul>
                           {lookup.searchLinks?.map((link) => (
                             <li key={link.store}>

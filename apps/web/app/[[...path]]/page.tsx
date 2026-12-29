@@ -6,9 +6,9 @@ import {
   offers,
   recordedAt,
 } from '@database/runtime';
-import { publicHomeSnapshot } from '@/lib/public-data';
+import { heroTags, publicHomeSnapshot } from '@/lib/public-data';
 import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
-import { familyMembers, homeStory } from '../../../../packages/database/story';
+import { familyMembers } from '../../../../packages/database/story';
 import { familyListings } from '../../../../packages/domain/model-family';
 import Atlas from '@/components/atlas';
 import { notFound, redirect } from 'next/navigation';
@@ -181,7 +181,10 @@ export default async function Page({
   }
 
   if (!path.length && firstParam(sp.q)) redirect(`/search?q=${encodeURIComponent(firstParam(sp.q))}`);
-  const snapshot = await publicHomeSnapshot();
+  const [snapshot, tags] = await Promise.all([
+    publicHomeSnapshot(),
+    path.length ? [] : heroTags().catch(() => []),
+  ]);
   return (
     <Atlas
       route={path}
@@ -190,7 +193,7 @@ export default async function Page({
       initialOffers={snapshot.offers}
       initialHistory={[]}
       initialCategoryCounts={snapshot.categoryCounts}
-      initialStory={!path.length && source.mode !== 'demo' ? homeStory() : null}
+      heroTags={tags}
     />
   );
 }

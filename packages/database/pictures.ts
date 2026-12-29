@@ -20,6 +20,13 @@ function list() {
   return kept;
 }
 
+/** The kept version of a shop picture, for places that cannot draw one from another site. */
+export const keptPicture = (url: string | undefined) => {
+  if (url?.startsWith('/')) return url;
+  const file = url && list()[pictureKey(url)];
+  return file ? `/pictures/${file}` : null;
+};
+
 /** The local version of a shop picture, or the address itself when none was kept. */
 export function localPicture(url: string | undefined): string | undefined {
   if (!url || !process.env.ATLAS_RECORDED) return url;
