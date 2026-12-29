@@ -3,6 +3,7 @@
 // filters, and lightweight local 128-dim semantic vectors (pgvector when available,
 // deterministic JS cosine fallback otherwise). Never passes the full 9.5MB catalog to clients.
 import type { Category, Offer, Product, Store } from '../domain/index';
+import { modelKey, modelQuestion } from '../domain/variants';
 import { retailers } from '../domain/retailer-registry';
 import { compareDimensions, extractProductDimensions, type DimUnit } from '../domain/dimensions';
 import type { PhoneType } from '../domain/ranking';
@@ -777,6 +778,22 @@ function alternativeFacets(
       .filter((v): v is number => v != null)
       .sort((a, b) => a - b),
   };
+}
+
+/** Every listing of the same model, also those a ranked search would leave out. */
+export async function versionsOf(product: Product): Promise<{ products: Product[]; offers: Offer[] }> {
+  const key = modelKey(product);
+  if (!key) return { products: [], offers: [] };
+  const from =
+    process.env.APP_MODE === 'live'
+      ? await queryIndexedCandidates(interpretQuery(modelQuestion(product)), {
+          category: product.category,
+          limit: 320,
+        })
+      : { products: await demoDb.catalog(), offers: await demoDb.offers() };
+  const products = from.products.filter((p) => p.category === product.category && modelKey(p) === key);
+  const ids = new Set(products.map((p) => p.id));
+  return { products, offers: from.offers.filter((o) => ids.has(o.productId)) };
 }
 
 export async function searchCatalogServer(params: SearchServerParams): Promise<ServerSearchResult> {

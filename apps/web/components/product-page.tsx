@@ -260,6 +260,14 @@ export function ProductPage(props: ProductPageProps) {
   });
   const breakEven = deliveryBreakEven(domestic);
   const facts = variantFacts(p);
+  // What the chooser below already says is not said twice.
+  const chosen = props.variants
+    .flatMap((g) => g.options.filter((o) => o.current).map((o) => o.label))
+    .join(' ')
+    .toLowerCase();
+  const shownFacts = (facts.length ? facts : [p.brand]).filter(
+    (f) => f && !chosen.includes(f.toLowerCase().replace(/ ram$/, '')),
+  );
   const specs = publicSpecs(p.attributes).filter(
     ([key, value]) =>
       !/^(?:variant memory|condition|brand)$/i.test(key) && !(/^size$/i.test(key) && /^[2-5]g$/i.test(value)),
@@ -289,9 +297,9 @@ export function ProductPage(props: ProductPageProps) {
         </div>
         <div className="product-words">
           <h1>{title}</h1>
-          {(facts.length > 0 || p.brand) && (
+          {shownFacts.length > 0 && (
             <ul className="facts">
-              {(facts.length ? facts : [p.brand]).map((f) => (
+              {shownFacts.map((f) => (
                 <li key={f}>{f}</li>
               ))}
             </ul>

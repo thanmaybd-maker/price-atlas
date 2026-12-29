@@ -7,7 +7,7 @@ import {
   recordedAt,
 } from '@database/runtime';
 import { heroTags, publicHomeSnapshot } from '@/lib/public-data';
-import { searchCatalogServer } from '../../../../packages/database/hybrid-search';
+import { searchCatalogServer, versionsOf } from '../../../../packages/database/hybrid-search';
 import { familyMembers } from '../../../../packages/database/story';
 import { familyListings } from '../../../../packages/domain/model-family';
 import Atlas from '@/components/atlas';
@@ -50,9 +50,7 @@ export default async function Page({
         category: product.category,
         limit: 24,
       }),
-      model
-        ? searchCatalogServer({ query: model, category: product.category, limit: 48 }).catch(() => none)
-        : none,
+      versionsOf(product).catch(() => none),
       source.mode === 'demo'
         ? []
         : Promise.all(
