@@ -12,6 +12,11 @@ import {
   type ScrapedProduct,
 } from './scraper';
 import type { Offer, Store } from '../domain/index';
+/** Requests to one store in a minute. A show day may allow more, never more than one a second. */
+const perMinute = () => {
+  const value = Number(process.env.ATLAS_STORE_REQUESTS_PER_MINUTE);
+  return Number.isSafeInteger(value) && value >= 1 ? Math.min(value, 60) : 12;
+};
 export function livePolicy(store: Store): SourcePolicy {
   const configured = process.env.SOURCE_POLICIES_JSON
     ? JSON.parse(process.env.SOURCE_POLICIES_JSON)
@@ -41,7 +46,7 @@ export function livePolicy(store: Store): SourcePolicy {
     displayTtlSeconds: 86400,
     // Our own retention choice (no store sets it). A year of daily price rows is tiny.
     historyRetentionDays: 365,
-    requestsPerMinute: 12,
+    requestsPerMinute: perMinute(),
     agreementReference: null,
   };
 }

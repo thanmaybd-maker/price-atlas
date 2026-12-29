@@ -1,7 +1,7 @@
 import { load, type CheerioAPI } from 'cheerio';
 import { createHash } from 'node:crypto';
 import { parseRetailUrl, type Store } from '../domain/index';
-import { retailers } from '../domain/retailers';
+import { retailers, storeSearchAddress } from '../domain/retailers';
 import { structuredData, hasType } from './structured-data';
 import { nykaaFetch } from './nykaa-http';
 import { universalProduct } from './universal-extractor';
@@ -760,7 +760,7 @@ export function scraperCreditCost(config = scraperConfig()) {
 }
 export async function boundedHtml(
   response: Response,
-  contentTypes = /html|text\/plain|octet-stream/i,
+  contentTypes = /html|text\/plain|octet-stream|application\/json/i,
 ) {
   if (!response.ok) {
     await response.body?.cancel();
@@ -906,7 +906,7 @@ async function retailerHtml(
               identity.store === 'Meesho'
                 ? 'Mozilla/5.0'
                 : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36',
-            Accept: 'text/html,application/xhtml+xml',
+            Accept: 'text/html,application/xhtml+xml,application/json;q=0.9',
             'Accept-Language': 'en-IN,en;q=0.9',
           },
           signal,
@@ -982,10 +982,7 @@ export async function scrapeSearchHtml(
 ) {
   if (query.trim().length < 2 || query.length > 160)
     throw new ScrapeError('invalid_query', 'Search must contain 2–160 characters.');
-  const source = retailers[store];
-  const url = new URL(source.searchPath, `https://${source.host}`);
-  url.searchParams.set(source.queryParam, query.trim());
-  return retailerHtml({ store, url: url.href }, config, fetcher);
+  return retailerHtml({ store, url: storeSearchAddress(store, query) }, config, fetcher);
 }
 export const listingKey = (product: Pick<ScrapedProduct, 'store' | 'externalId'>) =>
   `${product.store === 'B&H' ? 'bhphoto' : product.store.toLowerCase().replace(/\s+/g, '-')}-${product.externalId.toLowerCase()}`;

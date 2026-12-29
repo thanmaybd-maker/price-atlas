@@ -104,15 +104,26 @@ export async function catalog(): Promise<Product[]> {
     )
   ).rows.map((r) => normalizeProduct(r.data as Product));
 }
-export async function offers(productId?: string): Promise<Offer[]> {
+/** Several products in one question, in the order of `ids`. */
+export async function productsByIds(ids: string[]): Promise<Product[]> {
+  if (!ids.length) return [];
+  const rows = (
+    await postgres().query('SELECT id,data FROM atlas.products WHERE id = ANY($1::text[])', [ids])
+  ).rows;
+  const byId = new Map(rows.map((r) => [r.id as string, normalizeProduct(r.data as Product)]));
+  return ids.flatMap((id) => byId.get(id) || []);
+}
+export async function offers(productId?: string | string[]): Promise<Offer[]> {
   // Current offers, plus the latest recorded observation (14 days) for any accepted listing
   // that has no current-offer row, so a product never loses its last known, dated price.
   return (
     await postgres().query(
-      `SELECT o.data FROM atlas.current_offers c JOIN atlas.observations o ON o.id=c.observation_id JOIN atlas.listings l ON l.id=c.listing_id JOIN atlas.provider_state s ON s.store=l.store WHERE l.match_state='accepted' AND s.paused=0 ${productId ? 'AND o.product_id=$1' : ''}
+      `SELECT o.data FROM atlas.current_offers c JOIN atlas.observations o ON o.id=c.observation_id JOIN atlas.listings l ON l.id=c.listing_id JOIN atlas.provider_state s ON s.store=l.store WHERE l.match_state='accepted' AND s.paused=0 ${productId ? 'AND o.product_id = ANY($1::text[])' : ''}
        UNION ALL
-       SELECT x.data FROM (SELECT DISTINCT ON (o.listing_id) o.data FROM atlas.observations o JOIN atlas.listings l ON l.id=o.listing_id JOIN atlas.provider_state s ON s.store=l.store WHERE l.match_state='accepted' AND s.paused=0 AND o.observed_at>$${productId ? 2 : 1} AND coalesce(o.data->>'source','') NOT IN ('wayback','keepa') AND o.observed_at>=coalesce(l.last_success,0) AND NOT EXISTS(SELECT 1 FROM atlas.current_offers c WHERE c.listing_id=o.listing_id) ${productId ? 'AND o.product_id=$1' : ''} ORDER BY o.listing_id,o.observed_at DESC) x WHERE (x.data->>'stock')::boolean AND (x.data->>'itemPrice')::bigint>0`,
-      productId ? [productId, Date.now() - 14 * 86400000] : [Date.now() - 14 * 86400000],
+       SELECT x.data FROM (SELECT DISTINCT ON (o.listing_id) o.data FROM atlas.observations o JOIN atlas.listings l ON l.id=o.listing_id JOIN atlas.provider_state s ON s.store=l.store WHERE l.match_state='accepted' AND s.paused=0 AND o.observed_at>$${productId ? 2 : 1} AND coalesce(o.data->>'source','') NOT IN ('wayback','keepa') AND o.observed_at>=coalesce(l.last_success,0) AND NOT EXISTS(SELECT 1 FROM atlas.current_offers c WHERE c.listing_id=o.listing_id) ${productId ? 'AND o.product_id = ANY($1::text[])' : ''} ORDER BY o.listing_id,o.observed_at DESC) x WHERE (x.data->>'stock')::boolean AND (x.data->>'itemPrice')::bigint>0`,
+      productId
+        ? [[productId].flat(), Date.now() - 14 * 86400000]
+        : [Date.now() - 14 * 86400000],
     )
   ).rows
     .filter((r) => STORE_NAMES.includes(r.data?.store))
@@ -455,211 +466,360 @@ export async function report(userId: string | null, productId: string, reason: s
   }, userId || undefined);
   return id;
 }
+/** A listing as the product it would be on its own, before it is matched with other stores. */
+export function cardProduct(scraped: ScrapedProduct): Product {
+  const id = listingKey(scraped);
+  const sourceAttributes = variantAttributes(scraped.title, scraped.attributes);
+  if (isIsbn13(scraped.externalId)) {
+    sourceAttributes.ISBN = scraped.externalId;
+    sourceAttributes.GTIN ||= scraped.externalId;
+  }
+  return {
+    id,
+    slug: id,
+    name: scraped.title,
+    brand: scraped.attributes.Brand || scraped.attributes['Brand Name'] || 'Unknown brand',
+    category: categoryFor(scraped.title, sourceAttributes),
+    color: scraped.attributes.Colour || scraped.attributes.Color || 'Not supplied',
+    subtitle: scraped.attributes['Model Name'] || '',
+    description:
+      'Imported retailer listing. Offers are comparable only after exact variant matching.',
+    attributes: { ...normalizedAttributes(sourceAttributes), Condition: scraped.condition },
+    basePrice: scraped.itemPrice || 0,
+    accent: '#047857',
+    imageUrl: scraped.imageUrl || undefined,
+    sourceKind: 'live',
+  };
+}
+
+/** The dated price of a listing. A listing without a price has no offer. */
+export function cardOffer(
+  scraped: ScrapedProduct,
+  productId: string,
+  runKey: string,
+  accepted = true,
+): Offer | null {
+  if (scraped.itemPrice === null) return null;
+  const policy = livePolicy(scraped.store);
+  const international = retailers[scraped.store].international;
+  return {
+    id: observationKey(listingKey(scraped), runKey),
+    productId,
+    store: scraped.store,
+    itemPrice: scraped.itemPrice,
+    shipping: scraped.shipping,
+    charges: scraped.charges,
+    discount: 0,
+    currency: 'INR',
+    stock: scraped.stock === true,
+    accepted,
+    condition: scraped.condition,
+    observedAt: scraped.observedAt,
+    validUntil: scraped.observedAt + policy.displayTtlSeconds * 1000,
+    historyAllowed: policy.history && !international,
+    alertsAllowed: policy.alerts && !international,
+    displayAllowed: policy.currentPrices,
+    seller: scraped.seller,
+    context: retailers[scraped.store].deliveryNote,
+    purchaseUrl: scraped.url,
+    extractionMethod: scraped.attributes['Fetch method'],
+    parserVersion: scraped.parserVersion,
+  };
+}
+
+export type ImportResult = { productId: string; observations: number; quarantined?: boolean };
+
+/**
+ * Saves a whole page of listings in one step: the product (matched with the same one at other
+ * stores), the listing, and its dated price. Twenty results cost as many database calls as one.
+ * Results come back in the order of `cards`.
+ */
+export async function importCards(
+  cards: ScrapedProduct[],
+  runKey: string,
+  options: { catalogIntervalMinutes?: number } = {},
+): Promise<ImportResult[]> {
+  type Row = {
+    id: string;
+    scraped: ScrapedProduct;
+    product: Product;
+    evidence: Record<string, string>;
+    productId: string;
+    prior?: any;
+    matchConfidence: 'exact' | 'probable';
+    unverifiedFields: string[];
+  };
+  const latest = new Map<string, ScrapedProduct>();
+  for (const card of cards) latest.set(listingKey(card), card);
+  const rows: Row[] = [...latest]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, scraped]) => {
+      const evidence = variantAttributes(scraped.title, scraped.attributes);
+      if (isIsbn13(scraped.externalId)) {
+        evidence.ISBN = scraped.externalId;
+        evidence.GTIN ||= scraped.externalId;
+      }
+      return {
+        id,
+        scraped,
+        evidence,
+        product: cardProduct(scraped),
+        productId: id,
+        matchConfidence: 'exact',
+        unverifiedFields: [],
+      };
+    });
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const done = await tx(async (c) => {
+    // The same listing submitted twice at the same moment is saved once. Sorted keys: no deadlock.
+    await c.query(
+      'SELECT pg_advisory_xact_lock(hashtext(k)) FROM unnest($1::text[]) WITH ORDINALITY AS t(k,n) ORDER BY n',
+      [ids],
+    );
+    const known = new Map<string, any>(
+      (await c.query('SELECT * FROM atlas.listings WHERE id = ANY($1::text[])', [ids])).rows.map(
+        (r) => [r.id, r],
+      ),
+    );
+    for (const row of rows) {
+      row.prior = known.get(row.id);
+      if (row.prior) row.productId = row.prior.product_id;
+    }
+    const matchable = rows.filter(
+      (r) =>
+        !r.prior &&
+        livePolicy(r.scraped.store).matching &&
+        r.scraped.condition === 'new' &&
+        !retailers[r.scraped.store].international,
+    );
+    if (matchable.length) {
+      const categories = [...new Set(matchable.map((r) => r.product.category))].sort();
+      // Two stores saving one new variant at the same moment must not split it.
+      await c.query(
+        'SELECT pg_advisory_xact_lock(hashtext(k)) FROM unnest($1::text[]) WITH ORDINALITY AS t(k,n) ORDER BY n',
+        [categories.map((category) => `match:${category}`)],
+      );
+      // Only products that share a leading word or the barcode can be the same thing.
+      const words = new Set<string>();
+      for (const { product } of matchable) {
+        for (const word of `${product.brand === 'Unknown brand' ? '' : product.brand} ${product.name}`
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length > 2)
+          .slice(0, 4))
+          words.add(`%${word}%`);
+      }
+      const barcodes = matchable.map((r) => r.product.attributes.GTIN || '').filter(Boolean);
+      const candidates = (
+        await c.query(
+          `SELECT p.id,p.data,array_agg(DISTINCT l.store) AS stores FROM atlas.products p
+           JOIN atlas.listings l ON l.product_id=p.id AND l.match_state='accepted'
+           WHERE p.data->>'category' = ANY($1::text[])
+             AND (lower(p.data->>'name') LIKE ANY($2::text[]) OR p.data->'attributes'->>'GTIN' = ANY($3::text[]))
+           GROUP BY p.id`,
+          [categories, [...words], barcodes],
+        )
+      ).rows as { id: string; data: Product; stores: Store[] }[];
+      const usable = (store: Store) =>
+        livePolicy(store).matching && !retailers[store].international;
+      for (const row of matchable) {
+        const matches = candidates
+          .filter((p) => {
+            const others = p.stores.filter((store) => store !== row.scraped.store);
+            return (
+              p.data.category === row.product.category &&
+              others.length > 0 &&
+              others.every(usable) &&
+              p.data.attributes?.Condition === 'new'
+            );
+          })
+          .map((p) => ({
+            p,
+            res: matchCrossStoreProduct(p.data, {
+              title: row.scraped.title,
+              category: row.product.category,
+              attributes: row.product.attributes,
+              condition: row.scraped.condition,
+            }),
+          }))
+          .filter((m) => m.res.matched);
+        if (matches.length === 1) {
+          row.productId = matches[0].p.id;
+          row.matchConfidence = matches[0].res.confidence;
+          row.unverifiedFields = matches[0].res.unverifiedFields;
+          matches[0].p.stores.push(row.scraped.store);
+        } else
+          candidates.push({ id: row.id, data: row.product, stores: [row.scraped.store] });
+      }
+    }
+    const fresh = rows.filter(
+      (r) =>
+        r.productId === r.id &&
+        (!r.prior || r.scraped.observedAt >= Number(r.prior.last_success)),
+    );
+    if (fresh.length)
+      await c.query(
+        `INSERT INTO atlas.products(id,slug,data,created_at)
+         SELECT t.id,t.id,t.data,$2 FROM jsonb_to_recordset($1::jsonb) AS t(id text,data jsonb)
+         ON CONFLICT(id) DO UPDATE SET data=excluded.data`,
+        [JSON.stringify(fresh.map((r) => ({ id: r.id, data: r.product }))), Date.now()],
+      );
+    const watched = new Set(
+      (
+        await c.query(
+          "SELECT DISTINCT product_id FROM atlas.rules WHERE product_id = ANY($1::text[]) AND (data->>'enabled')::boolean AND NOT coalesce((data->>'archived')::boolean,false)",
+          [[...new Set(rows.map((r) => r.productId))]],
+        )
+      ).rows.map((r) => r.product_id as string),
+    );
+    const listings = rows.map((r) => {
+      const interval = Number(
+        r.prior?.catalog_interval_minutes ||
+          options.catalogIntervalMinutes ||
+          process.env.CATALOG_INTERVAL_MINUTES ||
+          1440,
+      );
+      if (!Number.isSafeInteger(interval) || interval < 60)
+        throw new Error('Invalid catalog interval');
+      return {
+        id: r.id,
+        product_id: r.productId,
+        store: r.scraped.store,
+        external_id: r.scraped.externalId,
+        url: r.scraped.url,
+        evidence: {
+          attributes: r.evidence,
+          title: r.scraped.title,
+          parserVersion: r.scraped.parserVersion,
+          condition: r.scraped.condition,
+          imageUrl: r.scraped.imageUrl,
+          matchConfidence: r.matchConfidence,
+          unverifiedFields: r.unverifiedFields,
+        },
+        next_check:
+          Date.now() +
+          // An unavailable tracked listing is rechecked every 6 h, not hourly, so a
+          // discontinued product cannot drain the paid fallback allowance.
+          Number(
+            watched.has(r.productId)
+              ? r.scraped.itemPrice === null
+                ? 360
+                : process.env.COLLECTION_INTERVAL_MINUTES || 60
+              : interval,
+          ) *
+            60000,
+        last_success: r.scraped.observedAt,
+        catalog_interval_minutes: interval,
+      };
+    });
+    await c.query(
+      `INSERT INTO atlas.listings(id,product_id,store,external_id,url,evidence,next_check,last_success,catalog_interval_minutes)
+       SELECT t.id,t.product_id,t.store,t.external_id,t.url,t.evidence,t.next_check,t.last_success,t.catalog_interval_minutes
+       FROM jsonb_to_recordset($1::jsonb) AS t(id text,product_id text,store text,external_id text,url text,evidence jsonb,next_check bigint,last_success bigint,catalog_interval_minutes integer)
+       ON CONFLICT(id) DO UPDATE SET evidence=excluded.evidence,last_success=excluded.last_success,failures=0,next_check=excluded.next_check
+       WHERE excluded.last_success >= atlas.listings.last_success`,
+      [JSON.stringify(listings)],
+    );
+    const results = new Map<string, ImportResult>(
+      rows.map((r) => [r.id, { productId: r.productId, observations: 0 }]),
+    );
+    for (const row of rows.filter((r) => r.scraped.itemPrice === null))
+      await c.query('DELETE FROM atlas.current_offers WHERE listing_id=$1 AND observed_at<=$2', [
+        row.id,
+        row.scraped.observedAt,
+      ]);
+    const priced = rows.filter((r) => r.scraped.itemPrice !== null);
+    if (!priced.length) return results;
+    const current = new Map<string, Offer>(
+      (
+        await c.query(
+          'SELECT p.listing_id,o.data FROM atlas.current_offers p JOIN atlas.observations o ON o.id=p.observation_id WHERE p.listing_id = ANY($1::text[])',
+          [priced.map((r) => r.id)],
+        )
+      ).rows.map((r) => [r.listing_id, r.data as Offer]),
+    );
+    const observations: Record<string, unknown>[] = [];
+    for (const row of priced) {
+      const policy = livePolicy(row.scraped.store);
+      const offer = cardOffer(
+        row.scraped,
+        row.productId,
+        runKey,
+        row.prior?.match_state !== 'rejected' && row.prior?.match_state !== 'review',
+      )!;
+      const before = current.get(row.id);
+      if (
+        before &&
+        offer.stock &&
+        Math.abs(offer.itemPrice - before.itemPrice) / before.itemPrice > 0.5
+      ) {
+        await c.query(
+          "INSERT INTO atlas.quarantine VALUES($1,$2,$3,$4,'review',$5) ON CONFLICT DO NOTHING",
+          [
+            offer.id,
+            row.id,
+            offer,
+            'Price changed by more than 50%; operator verification required',
+            Date.now(),
+          ],
+        );
+        results.set(row.id, { productId: row.productId, observations: 0, quarantined: true });
+        continue;
+      }
+      observations.push({
+        id: offer.id,
+        product_id: row.productId,
+        listing_id: row.id,
+        run_key: runKey,
+        data: offer,
+        observed_at: offer.observedAt,
+        expires_at:
+          offer.observedAt +
+          (policy.history
+            ? policy.historyRetentionDays * 86400000
+            : policy.displayTtlSeconds * 1000),
+      });
+    }
+    if (!observations.length) return results;
+    const saved = (
+      await c.query(
+        `INSERT INTO atlas.observations(id,product_id,listing_id,run_key,data,observed_at,expires_at)
+         SELECT t.id,t.product_id,t.listing_id,t.run_key,t.data,t.observed_at,t.expires_at
+         FROM jsonb_to_recordset($1::jsonb) AS t(id text,product_id text,listing_id text,run_key text,data jsonb,observed_at bigint,expires_at bigint)
+         ON CONFLICT DO NOTHING RETURNING id,listing_id,observed_at`,
+        [JSON.stringify(observations)],
+      )
+    ).rows;
+    if (saved.length)
+      await c.query(
+        `INSERT INTO atlas.current_offers(listing_id,observation_id,observed_at)
+         SELECT t.listing_id,t.id,t.observed_at
+         FROM jsonb_to_recordset($1::jsonb) AS t(id text,listing_id text,observed_at bigint)
+         ON CONFLICT(listing_id) DO UPDATE SET observation_id=excluded.observation_id,observed_at=excluded.observed_at
+         WHERE excluded.observed_at>atlas.current_offers.observed_at`,
+        [JSON.stringify(saved)],
+      );
+    for (const { listing_id } of saved)
+      results.set(listing_id, { ...results.get(listing_id)!, observations: 1 });
+    return results;
+  });
+  const products = [...new Set([...done.values()].map((r) => r.productId))];
+  // Somebody may be waiting for a price of one of these.
+  const waiting = await postgres().query(
+    'SELECT DISTINCT product_id FROM atlas.rules WHERE product_id = ANY($1::text[])',
+    [products],
+  );
+  for (const { product_id } of waiting.rows) await evaluateProduct(product_id);
+  return cards.map((card) => done.get(listingKey(card))!);
+}
+
 export async function importScraped(
   scraped: ScrapedProduct,
   runKey: string,
   options: { catalogIntervalMinutes?: number } = {},
 ) {
-  const id = listingKey(scraped);
-  const policy = livePolicy(scraped.store);
-  const result = await tx(async (c) => {
-    // Serialize same-listing imports so simultaneous browser submissions dedupe.
-    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
-    const prior = (await c.query('SELECT * FROM atlas.listings WHERE id=$1', [id])).rows[0];
-    const sourceAttributes = variantAttributes(scraped.title, scraped.attributes);
-    if (isIsbn13(scraped.externalId)) {
-      sourceAttributes.ISBN = scraped.externalId;
-      sourceAttributes.GTIN ||= scraped.externalId;
-    }
-    const category = categoryFor(scraped.title, sourceAttributes);
-    const attributes = {
-      ...normalizedAttributes(sourceAttributes),
-      Condition: scraped.condition,
-    };
-    let productId: string = prior?.product_id || id;
-    let matchConfidence: 'exact' | 'probable' = 'exact';
-    let unverifiedFields: string[] = [];
-    if (
-      !prior &&
-      policy.matching &&
-      scraped.condition === 'new' &&
-      !retailers[scraped.store].international
-    ) {
-      // Serialize candidate selection so concurrent store imports cannot split one variant.
-      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`match:${category}`]);
-      const candidates = (
-        await c.query(
-          "SELECT p.id,p.data, array_agg(DISTINCT l.store) AS stores FROM atlas.products p JOIN atlas.listings l ON l.product_id=p.id AND l.store<>$2 AND l.match_state='accepted' WHERE p.data->>'category'=$1 GROUP BY p.id",
-          [category, scraped.store],
-        )
-      ).rows;
-      const matches = candidates
-        .filter(
-          (p) =>
-            p.stores.every(
-              (store: Store) => livePolicy(store).matching && !retailers[store].international,
-            ) && p.data.attributes?.Condition === 'new',
-        )
-        .map((p) => ({
-          p,
-          res: matchCrossStoreProduct(p.data as Product, {
-            title: scraped.title,
-            category,
-            attributes,
-            condition: scraped.condition,
-          }),
-        }))
-        .filter((m) => m.res.matched);
-      if (matches.length === 1) {
-        productId = matches[0].p.id;
-        matchConfidence = matches[0].res.confidence;
-        unverifiedFields = matches[0].res.unverifiedFields;
-      }
-    }
-    const product: Product = {
-      id: productId,
-      slug: id,
-      name: scraped.title,
-      brand: scraped.attributes.Brand || scraped.attributes['Brand Name'] || 'Unknown brand',
-      category,
-      color: scraped.attributes.Colour || scraped.attributes.Color || 'Not supplied',
-      subtitle: scraped.attributes['Model Name'] || '',
-      description:
-        'Imported retailer listing. Offers are comparable only after exact variant matching.',
-      attributes,
-      basePrice: scraped.itemPrice || 0,
-      accent: '#047857',
-      imageUrl: scraped.imageUrl || undefined,
-      sourceKind: 'live',
-    };
-    if (productId === id && (!prior || scraped.observedAt >= Number(prior.last_success)))
-      await c.query(
-        'INSERT INTO atlas.products VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
-        [productId, id, product, Date.now()],
-      );
-    const tracked =
-      (
-        await c.query(
-          "SELECT 1 FROM atlas.rules WHERE product_id=$1 AND (data->>'enabled')::boolean AND NOT coalesce((data->>'archived')::boolean,false) LIMIT 1",
-          [productId],
-        )
-      ).rows.length > 0;
-    const catalogInterval = Number(
-      prior?.catalog_interval_minutes ||
-        options.catalogIntervalMinutes ||
-        process.env.CATALOG_INTERVAL_MINUTES ||
-        1440,
-    );
-    if (!Number.isSafeInteger(catalogInterval) || catalogInterval < 60)
-      throw new Error('Invalid catalog interval');
-    await c.query(
-      'INSERT INTO atlas.listings(id,product_id,store,external_id,url,evidence,next_check,last_success,catalog_interval_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET evidence=excluded.evidence,last_success=excluded.last_success,failures=0,next_check=excluded.next_check WHERE excluded.last_success >= atlas.listings.last_success',
-      [
-        id,
-        productId,
-        scraped.store,
-        scraped.externalId,
-        scraped.url,
-        {
-          attributes: sourceAttributes,
-          title: scraped.title,
-          parserVersion: scraped.parserVersion,
-          condition: scraped.condition,
-          imageUrl: scraped.imageUrl,
-          matchConfidence,
-          unverifiedFields,
-        },
-        Date.now() +
-          // An unavailable tracked listing is rechecked every 6 h, not hourly, so a
-          // discontinued product cannot drain the paid fallback allowance.
-          Number(
-            tracked
-              ? scraped.itemPrice === null
-                ? 360
-                : process.env.COLLECTION_INTERVAL_MINUTES || 60
-              : catalogInterval,
-          ) *
-            60000,
-        scraped.observedAt,
-        catalogInterval,
-      ],
-    );
-    if (scraped.itemPrice === null) {
-      await c.query('DELETE FROM atlas.current_offers WHERE listing_id=$1 AND observed_at<=$2', [
-        id,
-        scraped.observedAt,
-      ]);
-      return { productId, observations: 0 };
-    }
-    const offer: Offer = {
-      id: observationKey(id, runKey),
-      productId,
-      store: scraped.store,
-      itemPrice: scraped.itemPrice,
-      shipping: scraped.shipping,
-      charges: scraped.charges,
-      discount: 0,
-      currency: 'INR',
-      stock: scraped.stock === true,
-      accepted: prior?.match_state !== 'rejected' && prior?.match_state !== 'review',
-      condition: scraped.condition,
-      observedAt: scraped.observedAt,
-      validUntil: scraped.observedAt + policy.displayTtlSeconds * 1000,
-      historyAllowed: policy.history && !retailers[scraped.store].international,
-      alertsAllowed: policy.alerts && !retailers[scraped.store].international,
-      displayAllowed: policy.currentPrices,
-      seller: scraped.seller,
-      context: retailers[scraped.store].deliveryNote,
-      purchaseUrl: scraped.url,
-      extractionMethod: scraped.attributes['Fetch method'],
-      parserVersion: scraped.parserVersion,
-    };
-    const current = (
-      await c.query(
-        'SELECT o.data FROM atlas.current_offers p JOIN atlas.observations o ON o.id=p.observation_id WHERE p.listing_id=$1',
-        [id],
-      )
-    ).rows[0]?.data as Offer | undefined;
-    if (
-      current &&
-      offer.stock &&
-      Math.abs(offer.itemPrice - current.itemPrice) / current.itemPrice > 0.5
-    ) {
-      await c.query(
-        "INSERT INTO atlas.quarantine VALUES($1,$2,$3,$4,'review',$5) ON CONFLICT DO NOTHING",
-        [
-          offer.id,
-          id,
-          offer,
-          'Price changed by more than 50%; operator verification required',
-          Date.now(),
-        ],
-      );
-      return { productId, observations: 0, quarantined: true };
-    }
-    const inserted = await c.query(
-      'INSERT INTO atlas.observations VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
-      [
-        offer.id,
-        productId,
-        id,
-        runKey,
-        offer,
-        offer.observedAt,
-        offer.observedAt +
-          (policy.history
-            ? policy.historyRetentionDays * 86400000
-            : policy.displayTtlSeconds * 1000),
-      ],
-    );
-    if (inserted.rowCount)
-      await c.query(
-        'INSERT INTO atlas.current_offers VALUES($1,$2,$3) ON CONFLICT(listing_id) DO UPDATE SET observation_id=excluded.observation_id,observed_at=excluded.observed_at WHERE excluded.observed_at>atlas.current_offers.observed_at',
-        [id, offer.id, offer.observedAt],
-      );
-    return { productId, observations: inserted.rowCount || 0 };
-  });
-  await evaluateProduct(result.productId);
+  const [result] = await importCards([scraped], runKey, options);
   const { invalidateSearchCache, syncProductSearchIndex } = await import('./hybrid-search');
   invalidateSearchCache();
   await syncProductSearchIndex([result.productId]).catch(() => 0);

@@ -1,7 +1,65 @@
 import { normalizeQuery, bundleMismatch } from './search';
 import { variantSignature, compareVariants } from './variant-guard';
 import { parseQueryIntent } from './query-intent';
+import { categoryFor } from '../matching/index';
 import { compareDimensions, extractProductDimensions, stripDimensionTokens } from './dimensions';
+
+// Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
+const SPARE =
+  /\b(?:replacements?|spares?|refills?|filters?|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary)\b/gi;
+/** Words a good product also carries in its own name: "HEPA filter", "long battery". */
+const FEATURE =
+  /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
+const JOINS = /\s(?:with|and|plus|includes?|including|comes)\s|[+&,|([{;:]|\s[-–—]\s/i;
+const stem = (word: string) => word.toLowerCase().replace(/(?:es|s)$/, '');
+
+/**
+ * Something that goes with the thing asked for instead of being it: the filter for the vacuum
+ * cleaner, the case for the phone. Asking for the filter itself still finds the filter.
+ */
+export function isExtraFor(title: string, question: string): boolean {
+  const asked = normalizeQuery(question);
+  const words = asked
+    .split(' ')
+    .filter((w) => w.length > 1 && !/^(?:for|the|and|with|under|men|women|kids|in|of)$/.test(w));
+  if (!words.length) return false;
+  const name = ` ${title} `;
+  const has = (text: string, word: string) => {
+    const t = ` ${normalizeQuery(text)} `;
+    return t.includes(` ${word} `) || t.includes(` ${stem(word)}`);
+  };
+  const spares = (text: string) =>
+    (text.match(SPARE) || []).filter(
+      (w) => !w.split(/\s+/).some((part) => words.some((asking) => stem(asking) === stem(part))),
+    );
+  // "Filter for Dyson V12", "Case compatible with iPhone 16"
+  const split = name.split(
+    /\b(?:compatible\s+(?:with|for)|suitable\s+for|designed\s+for|made\s+for|fits|for)\b/i,
+  );
+  if (split.length > 1) {
+    const [own, ...others] = split;
+    const target = others.join(' ');
+    const inOwn = words.filter((w) => has(own, w)).length;
+    const inTarget = words.filter((w) => has(target, w)).length;
+    if (!inOwn && inTarget >= Math.ceil(words.length / 2)) return true;
+    const model = words.filter((w) => /\d/.test(w) && w.length > 1);
+    if (spares(own).length && model.some((w) => !has(own, w) && has(target, w))) return true;
+  }
+  const primary = (split[0].split(JOINS)[0] || split[0]).trim();
+  const own = spares(primary);
+  if (!own.length) return false;
+  const last = own[own.length - 1];
+  const closes = new RegExp(`${last.replace(/\s+/g, '\\s+')}$`, 'i').test(primary);
+  const kind = categoryFor(primary, {});
+  const wanted = categoryFor(question, {});
+  if (kind === 'accessories' && wanted !== 'accessories') return true;
+  // No sign of the thing itself in the name: "Dyson V12 Filter", "2 Pack Filter Replacement".
+  if (kind === 'other' && (closes || !FEATURE.test(last))) return true;
+  // The thing itself is named, and the name ends on what it is really about: "Office Chair Cushion".
+  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap)/i.test(last))) return false;
+  const before = normalizeQuery(primary.slice(0, primary.length - last.length)).split(' ');
+  return words.some((w) => before.slice(-3).some((b) => stem(b) === stem(w)));
+}
 
 // Discovery is a lead, not an offer; explicit identity conflicts still disqualify it.
 export function discoveryConflict(title: string, query: string) {

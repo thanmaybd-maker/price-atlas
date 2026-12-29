@@ -29,6 +29,7 @@ import {
 import { ScrapeError } from '../../../../../../packages/providers/scraper';
 import { fetchProductWithBudget } from '../../../../../../packages/jobs/index';
 import { discoverProducts, lookupStatus } from '../../../../../../packages/jobs/discovery';
+import { setting } from '../../../../../../packages/jobs/settings';
 import { catalogExpansionStatus } from '../../../../../../packages/jobs/catalog-expansion';
 import { categoryLabels } from '../../../../../../packages/domain/categories';
 import { matchesQuery } from '../../../../../../packages/domain/search';
@@ -632,7 +633,8 @@ async function handler(req: NextRequest) {
         searchMore: body.searchMore,
         nearest: body.nearest,
         beforeNetwork: async () => {
-          if (await limited(`discovery-fetch:${key}`, 5))
+          // One hall shares one address, so a show day opens this door wider.
+          if (await limited(`discovery-fetch:${key}`, setting('ATLAS_SEARCHES_PER_MINUTE', 5, 240)))
             throw new ScrapeError(
               'rate_limited',
               'Fresh discovery is busy. Saved catalog results remain available; try again in a minute.',

@@ -357,7 +357,7 @@ export const retailers: Record<Store, Retailer> = {
     id: 'urban_ladder',
     host: 'www.urbanladder.com',
     domains: ['urbanladder.com', 'www.urbanladder.com'],
-    productId: (u) => u.pathname.match(/\/products\/([^/?#]+)/i)?.[1]?.toLowerCase(),
+    productId: (u) => u.pathname.match(/\/products?\/([^/?#]+)/i)?.[1]?.toLowerCase(),
     searchPath: '/products/search',
     queryParam: 'keywords',
     searchDomain: 'urbanladder.com/products',
@@ -556,6 +556,70 @@ export function retailerForUrl(url: URL) {
   return STORE_NAMES.find((store) => retailers[store].domains.includes(url.hostname.toLowerCase()));
 }
 
+const enc = encodeURIComponent;
+const dashed = (question: string) =>
+  question
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Stores whose search box opens another address than `searchPath?queryParam=words`. */
+const SEARCH_PAGE: Partial<Record<Store, (question: string) => string>> = {
+  Croma: (q) => `/searchB?q=${enc(q)}%3Arelevance&text=${enc(q)}`,
+  Poorvika: (q) => `/s?q=${enc(q)}`,
+  Myntra: (q) => `/${dashed(q) || 'search'}?rawQuery=${enc(q)}`,
+  Bookswagon: (q) => `/search-books/${dashed(q)}`,
+  PrimeABGB: (q) => `/?s=${enc(q)}&post_type=product`,
+  'Urban Ladder': (q) => `/products/?q=${enc(q)}`,
+  MDComputers: (q) => `/?route=product/search&search=${enc(q)}`,
+  'Vedant Computers': (q) => `/index.php?route=product/search&search=${enc(q)}`,
+  Lenovo: (q) => `/in/en/search?fq=&text=${enc(q)}&rows=20&sort=relevance`,
+};
+/** Two stores load their results from a public data address of their own. */
+const SEARCH_DATA: Partial<Record<Store, (question: string) => string>> = {
+  Croma: (q) =>
+    `https://api.croma.com/searchservices/v1/search?currentPage=0&query=${enc(q)}%3Arelevance&fields=FULL&channel=WEB&channelCode=400049&spellOpt=DEFAULT`,
+  'IKEA India': (q) =>
+    `https://sik.search.blue.cdtapps.com/in/en/search-result-page?types=PRODUCT&q=${enc(q)}&size=24`,
+};
+
+/** Where a store keeps its answer to a question. A visitor's link is `retailerSearchUrl`. */
+export function storeSearchAddress(store: Store, question: string) {
+  return SEARCH_DATA[store]?.(question.trim()) ?? retailerSearchUrl(store, question.trim());
+}
+
+/**
+ * The stores worth asking about a kind of thing. A question whose kind nobody can tell ("Yonex
+ * Astrox", "Atomic Habits") goes to every store that sells more than one shelf.
+ */
+const ANY_KIND: Store[] = [
+  'Amazon',
+  'Flipkart',
+  'Croma',
+  'Reliance Digital',
+  'Myntra',
+  'AJIO',
+  'Nykaa',
+  'IKEA India',
+  'Pepperfry',
+  'Bookswagon',
+  'JioMart',
+  'Meesho',
+];
+export function storesToAsk(category: string): Store[] {
+  return category === 'other'
+    ? ANY_KIND
+    : storesForCategory(category).filter((store) => !retailers[store].international);
+}
+
+/** Stores left out by hand (`ATLAS_STORES_OFF="Croma,Myntra"`), for a store that misbehaves. */
+export function switchedOff(store: Store) {
+  return (process.env.ATLAS_STORES_OFF || '')
+    .split(',')
+    .some((name) => name.trim().toLowerCase() === store.toLowerCase());
+}
+
 export function storesForCategory(category: string) {
   return STORE_NAMES.filter(
     (store) =>
@@ -565,8 +629,10 @@ export function storesForCategory(category: string) {
 }
 
 export function retailerSearchUrl(store: Store, query: string) {
-  const r = retailers[store],
-    url = new URL(r.searchPath, `https://${r.host}`);
+  const r = retailers[store];
+  const own = SEARCH_PAGE[store]?.(query);
+  if (own) return new URL(own, `https://${r.host}`).href;
+  const url = new URL(r.searchPath, `https://${r.host}`);
   url.searchParams.set(r.queryParam, query);
   return url.href;
 }

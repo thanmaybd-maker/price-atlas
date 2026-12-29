@@ -1,62 +1,80 @@
-import { backfillKeepaForUrl } from './keepa-backfill';
+// A visitor's question becomes products from the stores. Every fitting store is asked at the same
+// time, what arrives is saved and can be read at once, and one search answers everybody who asks
+// the same thing. How one store is asked lives in `ask-store.ts`.
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  postgres,
-  tx,
+  cardOffer,
+  cardProduct,
   catalog,
-  findProduct,
-  offers,
+  importCards,
   importScraped,
+  offers,
+  postgres,
+  productsByIds,
   reusableListing,
+  tx,
 } from '../database/postgres';
 import {
   invalidateSearchCache,
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { interpretQuery } from '../domain/query-interpreter';
-import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
-import { discoveryConflict } from '../domain/discovery-guard';
-import { parseQueryIntent, applyIntent, soldAt } from '../domain/query-intent';
+import { discoveryConflict, isExtraFor } from '../domain/discovery-guard';
+import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
   findNearestProducts,
   nearestConflict,
   scoreNearestCandidate,
 } from '../domain/nearest';
+import { applyIntent, parseQueryIntent } from '../domain/query-intent';
+import { interpretQuery } from '../domain/query-interpreter';
+import { retailerSearchUrl, storesToAsk } from '../domain/retailers';
+import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { disambiguationChipsFor, discoveryExpansionsFor } from '../domain/synonyms';
-import { canonicalRetailUrl, scrapeSearchHtml, ScrapeError } from '../providers/scraper';
-import {
-  parseSearchHtml,
-  duckDuckGoProducts,
-  bingProducts,
-  type SearchCandidate,
-} from '../providers/search';
-import { livePolicy } from '../providers/live';
-import { reserveSource, fetchProductWithBudget } from './index';
-import {
-  amazonSearchCards,
-  flipkartSearchCards,
-  tinyFishConfigured,
-  tinyFishSearch,
-  tinyFishSearchHtml,
-} from '../providers/tinyfish';
-import type { ScrapedProduct } from '../providers/scraper';
-import { STORE_NAMES, eligible, type Store } from '../domain/index';
-import { retailers, storesForCategory, retailerSearchUrl } from '../domain/retailers';
 import { categoryFor } from '../matching/index';
-import { MAX_PAID_CREDITS_PER_REQUEST } from './credit-budget';
+import {
+  canonicalRetailUrl,
+  ScrapeError,
+  scrapeSearchHtml,
+  type ScrapedProduct,
+} from '../providers/scraper';
+import { bingProducts, duckDuckGoProducts, type SearchCandidate } from '../providers/search';
+import { readsOwnPage } from '../providers/store-cards';
 import { cachedAgentResearch } from './agent-research-cache';
+import { askStore, within, type StoreAnswer, type StoreHelp } from './ask-store';
+import { MAX_PAID_CREDITS_PER_REQUEST } from './credit-budget';
+import { fetchProductWithBudget, reserveSource, reserveStores } from './index';
+import { backfillKeepaForUrl } from './keepa-backfill';
+import { setting } from './settings';
+import { storeLinks } from './web-search';
 
+export type StoreNote = {
+  store: Store;
+  method: string;
+  status: string;
+  ms?: number;
+  /** How many fitting products it showed, and the lowest price among them in paise. */
+  count?: number;
+  best?: number;
+};
 export type LookupData = {
   productIds: string[];
   candidates: SearchCandidate[];
-  sources: { store: Store; method: string; status: string }[];
+  sources: StoreNote[];
+  /** Every store that is asked, known before the first one answers. */
+  asked?: Store[];
+  /** Place in the line while the site is full. */
+  place?: number;
+  /** Things that go with what was asked: the filter for the vacuum cleaner. */
+  extras?: { title: string; url: string; store: Store; itemPrice: number }[];
   message?: string;
   searchLinks?: { store: Store; url: string }[];
   nearest?: boolean;
   nearestQuery?: string;
 };
+type Found = Map<string, { product: Product; offers: Offer[] }>;
+
 export function lookupIdentity(value: string, store: Store | 'all' = 'all', nearest = false) {
   const q = value.trim();
   if (q.length < 2 || q.length > 2000 || (!/^https?:\/\//i.test(q) && q.length > 160))
@@ -86,17 +104,45 @@ export function lookupIdentity(value: string, store: Store | 'all' = 'all', near
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v7:${nearest && !url ? `nearest:${store}` : url ? 'url' : store}:${keyTarget}`,
+        `retailers-v8:${nearest && !url ? `nearest:${store}` : url ? 'url' : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
 }
+
+/** Searches that run in this process, readable while the stores are still answering. */
+const running = new Map<string, { data: LookupData; found: Found }>();
+
+async function load(ids: string[]): Promise<Found> {
+  if (!ids.length) return new Map();
+  const [products, prices] = await Promise.all([productsByIds(ids), offers(ids)]);
+  return new Map(
+    products.map((product) => [
+      product.id,
+      { product, offers: prices.filter((o) => o.productId === product.id) },
+    ]),
+  );
+}
+
+function view(state: string, data: LookupData, found: Found, store: string | undefined) {
+  const items = (data.productIds || []).flatMap((id) => found.get(id) || []);
+  return {
+    ...data,
+    state,
+    products: items.map((x) => x.product),
+    offers: items.flatMap((x) => x.offers).filter((o) => !store || o.store === store),
+  };
+}
+
 export async function lookupStatus(
   value: string,
   store: Store | 'all' = 'all',
   options: { nearest?: boolean } = {},
 ) {
   const { key } = lookupIdentity(value, store, Boolean(options.nearest));
+  const requested = store === 'all' ? parseQueryIntent(value).store : store;
+  const now = running.get(key);
+  if (now) return { ...view('pending', now.data, now.found, requested), cached: false };
   const row = (
     await postgres().query(
       'SELECT state,data FROM atlas.search_cache WHERE query_key=$1 AND expires_at>$2',
@@ -105,31 +151,365 @@ export async function lookupStatus(
   ).rows[0];
   if (!row) return null;
   const data = row.data as LookupData;
-  const requestedStore = store === 'all' ? parseQueryIntent(value).store : store;
-  const products =
-    row.state === 'complete'
-      ? (await Promise.all((data.productIds || []).map((id) => findProduct(id)))).filter(Boolean)
-      : [];
-  const ids = data.productIds || [];
-  const current =
-    row.state === 'complete' && ids.length
-      ? (await Promise.all(ids.map((id) => offers(id))))
-          .flat()
-          .filter((o) => !requestedStore || o.store === requestedStore)
-      : [];
-  return { state: row.state, ...data, products, offers: current, cached: true };
+  const found = row.state === 'complete' ? await load(data.productIds || []) : new Map();
+  return { ...view(row.state, data, found, requested), cached: true };
 }
-const MAX_ACTIVE_DISCOVERIES = 2;
-let activeNetworkDiscoveries = 0;
 
-const GENERAL_DISCOVERY_STORES: Store[] = [
-  'Amazon',
-  'Flipkart',
-  'Meesho',
-  'JioMart',
-  'Croma',
-  'Reliance Digital',
-];
+// ---- the line: a full site makes people wait a moment instead of turning them away ----
+let active = 0;
+const line: { go: () => void; note: (place: number) => void }[] = [];
+const renumber = () => line.forEach((one, i) => one.note(i + 1));
+async function takeTurn(note: (place: number) => void) {
+  if (active < setting('ATLAS_SEARCHES_AT_ONCE', 2, 30)) {
+    active++;
+    return true;
+  }
+  if (line.length >= 100) return false;
+  return new Promise<boolean>((done) => {
+    const one = {
+      note,
+      go: () => {
+        clearTimeout(timer);
+        active++;
+        note(0);
+        done(true);
+      },
+    };
+    const timer = setTimeout(() => {
+      line.splice(line.indexOf(one), 1);
+      renumber();
+      done(false);
+    }, 30_000);
+    line.push(one);
+    renumber();
+  });
+}
+function giveTurn() {
+  active = Math.max(0, active - 1);
+  line.shift()?.go();
+  renumber();
+}
+
+// ---- saving: results of several stores and several visitors go into one database step ----
+type Batch = { cards: ScrapedProduct[]; done: (ids: string[]) => void; fail: (e: unknown) => void };
+let waiting: Batch[] = [];
+let saving = false;
+async function saveWaiting() {
+  if (saving) return;
+  saving = true;
+  try {
+    while (waiting.length) {
+      const batch = waiting;
+      waiting = [];
+      const save = async (group: Batch[]) => {
+        const results = await importCards(
+          group.flatMap((g) => g.cards),
+          `lookup-${randomUUID()}`,
+        );
+        let at = 0;
+        for (const g of group) {
+          g.done(results.slice(at, at + g.cards.length).map((r) => r.productId));
+          at += g.cards.length;
+        }
+      };
+      try {
+        await save(batch);
+      } catch {
+        // One bad listing must not cost the others: every store is tried once on its own.
+        for (const one of batch) await save([one]).catch(one.fail);
+      }
+    }
+  } finally {
+    saving = false;
+  }
+}
+const saveCards = (cards: ScrapedProduct[]) =>
+  new Promise<string[]>((done, fail) => {
+    waiting.push({ cards, done, fail });
+    void saveWaiting();
+  });
+
+/** What the words mean: which stores to ask, with which words, and what counts as an answer. */
+function planLookup(q: string, scope: Store | 'all', nearest: boolean) {
+  const closest = buildNearestQuery(q);
+  const nearestPlan = nearest ? closest : null;
+  const intent = parseQueryIntent(q);
+  const store = scope === 'all' ? intent.store || scope : scope;
+  const raw = nearestPlan
+    ? nearestPlan.brand && nearestPlan.maxPaise != null
+      ? `${nearestPlan.category === 'phones' ? 'phones' : nearestPlan.category || ''} under ${Math.round(nearestPlan.maxPaise / 100)}`.trim()
+      : discoveryExpansionsFor(q)[0] || nearestPlan.query
+    : intent.text || intent.category?.replace(/-/g, ' ') || q;
+  // Clean conversational filler words (e.g. "huge one", "collection") and split compounds
+  // ("bat man" -> "batman") for long non-spec queries before searching external store pages.
+  let phrase = raw;
+  if (!nearestPlan && !closest.specs.length && !closest.dimension) {
+    const all = normalizeQuery(raw).split(' ').filter(Boolean);
+    const kept = stripConversationalFillers(all);
+    if (kept.length < all.length && kept.length >= 2) phrase = kept.join(' ');
+  }
+  const relaxed =
+    !nearestPlan &&
+    normalizeQuery(phrase) !== normalizeQuery(raw) &&
+    !closest.specs.length &&
+    !closest.dimension &&
+    intent.maxPaise == null &&
+    intent.minPaise == null;
+  const inferred = nearestPlan?.category || categoryFor(phrase, {});
+  const category = inferred !== 'other' ? inferred : intent.category || 'other';
+  const excluded = disambiguationChipsFor(q)?.excludePatterns || [];
+  const allowed = (title: string) => !excluded.some((re) => re.test(title));
+
+  /** Does this listing answer the question? `extra` goes with the answer but is not it. */
+  const judge = (card: ScrapedProduct): 'yes' | 'extra' | 'no' => {
+    const product = cardProduct(card);
+    const offer = cardOffer(card, product.id, 'look');
+    if (!offer || !allowed(product.name)) return 'no';
+    const among = { store: store === 'all' ? undefined : store };
+    if (nearestPlan)
+      return !nearestConflict(product.name, nearestPlan, q) &&
+        scoreNearestCandidate(product, nearestPlan, q)
+        ? 'yes'
+        : 'no';
+    if (isExtraFor(product.name, q)) return 'extra';
+    if (applyIntent([product], [offer], intent, matchesQuery, among).length) return 'yes';
+    return relaxed && scoreNearestCandidate(product, closest, q) ? 'yes' : 'no';
+  };
+  /** Is a page worth opening, going by its title alone? */
+  const fits = (title: string) => {
+    if (!allowed(title) || (!nearestPlan && discoveryConflict(title, q))) return false;
+    const words = stripConversationalFillers(
+      normalizeQuery(phrase)
+        .split(' ')
+        .filter((w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w)),
+    );
+    const name = normalizeQuery(title);
+    const hits = words.filter((w) => name.includes(w)).length;
+    return (
+      hits / Math.max(1, words.length) >= 0.6 ||
+      (words.length >= 3 && hits >= 2) ||
+      matchesQuery({ name: title, brand: '', subtitle: '' }, phrase)
+    );
+  };
+  return { nearestPlan, intent, store, phrase, category, judge, fits };
+}
+type Plan = ReturnType<typeof planLookup>;
+
+async function savedMatches(q: string, plan: Plan) {
+  const { nearestPlan, intent, store } = plan;
+  const indexed = await queryIndexedCandidates(interpretQuery(nearestPlan ? plan.phrase : q), {
+    category: nearestPlan?.category || intent.category,
+    store,
+    limit: 160,
+  }).catch(() => ({ products: [], offers: [], indexed: false }));
+  const products = indexed.indexed ? indexed.products : await catalog();
+  const prices = indexed.indexed ? indexed.offers : await offers();
+  const matches = nearestPlan
+    ? findNearestProducts(products, prices, q, { store, limit: 24 }).items.map((row) => row.p)
+    : applyIntent(products, prices, intent, matchesQuery, { store }).map((row) => row.p);
+  return matches
+    .filter(
+      (p) =>
+        store === 'all' ||
+        p.attributes.Retailer === store ||
+        prices.some((o) => o.productId === p.id && o.store === store),
+    )
+    .filter((p) => nearestPlan || !isExtraFor(p.name, q))
+    .slice(0, 40)
+    .map((p) => p.id);
+}
+
+const STATUS: Record<StoreAnswer['end'], string> = {
+  found: 'complete',
+  nothing: 'no_results',
+  no_answer: 'unavailable',
+  link_only: 'candidates_only',
+  busy: 'busy',
+  off: 'disabled',
+};
+const METHOD = { 1: 'store-search', 2: 'web-search', 3: 'store-link' } as const;
+
+/** Asks the stores and writes into `data` and `found` as the answers arrive. */
+async function askStores(
+  q: string,
+  plan: Plan,
+  data: LookupData,
+  found: Found,
+  options: { beforeNetwork?: () => Promise<void>; signal?: AbortSignal },
+) {
+  const place = new Map<string, number>();
+  const show = (ids: string[], first: number) => {
+    ids.forEach((id, i) => {
+      place.set(id, Math.min(place.get(id) ?? Infinity, first + i));
+    });
+    data.productIds = [...place.keys()].sort((a, b) => place.get(a)! - place.get(b)!);
+  };
+  const leads = await cachedAgentResearch(plan.nearestPlan ? plan.phrase : q).catch(() => null);
+  const stores: Store[] =
+    plan.store !== 'all'
+      ? [plan.store]
+      : plan.intent.stores?.length
+        ? [...plan.intent.stores]
+        : [
+            ...new Set([
+              ...storesToAsk(plan.category),
+              ...(leads?.candidates.map((c) => c.store) || []),
+            ]),
+          ];
+  data.asked = stores;
+  data.searchLinks = stores.map((store) => ({ store, url: retailerSearchUrl(store, plan.phrase) }));
+  // What is already known is on the page before the first store answers.
+  const known = savedMatches(q, plan)
+    .then(async (ids) => {
+      for (const [id, one] of await load(ids)) if (!found.has(id)) found.set(id, one);
+      show(
+        ids.filter((id) => found.has(id)),
+        1000,
+      );
+    })
+    .catch(() => {});
+  const everyone = (status: string) => {
+    for (const store of stores) data.sources.push({ store, method: 'deferred', status });
+  };
+  let turn = false;
+  try {
+    if (options.signal?.aborted) return everyone('aborted');
+    try {
+      await options.beforeNetwork?.();
+    } catch (error) {
+      data.message = error instanceof ScrapeError ? error.message : undefined;
+      return everyone('busy');
+    }
+    turn = await takeTurn((n) => (data.place = n || undefined));
+    if (!turn) return everyone('busy');
+    const deadline = Date.now() + 14_000;
+    const listed = (store: Store) => leads?.candidates.filter((c) => c.store === store) || [];
+    // One step for all search pages; a store with a known listing may never need its page.
+    const room = await reserveStores(stores.filter((s) => readsOwnPage(s) && !listed(s).length));
+    const closed = stores.filter((store) => !readsOwnPage(store));
+    let shared: Promise<SearchCandidate[]> | undefined;
+    const help: StoreHelp = {
+      deadline,
+      fits: plan.fits,
+      page: async (store, question, ms) => {
+        const refused = room.get(store);
+        if (refused) throw new ScrapeError(refused, 'Our own limit for this store is reached.');
+        if (listed(store).length) await reserveSource(store, { transport: 'direct' });
+        return scrapeSearchHtml(question, store, { transport: 'direct', timeoutMs: ms });
+      },
+      leads: listed,
+      web: async (store, question, ms) => {
+        // One web search covers all stores without a readable page; a store that failed gets its own.
+        if (closed.includes(store))
+          return (await (shared ||= storeLinks(question, closed, ms))).filter(
+            (link) => link.store === store,
+          );
+        const free = await within(duckDuckGoProducts(question, store), ms / 2).catch(() => []);
+        return free.length ? free : within(bingProducts(question, store), ms / 2).catch(() => []);
+      },
+      product: (url, ms) =>
+        fetchProductWithBudget(url, Math.min(9000, Math.max(1500, ms)), () => false),
+    };
+    const most = plan.store === 'all' ? 12 : 30;
+    await Promise.all(
+      stores.map(async (store) => {
+        const answer = await askStore(store, plan.phrase, help);
+        const note: StoreNote = {
+          store,
+          method: METHOD[answer.road],
+          status:
+            answer.end === 'no_answer' && answer.why === 'blocked' ? 'blocked' : STATUS[answer.end],
+          ms: answer.ms,
+        };
+        const right: ScrapedProduct[] = [];
+        for (const card of answer.cards) {
+          const verdict = plan.judge(card);
+          if (verdict === 'yes') right.push(card);
+          else if (verdict === 'extra' && (data.extras ||= []).length < 12)
+            data.extras.push({
+              title: card.title,
+              url: card.url,
+              store,
+              itemPrice: card.itemPrice!,
+            });
+        }
+        data.candidates.push(...answer.links.filter((link) => plan.fits(link.title)).slice(0, 4));
+        const cards = right.slice(0, most);
+        if (cards.length) {
+          try {
+            const ids = await saveCards(cards);
+            for (const [id, one] of await load([...new Set(ids)])) found.set(id, one);
+            show([...new Set(ids)].filter((id) => found.has(id)), 0);
+            note.count = right.length;
+            note.best = Math.min(...cards.filter((c) => c.stock).map((c) => c.itemPrice!));
+            if (!Number.isFinite(note.best)) delete note.best;
+          } catch {
+            note.status = 'not_saved';
+          }
+        } else if (answer.end === 'found') note.status = 'no_results';
+        data.sources.push(note);
+      }),
+    );
+  } finally {
+    if (turn) giveTurn();
+    await known;
+  }
+}
+
+/** A pasted product address: read that one page, with the paid way as a last resort. */
+async function readLink(
+  url: string,
+  data: LookupData,
+  options: { searchMore?: boolean; beforeNetwork?: () => Promise<void> },
+) {
+  const { store } = canonicalRetailUrl(url);
+  data.asked = [store];
+  data.candidates.push({ store, url, title: 'Submitted product link · live price unverified' });
+  const note = (status: string) => data.sources.push({ store, method: 'product-page', status });
+  try {
+    const cached = await reusableListing(url);
+    if (cached && !options.searchMore) data.productIds.push(cached.productId);
+    else {
+      await options.beforeNetwork?.();
+      const maximum = Math.max(
+        0,
+        Math.min(MAX_PAID_CREDITS_PER_REQUEST, Number(process.env.LOOKUP_MAX_CREDITS || 10)),
+      );
+      let credits = 0;
+      const scraped = await fetchProductWithBudget(url, 30_000, (cost) => {
+        if (credits + cost > maximum || !Number.isFinite(maximum)) return false;
+        credits += cost;
+        return true;
+      });
+      const imported = await importScraped(scraped, `lookup-${randomUUID()}`);
+      // New Amazon products get their real past prices at once (no-op without a Keepa key).
+      await backfillKeepaForUrl(url).catch(() => null);
+      data.productIds.push(imported.productId);
+    }
+    note('complete');
+  } catch (error) {
+    data.message =
+      error instanceof ScrapeError
+        ? error.message
+        : 'Product details could not be verified. Try the direct retailer product URL.';
+    note(error instanceof ScrapeError ? error.code : 'unavailable');
+  }
+}
+
+function closingWords(data: LookupData, plan: Plan | null) {
+  const found = data.productIds.length;
+  const stopped = (...codes: string[]) => data.sources.some((s) => codes.includes(s.status));
+  if (plan?.nearestPlan)
+    return found
+      ? `Found ${found} closest option${found === 1 ? '' : 's'} for “${plan.nearestPlan.query}”. Specs or variants differ from your exact search.`
+      : stopped('rate_limited', 'busy')
+        ? 'The stores are busy. Please try again in a minute, or open a store link below.'
+        : `No closest verified listings were returned for “${plan.nearestPlan.query}” right now. Try the store links below or paste a direct product URL.`;
+  if (found || data.message) return data.message;
+  return stopped('rate_limited', 'busy')
+    ? 'The stores are busy. Please try again in a minute, or paste a direct product URL.'
+    : 'No store showed this. Try the brand or the model name, or paste the address of a product page.';
+}
 
 export async function discoverProducts(
   value: string,
@@ -141,34 +521,9 @@ export async function discoverProducts(
     signal?: AbortSignal;
   } = {},
 ) {
-  const nearestMode = Boolean(options.nearest);
-  const { q, url, key } = lookupIdentity(value, scope, nearestMode);
-  const nearestPlan = nearestMode && !url ? buildNearestQuery(q) : null;
-  const intent = parseQueryIntent(q);
-  const effectiveScope = scope === 'all' ? intent.store || scope : scope;
-  const disambiguation = !url ? disambiguationChipsFor(q) : null;
-  const expansions = nearestPlan ? discoveryExpansionsFor(q) : [];
-  const baseNearest = !url ? buildNearestQuery(q) : null;
-  const rawSearchPhrase = nearestPlan
-    ? nearestPlan.brand && nearestPlan.maxPaise != null
-      ? `${nearestPlan.category === 'phones' ? 'phones' : nearestPlan.category || ''} under ${Math.round(nearestPlan.maxPaise / 100)}`.trim()
-      : expansions[0] || nearestPlan.query
-    : intent.text || intent.category?.replace(/-/g, ' ') || q;
-  // Clean conversational filler words (e.g. "huge one", "collection") and split compounds
-  // ("bat man" -> "batman") for long non-spec queries before searching external store pages.
-  const searchPhrase = (() => {
-    if (nearestPlan || !baseNearest || baseNearest.specs.length > 0 || baseNearest.dimension) {
-      return rawSearchPhrase;
-    }
-    const normTokens = normalizeQuery(rawSearchPhrase).split(' ').filter(Boolean);
-    const cleanedTokens = stripConversationalFillers(normTokens);
-    if (cleanedTokens.length < normTokens.length && cleanedTokens.length >= 2) {
-      return cleanedTokens.join(' ');
-    }
-    return rawSearchPhrase;
-  })();
-  const fillerRelaxed =
-    !nearestPlan && normalizeQuery(searchPhrase) !== normalizeQuery(rawSearchPhrase);
+  const nearest = Boolean(options.nearest);
+  const { q, url, key } = lookupIdentity(value, scope, nearest);
+  const plan = url ? null : planLookup(q, scope, nearest);
   const claimed = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`search:${key}`]);
     const prior = (
@@ -177,11 +532,9 @@ export async function discoverProducts(
         [key, Date.now()],
       )
     ).rows[0];
-    const priorEmptyNearest =
-      Boolean(nearestPlan) &&
-      prior?.state === 'complete' &&
-      !(Array.isArray(prior.data?.productIds) && prior.data.productIds.length > 0);
-    if (prior && ((!options.searchMore && !priorEmptyNearest) || prior.state === 'pending'))
+    const emptyNearest =
+      Boolean(plan?.nearestPlan) && prior?.state === 'complete' && !prior.data?.productIds?.length;
+    if (prior && ((!options.searchMore && !emptyNearest) || prior.state === 'pending'))
       return false;
     await c.query(
       "INSERT INTO atlas.search_cache VALUES($1,'pending','{}'::jsonb,$2) ON CONFLICT(query_key) DO UPDATE SET state='pending',data='{}'::jsonb,expires_at=excluded.expires_at",
@@ -189,494 +542,45 @@ export async function discoverProducts(
     );
     return true;
   });
-  if (!claimed) return lookupStatus(q, scope, { nearest: nearestMode });
+  if (!claimed) return lookupStatus(q, scope, { nearest });
   const data: LookupData = {
     productIds: [],
     candidates: [],
     sources: [],
-    ...(nearestPlan ? { nearest: true, nearestQuery: nearestPlan.query } : {}),
+    ...(plan?.nearestPlan ? { nearest: true, nearestQuery: plan.nearestPlan.query } : {}),
   };
-  let plannedStores: Store[] = [];
-  let networkAllowed = false;
-  const beforeNetwork = async () => {
-    if (networkAllowed) return;
-    await options.beforeNetwork?.();
-    networkAllowed = true;
-  };
-  let credits = 0;
-  const maximumCredits = url
-    ? Math.max(
-        0,
-        Math.min(MAX_PAID_CREDITS_PER_REQUEST, Number(process.env.LOOKUP_MAX_CREDITS || 10)),
-      )
-    : 0;
-  const allowPaid = (cost: number) => {
-    // Names and broad searches are always free. A direct supported URL is an
-    // explicit request to verify that one listing, within the shared budgets.
-    if (!url && cost > 0) return false;
-    if (credits + cost > maximumCredits || !Number.isFinite(maximumCredits)) return false;
-    credits += cost;
-    return true;
-  };
-  // Direct URL verification keeps 45 s for proxied store pages; name searches finish
-  // quickly so results arrive together instead of trickling in 20+ seconds later.
-  const deadline = Date.now() + (url ? 45000 : 14000);
-  // Priced search-result cards (Amazon), imported without a second page read.
-  const searchCards = new Map<string, ScrapedProduct>();
-  const importUrl = async (destination: string) => {
-    const cached = await reusableListing(destination);
-    if (cached && !options.searchMore) return cached.productId;
-    await beforeNetwork();
-    if (Date.now() > deadline - 5000)
-      throw new ScrapeError(
-        'lookup_timeout',
-        'Lookup time limit reached. Try a direct product link.',
-      );
-    const scraped = await fetchProductWithBudget(
-      destination,
-      // A single pasted/selected product page gets time for a proxied fetch (Amazon via
-      // Firecrawl often needs 15-25 s); broad searches keep the short limit.
-      Math.min(destination === url ? 30000 : 10000, deadline - Date.now() - 1000),
-      allowPaid,
-    );
-    const imported = await importScraped(scraped, `lookup-${randomUUID()}`);
-    // New Amazon products get their real past prices at once (no-op without a Keepa key).
-    await backfillKeepaForUrl(destination).catch(() => null);
-    return imported.productId;
-  };
+  const found: Found = new Map();
+  running.set(key, { data, found });
   try {
-    if (url) {
-      const identity = canonicalRetailUrl(url);
-      data.candidates.push({
-        store: identity.store,
-        url,
-        title: 'Submitted product link · live price unverified',
-      });
-      data.productIds.push(await importUrl(url));
-      data.sources.push({ store: identity.store, method: 'product-page', status: 'complete' });
-    } else {
-      const interpreted = interpretQuery(nearestPlan ? searchPhrase : q);
-      const indexed = await queryIndexedCandidates(interpreted, {
-        category: nearestPlan?.category || intent.category,
-        store: effectiveScope,
-        limit: 160,
-      }).catch(() => ({ products: [], offers: [], indexed: false }));
-      const allProducts = indexed.indexed ? indexed.products : await catalog();
-      const currentOffers = indexed.indexed ? indexed.offers : await offers();
-      const existing = nearestPlan
-        ? findNearestProducts(allProducts, currentOffers, q, {
-            store: effectiveScope,
-            limit: 24,
-          }).items.map((row) => row.p)
-        : applyIntent(allProducts, currentOffers, intent, matchesQuery, {
-            store: effectiveScope,
-          }).map((row) => row.p);
-      const scoped = existing.filter(
-        (p) =>
-          effectiveScope === 'all' ||
-          p.attributes.Retailer === effectiveScope ||
-          currentOffers.some((o) => o.productId === p.id && o.store === effectiveScope),
-      );
-      const inferredCategory = nearestPlan?.category || categoryFor(searchPhrase, {});
-      const effectiveCategory =
-        inferredCategory !== 'other'
-          ? inferredCategory
-          : intent.category || scoped[0]?.category || 'other';
-      plannedStores =
-        effectiveScope === 'all'
-          ? effectiveCategory === 'other'
-            ? GENERAL_DISCOVERY_STORES
-            : storesForCategory(effectiveCategory)
-          : [effectiveScope];
-      data.searchLinks = plannedStores.map((store) => ({
-        store,
-        url: retailerSearchUrl(store, searchPhrase),
-      }));
-      data.productIds.push(...scoped.slice(0, 40).map((p) => p.id));
-      const researched = await cachedAgentResearch(nearestPlan ? searchPhrase : q).catch(
-        () => null,
-      );
-      // "iphone 16 amazon and flipkart" checks exactly those two.
-      if (effectiveScope === 'all' && intent.stores?.length) plannedStores = [...intent.stores];
-      else if (effectiveScope === 'all')
-        plannedStores = [
-          ...new Set([...plannedStores, ...(researched?.candidates.map((c) => c.store) || [])]),
-        ];
-      const recordedStores = new Set(
-        currentOffers
-          .filter((o) => data.productIds.includes(o.productId) && eligible(o))
-          .map((o) => o.store),
-      );
-      const uncheckedStores = plannedStores.filter(
-        (store) =>
-          options.searchMore ||
-          // A thin catalog result still checks the stores: one recorded product must not
-          // stop a search from finding the other models and retailers.
-          scoped.length < 12 ||
-          !recordedStores.has(store) ||
-          Boolean(researched?.candidates.some((c) => c.store === store)),
-      );
-      for (const store of plannedStores.filter((store) => !uncheckedStores.includes(store)))
-        data.sources.push({ store, method: 'recorded-catalog', status: 'complete' });
-      if (scoped.length && !nearestPlan)
-        data.message =
-          'Showing recorded catalog matches and retailer check outcomes. Open a retailer link to verify checkout details.';
-      if (uncheckedStores.length) {
-        if (options.signal?.aborted || activeNetworkDiscoveries >= MAX_ACTIVE_DISCOVERIES) {
-          for (const store of uncheckedStores) {
-            data.sources.push({
-              store,
-              method: 'deferred',
-              status: options.signal?.aborted ? 'aborted' : 'busy',
-            });
-          }
-        } else {
-          await beforeNetwork();
-          activeNetworkDiscoveries++;
-          try {
-            await Promise.all(
-              uncheckedStores.map(async (store) => {
-                if (options.signal?.aborted) return;
-                let candidates: SearchCandidate[] = [],
-                  method = 'direct';
-                const agentLeads = researched?.candidates.filter((c) => c.store === store) || [];
-                let blocked = false;
-                try {
-                  if (!livePolicy(store).search)
-                    throw new ScrapeError('disabled', 'Search is disabled for this retailer.');
-                  try {
-                    if (agentLeads.length) {
-                      candidates = agentLeads;
-                      method = 'antigravity-research-cache';
-                    }
-                    // The store's own search page through TinyFish (free tier, real browser):
-                    // many listings per store instead of one or two.
-                    if (candidates.length < 6 && tinyFishConfigured()) {
-                      const searchUrl = retailerSearchUrl(store, searchPhrase);
-                      const wait = Math.max(5000, Math.min(10000, deadline - Date.now() - 4000));
-                      let listed: SearchCandidate[] = [];
-                      if (store === 'Amazon') {
-                        // Amazon cards carry their own ASIN and printed price.
-                        const html = await tinyFishSearchHtml(searchUrl, wait, [
-                          '[data-component-type="s-search-result"]',
-                        ]).catch(() => null);
-                        if (html) {
-                          try {
-                            listed = parseSearchHtml(html, store, 30);
-                          } catch {}
-                          for (const card of amazonSearchCards(html))
-                            searchCards.set(card.url, card);
-                        }
-                      } else if (store === 'Flipkart') {
-                        // Flipkart cards carry their own product id and selling price too.
-                        const html = await tinyFishSearchHtml(searchUrl, wait, [
-                          'div[data-id]',
-                        ]).catch(() => null);
-                        const cards = html ? flipkartSearchCards(html) : [];
-                        for (const card of cards) searchCards.set(card.url, card);
-                        listed = cards.slice(0, 30).map((card) => ({
-                          url: card.url,
-                          store,
-                          title: card.title,
-                        }));
-                        if (!listed.length)
-                          listed = (await tinyFishSearch(searchUrl, store, wait).catch(
-                            () => [],
-                          )) as SearchCandidate[];
-                      } else
-                        listed = (await tinyFishSearch(searchUrl, store, wait).catch(
-                          () => [],
-                        )) as SearchCandidate[];
-                      if (listed.length) {
-                        const known = new Set(candidates.map((c) => c.url));
-                        candidates = [...candidates, ...listed.filter((c) => !known.has(c.url))];
-                        method = agentLeads.length ? method : 'tinyfish-search';
-                      }
-                    }
-                    if (!candidates.length && !retailers[store].discoveryFirst) {
-                      await reserveSource(store, { transport: 'direct' });
-                      const rawHtml = await scrapeSearchHtml(searchPhrase, store, {
-                        transport: 'direct',
-                        timeoutMs: 4500,
-                      });
-                      if (store === 'Amazon') {
-                        for (const card of amazonSearchCards(rawHtml))
-                          searchCards.set(card.url, card);
-                      } else if (store === 'Flipkart') {
-                        for (const card of flipkartSearchCards(rawHtml))
-                          searchCards.set(card.url, card);
-                      }
-                      candidates = parseSearchHtml(rawHtml, store);
-                    }
-                  } catch (e) {
-                    blocked = e instanceof ScrapeError && e.code === 'blocked';
-                    if (
-                      e instanceof ScrapeError &&
-                      ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(e.code)
-                    )
-                      throw e;
-                  }
-                  if (!candidates.length && Date.now() < deadline - 5000) {
-                    method = 'web-search';
-                    try {
-                      await reserveSource(store, { transport: 'direct' });
-                      candidates = await duckDuckGoProducts(searchPhrase, store);
-                    } catch (e) {
-                      blocked ||= e instanceof ScrapeError && e.code === 'blocked';
-                      if (
-                        e instanceof ScrapeError &&
-                        ['daily_budget', 'monthly_budget', 'paused', 'rate_limited'].includes(
-                          e.code,
-                        )
-                      )
-                        throw e;
-                    }
-                  }
-                  if (!candidates.length && Date.now() < deadline - 5000) {
-                    method = 'web-search-rss';
-                    await reserveSource(store, { transport: 'direct' });
-                    candidates = await bingProducts(searchPhrase, store);
-                  }
-                  const rawWords = normalizeQuery(searchPhrase)
-                    .split(' ')
-                    .filter(
-                      (w) => w.length > 2 && !['the', 'and', 'for', 'buy', 'price'].includes(w),
-                    );
-                  const words = stripConversationalFillers(rawWords);
-                  let relevant: SearchCandidate[];
-                  const excludePatterns = disambiguation?.excludePatterns || [];
-                  const notExcluded = (title: string) =>
-                    !excludePatterns.some((re) => re.test(title));
-                  if (nearestPlan) {
-                    const scoredCandidates = candidates
-                      .filter((c) => notExcluded(c.title))
-                      .map((c) => ({
-                        c,
-                        match: scoreNearestCandidate(
-                          {
-                            name: c.title,
-                            brand: '',
-                            subtitle: '',
-                            category: categoryFor(c.title, {}),
-                          },
-                          nearestPlan,
-                          q,
-                        ),
-                      }))
-                      .filter(
-                        (
-                          row,
-                        ): row is {
-                          c: SearchCandidate;
-                          match: NonNullable<ReturnType<typeof scoreNearestCandidate>>;
-                        } => row.match !== null,
-                      );
-                    const sameBrandPool =
-                      nearestPlan.brand &&
-                      nearestPlan.maxPaise == null &&
-                      scoredCandidates.some((r) => r.match.sameBrand)
-                        ? scoredCandidates.filter((r) => r.match.sameBrand)
-                        : scoredCandidates;
-                    relevant = sameBrandPool
-                      .sort((a, b) => b.match.score - a.match.score)
-                      .map(({ c }) => c);
-                  } else {
-                    relevant = candidates
-                      .filter((c) => notExcluded(c.title) && !discoveryConflict(c.title, q))
-                      .map((c) => {
-                        const normTitle = normalizeQuery(c.title);
-                        const matchedCount = words.filter((w) => normTitle.includes(w)).length;
-                        return {
-                          c,
-                          matchedCount,
-                          score: matchedCount / Math.max(1, words.length),
-                        };
-                      })
-                      .filter(
-                        ({ c, matchedCount, score }) =>
-                          score >= 0.6 ||
-                          (words.length >= 3 && matchedCount >= 2) ||
-                          matchesQuery({ name: c.title, brand: '', subtitle: '' }, searchPhrase),
-                      )
-                      .sort((a, b) => b.score - a.score || b.matchedCount - a.matchedCount)
-                      .map(({ c }) => c);
-                  }
-                  data.candidates.push(...relevant.slice(0, 12));
-                  let imported = false;
-                  let failure: unknown;
-                  // Priced result cards become products straight away; other listings are verified
-                  // on their product pages in parallel, so one search spans many products and stores.
-                  const exactCards = relevant.filter((c) => searchCards.has(c.url));
-                  // Neighbouring results fill out model searches only when they share the primary
-                  // brand/keyword (never pulling sponsored HP laptops into a Lenovo/ASUS search).
-                  const leadWord = words[0];
-                  const padSimilar =
-                    !nearestPlan &&
-                    Boolean(intent.text) &&
-                    intent.maxPaise == null &&
-                    intent.minPaise == null &&
-                    Boolean(leadWord);
-                  const similar = padSimilar
-                    ? candidates.filter(
-                        (c) =>
-                          searchCards.has(c.url) &&
-                          !relevant.includes(c) &&
-                          normalizeQuery(c.title).includes(leadWord) &&
-                          (inferredCategory === 'other' ||
-                            categoryFor(c.title, {}) === inferredCategory),
-                      )
-                    : [];
-                  const carded = [...exactCards, ...similar].slice(0, 16);
-                  const loose = new Set(similar.map((c) => c.url));
-                  const toVerify = relevant
-                    .filter((c) => !searchCards.has(c.url))
-                    .slice(0, effectiveScope === 'all' ? Math.max(0, 5 - carded.length) + 1 : 10);
-                  const keep = async (id: string) => {
-                    const p = await findProduct(id);
-                    if (!p) return null;
-                    if (nearestPlan) {
-                      if (nearestConflict(p.name, nearestPlan, q) || !notExcluded(p.name))
-                        return null;
-                      if (effectiveScope !== 'all' && !soldAt(p, await offers(id), effectiveScope))
-                        return null;
-                      return id;
-                    }
-                    if (!notExcluded(p.name)) return null;
-                    const pOffers = await offers(id);
-                    if (
-                      applyIntent([p], pOffers, intent, matchesQuery, {
-                        store: effectiveScope,
-                      }).length
-                    ) {
-                      return id;
-                    }
-                    if (
-                      fillerRelaxed &&
-                      baseNearest &&
-                      baseNearest.specs.length === 0 &&
-                      !baseNearest.dimension &&
-                      intent.maxPaise == null &&
-                      intent.minPaise == null &&
-                      scoreNearestCandidate(p, baseNearest, q) !== null &&
-                      (effectiveScope === 'all' || soldAt(p, pOffers, effectiveScope))
-                    ) {
-                      return id;
-                    }
-                    return null;
-                  };
-                  const tasks: Array<() => Promise<string | null>> = [
-                    ...carded.map((c) => async () => {
-                      if (options.signal?.aborted || Date.now() > deadline - 3000) return null;
-                      const id = (
-                        await importScraped(searchCards.get(c.url)!, `lookup-${randomUUID()}`)
-                      ).productId;
-                      if (!loose.has(c.url)) return keep(id);
-                      const p = await findProduct(id);
-                      return p &&
-                        applyIntent([p], await offers(id), { ...intent, text: '' }, () => true, {
-                          store: effectiveScope,
-                        }).length
-                        ? id
-                        : null;
-                    }),
-                    ...toVerify.map((selected) => async () => {
-                      if (options.signal?.aborted || Date.now() > deadline - 4000) return null;
-                      return keep(await importUrl(selected.url));
-                    }),
-                  ];
-                  let taskIdx = 0;
-                  const settled: PromiseSettledResult<string | null>[] = [];
-                  const runWorker = async () => {
-                    while (taskIdx < tasks.length) {
-                      if (options.signal?.aborted || Date.now() > deadline - 3000) break;
-                      const fn = tasks[taskIdx++];
-                      try {
-                        settled.push({ status: 'fulfilled', value: await fn() });
-                      } catch (reason) {
-                        settled.push({ status: 'rejected', reason });
-                      }
-                    }
-                  };
-                  await Promise.all([runWorker(), runWorker()]);
-                  for (const r of settled) {
-                    if (r.status === 'fulfilled' && r.value) {
-                      data.productIds.push(r.value);
-                      imported = true;
-                    } else if (r.status === 'rejected') failure = r.reason;
-                  }
-                  data.sources.push({
-                    store,
-                    method,
-                    status: imported
-                      ? 'complete'
-                      : failure instanceof ScrapeError
-                        ? failure.code
-                        : blocked && !relevant.length
-                          ? 'blocked'
-                          : relevant.length
-                            ? 'candidates_only'
-                            : 'no_results',
-                  });
-                } catch (error) {
-                  data.sources.push({
-                    store,
-                    method,
-                    status: error instanceof ScrapeError ? error.code : 'unavailable',
-                  });
-                }
-              }),
-            );
-          } finally {
-            activeNetworkDiscoveries = Math.max(0, activeNetworkDiscoveries - 1);
-          }
-        }
-      }
-    }
+    if (url) await readLink(url, data, options);
+    else await askStores(q, plan!, data, found, options);
+    delete data.place;
+    data.message = closingWords(data, plan);
+    await postgres().query(
+      "UPDATE atlas.search_cache SET state='complete',data=$2,expires_at=$3 WHERE query_key=$1",
+      // An answer cut short by our own limits is not kept, so the next visitor gets a real one.
+      [
+        key,
+        data,
+        Date.now() +
+          (data.productIds.length && !data.sources.some((s) => s.status === 'busy')
+            ? 6 * 3600000
+            : data.productIds.length
+              ? 60000
+              : 20000),
+      ],
+    );
   } catch (error) {
-    data.message =
-      error instanceof ScrapeError
-        ? error.message
-        : 'Product details could not be verified. Try the direct retailer product URL.';
-    if (url) {
-      const { store } = canonicalRetailUrl(url);
-      data.sources.push({
-        store,
-        method: 'product-page',
-        status: error instanceof ScrapeError ? error.code : 'unavailable',
-      });
-    }
+    await postgres()
+      .query('DELETE FROM atlas.search_cache WHERE query_key=$1', [key])
+      .catch(() => {});
+    throw error;
+  } finally {
+    running.delete(key);
   }
-  data.productIds = [...new Set(data.productIds)];
-  for (const store of plannedStores)
-    if (!data.sources.some((source) => source.store === store))
-      data.sources.push({ store, method: 'not-started', status: 'not_checked' });
-  if (url && !data.sources.length) {
-    const { store } = canonicalRetailUrl(url);
-    data.sources.push({
-      store,
-      method: 'product-page',
-      status: data.productIds.length ? 'complete' : 'unavailable',
-    });
-  }
-  if (nearestPlan) {
-    data.message = data.productIds.length
-      ? `Found ${data.productIds.length} closest option${data.productIds.length === 1 ? '' : 's'} for “${nearestPlan.query}”. Specs or variants differ from your exact search.`
-      : data.sources.some((s) => s.status === 'rate_limited')
-        ? 'The stores are busy. Please try again in a minute, or open a store link below.'
-        : `No closest verified listings were returned for “${nearestPlan.query}” right now. Try the store links below or paste a direct product URL.`;
-  } else if (!data.productIds.length && !data.message)
-    data.message = data.sources.some((s) => s.status === 'rate_limited')
-      ? 'The stores are busy. Please try again in a minute, or paste a direct product URL.'
-      : data.sources.some((s) => ['daily_budget', 'monthly_budget'].includes(s.status))
-        ? 'The shared collection allowance has been reached. Recorded results and store search links remain available; collection resumes after the budget resets.'
-        : 'No verified product details were available. Try a more specific model name or paste a supported retailer product URL.';
-  if (data.productIds.length > 0) {
+  if (data.productIds.length) {
     await syncProductSearchIndex(data.productIds).catch(() => {});
     invalidateSearchCache();
   }
-  await postgres().query(
-    "UPDATE atlas.search_cache SET state='complete',data=$2,expires_at=$3 WHERE query_key=$1",
-    [key, data, Date.now() + (data.productIds.length ? 6 * 3600000 : 120000)],
-  );
-  return { ...(await lookupStatus(q, scope, { nearest: nearestMode })), cached: false };
+  return { ...(await lookupStatus(q, scope, { nearest })), cached: false };
 }

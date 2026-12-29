@@ -3,6 +3,10 @@
 // e.g. a phone launched after its training. Results are only candidate links: each one is
 // opened and verified by the normal retailer pipeline before any price is saved.
 import { acceptCandidates, type GeminiCandidate } from '../providers/gemini-discover';
+import type { Store } from '../domain/index';
+import { retailers } from '../domain/retailers';
+import { canonicalRetailUrl } from '../providers/scraper';
+import { duckDuckGoProducts, type SearchCandidate } from '../providers/search';
 import { reserveSource } from './index';
 import { availableCredentials } from './provider-pool';
 
@@ -50,6 +54,74 @@ export async function firecrawlProductSearch(
   if (cache.size > 300) cache.clear();
   cache.set(ck, { at: Date.now(), candidates });
   return { candidates };
+}
+
+/**
+ * Product pages that a web search knows for several stores at once, at most three per store. One
+ * request, about two credits. Without credits every store gets its own free search instead.
+ */
+let searching = 0;
+export async function storeLinks(
+  query: string,
+  stores: Store[],
+  ms = 6500,
+  f: typeof fetch = fetch,
+): Promise<SearchCandidate[]> {
+  if (!stores.length) return [];
+  const pick = (rows: { url?: string; title?: string }[]) => {
+    const out: SearchCandidate[] = [];
+    for (const row of rows) {
+      try {
+        const id = canonicalRetailUrl(row.url!);
+        const title = (row.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        if (
+          stores.includes(id.store) &&
+          title.length > 3 &&
+          !out.some((o) => o.url === id.url) &&
+          out.filter((o) => o.store === id.store).length < 3
+        )
+          out.push({ store: id.store, url: id.url, title });
+      } catch {}
+    }
+    return out;
+  };
+  const key =
+    searching < 6
+      ? (await availableCredentials(process.env.FIRECRAWL_API_KEY, 'firecrawl').catch(() => []))[0]
+      : undefined;
+  if (key) {
+    searching++;
+    try {
+      await reserveSource(stores[0], { transport: 'firecrawl', apiKey: key, maxCredits: 10 });
+      const hosts = stores.map((s) => `site:${retailers[s].host.replace(/^www\./, '')}`);
+      const res = await f('https://api.firecrawl.dev/v2/search', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: `${query} (${hosts.join(' OR ')})`,
+          limit: 10,
+          country: 'in',
+          location: 'India',
+        }),
+        signal: AbortSignal.timeout(ms),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as {
+          data?: { web?: { url?: string; title?: string }[] } | { url?: string; title?: string }[];
+        };
+        return pick(Array.isArray(body.data) ? body.data : body.data?.web || []);
+      }
+      await res.body?.cancel();
+    } catch {
+      // The free search below takes over.
+    } finally {
+      searching--;
+    }
+  }
+  const each = await Promise.allSettled(
+    stores.slice(0, 4).map((s) => duckDuckGoProducts(query, s, f)),
+  );
+  return pick(each.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])));
 }
 
 /** Product cards from a Flipkart search results page (live listing prices, unverified). */

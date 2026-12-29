@@ -913,7 +913,8 @@ it('discovers a custom product, imports verified details, and reuses shared sear
     const network = vi.fn();
     const recorded = await discoverProducts('QZ9 Acme mixer', 'all', { beforeNetwork: network });
     expect(recorded?.products).toHaveLength(2);
-    expect(recorded?.message).toContain('recorded catalog');
+    // A new wording asks the stores again: the visitor sees today's price, not only a saved one.
+    expect(network).toHaveBeenCalledTimes(1);
     expect(recorded?.sources.some((source) => source.store === 'Amazon')).toBe(true);
     expect(recorded?.sources.some((source) => source.store === 'Flipkart')).toBe(true);
     expect(
@@ -1326,11 +1327,9 @@ it('uses privately researched retailer leads through normal verification without
   });
   try {
     const result = await discoverProducts(query, 'Amazon');
-    expect(result?.sources).toContainEqual({
-      store: 'Amazon',
-      method: 'antigravity-research-cache',
-      status: 'complete',
-    });
+    expect(result?.sources).toEqual([
+      expect.objectContaining({ store: 'Amazon', status: 'complete', count: 1, best: 123400 }),
+    ]);
     expect(result?.offers[0].itemPrice).toBe(123400);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/s?'))).toBe(false);
     expect(

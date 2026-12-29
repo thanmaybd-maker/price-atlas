@@ -7,7 +7,7 @@ import {
 } from '../packages/domain/variant-guard';
 import { storesForCategory, retailerSearchUrl } from '../packages/domain/retailers';
 import { parseProductHtml, canonicalRetailUrl } from '../packages/providers/scraper';
-import { boundedLimit, MAX_PAID_CREDITS_PER_MONTH } from '../packages/jobs/credit-budget';
+import { boundedLimit, MAX_PAID_CREDITS_PER_MONTH, NORMAL_CREDITS_PER_MONTH } from '../packages/jobs/credit-budget';
 import { weeklyHistory } from '../packages/domain/weekly-history';
 
 it('rejects different packs, memory, bindings, editions, models and conditions before comparison', () => {
@@ -137,7 +137,9 @@ it('keeps international INR prices in source metadata and never invents a landed
   expect(p.attributes['Source price']).toContain('999');
 });
 it('hard caps configured collection budgets while allowing stricter deployments', () => {
-  expect(boundedLimit('10000', MAX_PAID_CREDITS_PER_MONTH)).toBe(3600);
+  // 30 December: the month may go up to 6,000 when it is set, and stays at 3,600 when it is not.
+  expect(boundedLimit('10000', MAX_PAID_CREDITS_PER_MONTH, NORMAL_CREDITS_PER_MONTH)).toBe(6000);
+  expect(boundedLimit(undefined, MAX_PAID_CREDITS_PER_MONTH, NORMAL_CREDITS_PER_MONTH)).toBe(3600);
   expect(boundedLimit('0', 300)).toBe(0);
   expect(() => boundedLimit('-1', 300)).toThrow();
 });

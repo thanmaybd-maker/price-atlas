@@ -5,6 +5,9 @@ import { backfillKeepaForUrl } from './keepa-backfill';
 import {
   boundedLimit,
   MAX_TOTAL_REQUESTS_PER_DAY,
+  NORMAL_CREDITS_PER_DAY,
+  NORMAL_CREDITS_PER_MONTH,
+  NORMAL_REQUESTS_PER_DAY,
   MAX_PAID_CREDITS_PER_DAY,
   MAX_PAID_CREDITS_PER_MONTH,
   MAX_PAID_CREDITS_PER_REQUEST,
@@ -75,14 +78,20 @@ export async function reserveSource(store: Store, config: ScraperConfig = scrape
   try {
     await tx(async (c) => {
       const day = new Date().toISOString().slice(0, 10);
-      const limit = boundedLimit(process.env.SCRAPER_REQUESTS_PER_DAY, MAX_TOTAL_REQUESTS_PER_DAY);
+      const limit = boundedLimit(
+        process.env.SCRAPER_REQUESTS_PER_DAY,
+        MAX_TOTAL_REQUESTS_PER_DAY,
+        NORMAL_REQUESTS_PER_DAY,
+      );
       const creditLimit = boundedLimit(
         process.env.SCRAPER_CREDITS_PER_DAY,
         MAX_PAID_CREDITS_PER_DAY,
+        NORMAL_CREDITS_PER_DAY,
       );
       const monthLimit = boundedLimit(
         process.env.SCRAPER_CREDITS_PER_MONTH,
         MAX_PAID_CREDITS_PER_MONTH,
+        NORMAL_CREDITS_PER_MONTH,
       );
       const cost = scraperCreditCost(config);
       if (![creditLimit, monthLimit].every((n) => Number.isSafeInteger(n) && n >= 0))
@@ -151,6 +160,68 @@ export async function reserveSource(store: Store, config: ScraperConfig = scrape
       );
     throw error;
   }
+}
+/**
+ * Room for one direct request at each of several stores, taken in one step. The answer holds only
+ * the stores that have to wait, with the reason.
+ */
+export async function reserveStores(stores: Store[]): Promise<Map<Store, string>> {
+  const refused = new Map<Store, string>();
+  const wanted = [...new Set(stores)].filter((store) => {
+    const policy = livePolicy(store);
+    if (policy.currentPrices && policy.search) return true;
+    refused.set(store, 'disabled');
+    return false;
+  });
+  if (!wanted.length) return refused;
+  await tx(async (c) => {
+    const day = new Date().toISOString().slice(0, 10);
+    const limit = boundedLimit(
+      process.env.SCRAPER_REQUESTS_PER_DAY,
+      MAX_TOTAL_REQUESTS_PER_DAY,
+      NORMAL_REQUESTS_PER_DAY,
+    );
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('atlas:collection-budget'))");
+    const spent = (
+      await c.query(
+        'INSERT INTO atlas.collection_budget(day) VALUES($1) ON CONFLICT(day) DO UPDATE SET requests=atlas.collection_budget.requests RETURNING requests',
+        [day],
+      )
+    ).rows[0].requests as number;
+    const states = (
+      await c.query(
+        'SELECT store,paused,window_start,requests FROM atlas.provider_state WHERE store = ANY($1::text[]) ORDER BY store FOR UPDATE',
+        [wanted],
+      )
+    ).rows;
+    const now = Date.now();
+    const granted: { store: Store; requests: number; window_start: number }[] = [];
+    for (const store of wanted) {
+      const row = states.find((s) => s.store === store);
+      const fresh = !row || now - Number(row.window_start) >= 60000;
+      if (!row || row.paused) refused.set(store, 'paused');
+      else if (spent + granted.length >= limit) refused.set(store, 'daily_budget');
+      else if (!fresh && row.requests >= livePolicy(store).requestsPerMinute)
+        refused.set(store, 'rate_limited');
+      else
+        granted.push({
+          store,
+          requests: fresh ? 1 : row.requests + 1,
+          window_start: fresh ? now : Number(row.window_start),
+        });
+    }
+    if (!granted.length) return;
+    await c.query(
+      `UPDATE atlas.provider_state s SET requests=t.requests,window_start=t.window_start
+       FROM jsonb_to_recordset($1::jsonb) AS t(store text,requests integer,window_start bigint) WHERE s.store=t.store`,
+      [JSON.stringify(granted)],
+    );
+    await c.query('UPDATE atlas.collection_budget SET requests=requests+$2 WHERE day=$1', [
+      day,
+      granted.length,
+    ]);
+  });
+  return refused;
 }
 export async function fetchProductWithBudget(
   url: string,

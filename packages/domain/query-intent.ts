@@ -251,7 +251,9 @@ export function parseQueryIntent(raw: string): QueryIntent {
   } else {
     // Hinglish & postposition budgets: "2k ke niche", "50k tak", "2k under", "50k under", "2000 se kam"
     const hinglishUnder = q.match(
-      new RegExp(String.raw`\b${AMOUNT}\s*(?:ke\s*niche|se\s*kam|tak|under|below|less\s*than)\b`),
+      new RegExp(
+        String.raw`\b${AMOUNT}\s*(?:(?:rs|rupees?|rupaye|rupay)\s*)?(?:ke\s*(?:niche|neeche|andar|under)|se\s*(?:kam|niche|neeche)|tak|under|below|less\s*than)\b`,
+      ),
     );
     if (hinglishUnder) {
       const end = (hinglishUnder.index ?? 0) + hinglishUnder[0].length;
@@ -319,7 +321,7 @@ export function parseQueryIntent(raw: string): QueryIntent {
     .filter(
       (w) =>
         (!stripPureCategory || !PURE_CATEGORY.has(w)) &&
-        !/^(for|the|a|an|and|or|with|of|in|on|at|to|i|me|my|new|which|vs|versus|best|top|good|cheapest|cheap|lowest|budget|affordable|value|recommended|recommend|suggest|looking|need|want|show|find|get|help|buy|price|online|india|latest|deals|specs|genuine|verified|compare|check|fast|pls|please|plz|chahiye|dikhao|wala|ke|niche|tak|se|kam|rs|inr|₹)$/.test(
+        !/^(for|the|a|an|and|or|with|of|in|on|at|to|i|me|my|new|which|vs|versus|best|top|good|cheapest|cheap|lowest|budget|affordable|value|recommended|recommend|suggest|looking|need|want|show|find|get|help|buy|price|online|india|latest|deals|specs|genuine|verified|compare|check|fast|pls|please|plz|chahiye|chaiye|dikhao|dikha|mujhe|mujhko|hume|hame|ek|koi|accha|acha|achha|achi|acchi|sasta|sasti|saste|wala|wali|wale|liye|hai|hain|ko|ka|ki|ke|andar|niche|neeche|tak|se|kam|rs|inr|₹)$/.test(
           w,
         ),
     )
