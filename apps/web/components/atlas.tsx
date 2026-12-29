@@ -73,7 +73,13 @@ import { localState, sessionState } from '../lib/browser-storage';
 import { visiblePoll } from '../lib/visible-poll';
 import { fetchJson } from '../lib/fetch-json';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
-import { discoveryConflict, isExtraFor, namesItself } from '../../../packages/domain/discovery-guard';
+import {
+  anotherModel,
+  discoveryConflict,
+  isExtraFor,
+  isImageOf,
+  namesItself,
+} from '../../../packages/domain/discovery-guard';
 import {
   otherRetailerListings,
   retailerComparisonQuery,
@@ -290,6 +296,10 @@ export default function Atlas({
     /** Right, but above the budget. */
     overIds?: string[];
     extras?: LiveAnswer['extras'];
+    /** The nearest real things, when (almost) nobody sells exactly this. */
+    near?: LiveAnswer['near'];
+    guess?: LiveAnswer['guess'];
+    meant?: string;
   }>({ query: '', busy: false, ids: [], message: '', candidates: [] });
   const [compare, setCompare] = useState<string[]>([]);
   const [history, setHistory] = useState(initialHistory);
@@ -307,29 +317,6 @@ export default function Atlas({
     kept: false,
   });
   const [lookupVersion, setLookupVersion] = useState(0);
-  const [nearestLookup, setNearestLookup] = useState<{
-    for: string;
-    store: string;
-    busy: boolean;
-    done: boolean;
-    query: string;
-    ids: string[];
-    message: string;
-    candidates: SearchCandidate[];
-    sources: LookupSource[];
-  }>({
-    for: '',
-    store: 'all',
-    busy: false,
-    done: false,
-    query: '',
-    ids: [],
-    message: '',
-    candidates: [],
-    sources: [],
-  });
-  const nearestControllerRef = useRef<AbortController | null>(null);
-  const autoNearestRef = useRef<string>('');
   const visibleCountRef = useRef(0);
   const exactCountRef = useRef(0);
   const productsRef = useRef(products);
@@ -398,6 +385,8 @@ export default function Atlas({
     for: string;
     available: boolean;
     refined?: string;
+    guess?: string;
+    also?: string[];
   } | null>(null);
   useEffect(() => {
     if (page !== 'search' || searchText.trim().length < 2 || exactSearch) return;
@@ -410,6 +399,8 @@ export default function Atlas({
           for: searchText,
           available: Boolean(j?.available),
           refined: typeof j?.refined === 'string' ? j.refined : undefined,
+          guess: typeof j?.guess === 'string' ? j.guess : undefined,
+          also: Array.isArray(j?.also) ? j.also.filter((t: unknown) => typeof t === 'string') : [],
         }),
       )
       .catch(() => setAssist({ for: searchText, available: false }));
@@ -430,7 +421,12 @@ export default function Atlas({
     setRingDone('');
     const take = (answer: LiveAnswer, busy: boolean) => {
       if (controller.signal.aborted) return;
-      const found = [...answer.products, ...answer.over];
+      const found = [
+        ...answer.products,
+        ...answer.over,
+        ...answer.nearProducts,
+        ...answer.guessProducts,
+      ];
       if (found.length) {
         const ids = new Set(found.map((p) => p.id));
         setProducts((prior) => [...found, ...prior.filter((p) => !ids.has(p.id))]);
@@ -452,6 +448,9 @@ export default function Atlas({
         asked: answer.asked,
         place: answer.place,
         extras: answer.extras,
+        near: answer.near,
+        guess: answer.guess,
+        meant: answer.meant,
       });
     };
     liveSearch(
@@ -459,6 +458,7 @@ export default function Atlas({
         query: discoveryText,
         store: searchStore,
         searchMore: params.get('verify') === '1' || lookupVersion > 0,
+        exact: exactSearch,
       },
       controller.signal,
       (answer) => take(answer, true),
@@ -486,24 +486,9 @@ export default function Atlas({
     searchStore,
     params.get('verify'),
     lookupVersion,
+    exactSearch,
     router,
   ]);
-  // Automatically check stores in the background when exact catalog matches are zero.
-  useEffect(() => {
-    if (
-      demo ||
-      page !== 'search' ||
-      searchText.trim().length < 2 ||
-      /^https?:\/\//i.test(searchText)
-    )
-      return;
-    if (lookup.busy || lookup.query !== searchText || exactCountRef.current > 0) return;
-    if (lookup.overIds?.length) return;
-    const autoKey = `${searchText}:${searchStore}`;
-    if (autoNearestRef.current === autoKey) return;
-    autoNearestRef.current = autoKey;
-    void fetchNearest(false);
-  }, [demo, page, searchText, searchStore, lookup.busy, lookup.query, lookup.ids.length]);
   // Product page: look up the same product at the other stores in the background, so their
   // prices can sit next to this one. They stay separate listings until the variant matches.
   const [compareLookup, setCompareLookup] = useState<{
@@ -538,99 +523,6 @@ export default function Atlas({
     return () => controller.abort();
     // once per product page: catalog updates from this lookup must not restart it
   }, [demo, page, current?.id]);
-  useEffect(() => {
-    nearestControllerRef.current?.abort();
-    nearestControllerRef.current = null;
-    setNearestLookup({
-      for: '',
-      store: 'all',
-      busy: false,
-      done: false,
-      query: '',
-      ids: [],
-      message: '',
-      candidates: [],
-      sources: [],
-    });
-    return () => {
-      nearestControllerRef.current?.abort();
-    };
-  }, [searchText, searchStore]);
-  async function fetchNearest(forceRefresh = false) {
-    if (offline || !searchText.trim() || /^https?:\/\//i.test(searchText)) return;
-    nearestControllerRef.current?.abort();
-    const controller = new AbortController();
-    nearestControllerRef.current = controller;
-    const forQuery = searchText;
-    const effectiveNearestQuery = assistedQuery || forQuery;
-    const forStore = searchStore;
-    const plan = buildNearestQuery(effectiveNearestQuery);
-    setNearestLookup({
-      for: forQuery,
-      store: forStore,
-      busy: true,
-      done: false,
-      query: plan.query,
-      ids: [],
-      message: '',
-      candidates: [],
-      sources: [],
-    });
-    try {
-      const result = await liveSearch(
-        {
-          query: effectiveNearestQuery,
-          store: forStore,
-          nearest: true,
-          searchMore: forceRefresh,
-        },
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      const found = (result.products || []) as Product[];
-      const incoming = (result.offers || []) as Offer[];
-      if (found.length) {
-        setProducts((prior) => [
-          ...found,
-          ...prior.filter((p) => !found.some((f) => f.id === p.id)),
-        ]);
-        setOffers((prior) => mergeOffers(prior, incoming));
-      }
-      const resolvedQuery =
-        typeof result.nearestQuery === 'string' && result.nearestQuery
-          ? result.nearestQuery
-          : plan.query;
-      setNearestLookup({
-        for: forQuery,
-        store: forStore,
-        busy: false,
-        done: true,
-        query: resolvedQuery,
-        ids: found.map((p) => p.id),
-        message:
-          result.message ||
-          (found.length
-            ? `Found ${found.length} closest option${found.length === 1 ? '' : 's'} for “${resolvedQuery}”.`
-            : `No closest verified listings were returned for “${resolvedQuery}” right now.`),
-        candidates: (result.candidates || []) as SearchCandidate[],
-        sources: (result.sources || []) as LookupSource[],
-      });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setNearestLookup({
-        for: forQuery,
-        store: forStore,
-        busy: false,
-        done: true,
-        query: plan.query,
-        ids: [],
-        message:
-          error instanceof Error ? error.message : 'Unable to fetch nearest options right now.',
-        candidates: [],
-        sources: [],
-      });
-    }
-  }
   async function refresh() {
     const result = await api('session');
     setSession(result);
@@ -1214,7 +1106,28 @@ export default function Atlas({
   );
   visibleCountRef.current = filtered.length;
   exactCountRef.current = filtered.length;
-  const near = filtered.length || (lookup.query === searchText && lookup.overIds?.length)
+  /** The corrected question, whoever noticed first. */
+  const meantNow =
+    (lookup.query === searchText && !exactSearch && lookup.meant) || assistedQuery || '';
+  const guessNow =
+    !exactSearch && lookup.query === searchText
+      ? lookup.guess || (assist?.for === searchText && assist.guess ? { words: assist.guess, ids: [] } : undefined)
+      : undefined;
+  const guessRows = (guessNow?.ids || []).flatMap((id) => products.find((p) => p.id === id) || []);
+  const alsoNow = assist?.for === searchText ? assist.also || [] : [];
+  const nearNow = !offline && lookup.query === searchText ? lookup.near : undefined;
+  const nearRows = (nearNow?.ids || []).flatMap((id) => products.find((p) => p.id === id) || []);
+  /** Is something on the page exactly what was asked for? If not, the nearest things stand first. */
+  const nearFirst =
+    Boolean(nearNow) &&
+    !filtered.some(
+      (p) =>
+        !isExtraFor(p.name, searchText) &&
+        !isImageOf(p.name, searchText) &&
+        !anotherModel(p.name, searchText) &&
+        namesItself(p.name, searchText),
+    );
+  const near = filtered.length || nearNow || (lookup.query === searchText && lookup.overIds?.length)
     ? []
     : nearMisses(
         products.filter((p) => !brand || sameBrand(p.brand, brand)),
@@ -1226,11 +1139,10 @@ export default function Atlas({
         textMatch,
         { store: effectiveStore },
       );
-  const nearestState =
-    nearestLookup.for === searchText && nearestLookup.store === searchStore ? nearestLookup : null;
   const nearestResult =
     !filtered.length &&
     !near.length &&
+    !nearNow &&
     searchText &&
     !(lookup.query === searchText && lookup.overIds?.length) &&
     !/^https?:\/\//i.test(searchText)
@@ -1250,10 +1162,7 @@ export default function Atlas({
     if (!nearestResult) return [];
     const base = [...nearestResult.items];
     const seen = new Set(base.map((item) => item.p.id));
-    const liveIds = [
-      ...(nearestState?.ids || []),
-      ...(lookup.query === searchText ? lookup.ids : []),
-    ];
+    const liveIds = lookup.query === searchText ? lookup.ids : [];
     if (liveIds.length) {
       for (const id of liveIds) {
         if (seen.has(id)) continue;
@@ -1298,7 +1207,7 @@ export default function Atlas({
           }),
         }));
   const visibleDecisionGroups =
-    decision.tier === 'exact'
+    decision.tier === 'exact' || nearRows.length
       ? []
       : (decision.groups.length ? decision.groups : choices)
           .map((grp) => ({
@@ -1314,17 +1223,21 @@ export default function Atlas({
     (lookup.query !== searchText || lookup.busy);
   const live = !offline && page === 'search' && lookup.query === searchText;
   const overBudget =
-    live && !filtered.length
+    live && !filtered.length && !nearRows.length
       ? (lookup.overIds || []).flatMap((id) => products.find((p) => p.id === id) || [])
       : [];
   const hasImmediateResults =
     filtered.length > 0 ||
+    guessRows.length > 0 ||
+    nearRows.length > 0 ||
     overBudget.length > 0 ||
     visibleDecisionGroups.length > 0 ||
     near.length > 0 ||
     nearestItems.length > 0;
   visibleCountRef.current =
     filtered.length ||
+    guessRows.length ||
+    nearRows.length ||
     overBudget.length ||
     visibleDecisionGroups.reduce((s, g) => s + g.items.length, 0) ||
     near.length ||
@@ -1622,6 +1535,22 @@ export default function Atlas({
               : [];
           });
   const budgetChoices = (serverNow?.decision ?? decision).budgetExplorer;
+  /** What comes closest to a wish that nobody sells: real things, real prices, nearest first. */
+  function Nearest() {
+    return (
+      <section aria-label="What comes closest" className="nearest-section near-real">
+        <div className="nearest-banner">
+          <div className="nearest-header">
+            <h3>{nearFirst ? 'What comes closest' : 'Close to it as well'}</h3>
+            <p>{nearNow!.note}</p>
+          </div>
+        </div>
+        <div className="product-grid">
+          {nearRows.map((p, i) => Card({ p, index: i, badge: nearNow!.why[p.id] }))}
+        </div>
+      </section>
+    );
+  }
   function Card({
     p,
     index = 0,
@@ -1940,22 +1869,29 @@ export default function Atlas({
                     ? categories.find((c) => c.id === category)?.name
                     : searchText || 'Everything in the atlas'}
                 </h1>
-                {searchText && !exactSearch && assist?.for === searchText && assist.available && (
+                {searchText && exactSearch && (
+                  <p className="assist-note">Only what you typed, nothing corrected.</p>
+                )}
+                {searchText && (meantNow || guessNow) && (
                   <p className="assist-note" role="status">
-                    {assistedQuery ? (
-                      <span>
-                        Also showing results for <b>{assistedQuery}</b>.{' '}
-                        <Link
-                          prefetch={false}
-                          href={`/search?q=${encodeURIComponent(searchText)}&exact=1`}
-                        >
-                          Search only “{searchText}”
-                        </Link>
-                      </span>
-                    ) : (
-                      <>Spelling checked.</>
-                    )}
-                    <GeminiBadge />
+                    <span>
+                      Did you mean{' '}
+                      <Link
+                        prefetch={false}
+                        className="meant"
+                        href={`/search?q=${encodeURIComponent(guessNow?.words || meantNow)}`}
+                      >
+                        {guessNow?.words || meantNow}
+                      </Link>
+                      ? It is shown here as well.{' '}
+                      <Link
+                        prefetch={false}
+                        href={`/search?q=${encodeURIComponent(searchText)}&exact=1`}
+                      >
+                        Only “{searchText}”
+                      </Link>
+                    </span>
+                    {assist?.for === searchText && assist.available && <GeminiBadge />}
                   </p>
                 )}
               </div>
@@ -2072,8 +2008,8 @@ export default function Atlas({
                 if (recoveredCount > 0) {
                   return `0 exact · ${recoveredCount} ${recoveredCount === 1 ? 'alternative' : 'alternatives'}`;
                 }
-                if (nearestItems.length > 0) {
-                  return `0 exact · ${nearestItems.length} closest`;
+                if (nearRows.length || nearestItems.length > 0) {
+                  return `0 exact · ${nearRows.length || nearestItems.length} closest`;
                 }
                 return '0 products';
               })()}
@@ -2116,7 +2052,7 @@ export default function Atlas({
                 }}
               />
             )}
-            {!ringShown && picks.length > 0 && <AtlasPicks picks={picks} />}
+            {!ringShown && !nearFirst && !guessRows.length && picks.length > 0 && <AtlasPicks picks={picks} />}
             {!ringShown &&
               currentPage === 1 &&
               intent.maxPaise != null &&
@@ -2138,6 +2074,38 @@ export default function Atlas({
                   <div key={k} className="skeleton-card" />
                 ))}
               </div>
+            )}
+            {!ringShown && nearNow?.busy && !nearRows.length && (
+              <p className="near-line" role="status">
+                Nobody has exactly this so far. Looking for what comes closest…
+              </p>
+            )}
+            {!ringShown && guessRows.length > 0 && (
+              <section aria-label={`Results for ${guessNow!.words}`} className="nearest-section">
+                <div className="nearest-banner">
+                  <div className="nearest-header">
+                    <h3>{guessNow!.words}</h3>
+                    <p>This is what your words sound like.</p>
+                  </div>
+                  <Link
+                    prefetch={false}
+                    className="outline-button"
+                    href={`/search?q=${encodeURIComponent(guessNow!.words)}`}
+                  >
+                    See all <ArrowRight size={13} />
+                  </Link>
+                </div>
+                <div className="product-grid">
+                  {guessRows.slice(0, 8).map((p, i) => Card({ p, index: i }))}
+                </div>
+                {displayedExact.length > 0 && (
+                  <h3 className="near-rest">For “{searchText}”, word for word</h3>
+                )}
+              </section>
+            )}
+            {nearFirst && nearRows.length > 0 && Nearest()}
+            {nearFirst && nearRows.length > 0 && displayedExact.length > 0 && (
+              <h3 className="near-rest">Other things the shops showed for these words</h3>
             )}
             {displayedExact.length ? (
               <>
@@ -2198,7 +2166,7 @@ export default function Atlas({
                       </section>
                     ))}
               </>
-            ) : bloom ? null : overBudget.length > 0 ? (
+            ) : bloom || nearRows.length > 0 || guessRows.length > 0 ? null : overBudget.length > 0 ? (
               <section aria-label="Just above the budget" className="nearest-section">
                 <div className="nearest-banner">
                   <div className="nearest-header">
@@ -2347,11 +2315,6 @@ export default function Atlas({
                       </a>
                     ))}
                   </div>
-                  {nearestState?.busy && (
-                    <p className="nearest-status" role="status" aria-live="polite">
-                      Checking stores for more options…
-                    </p>
-                  )}
                 </div>
                 <div className="product-grid">
                   {nearestItems.map((item, i) => Card({ p: item.p, index: i, badge: item.reason }))}
@@ -2393,29 +2356,6 @@ export default function Atlas({
                     </a>
                   ))}
                 </div>
-                {nearestState?.busy && (
-                  <p className="nearest-status" role="status" aria-live="polite">
-                    Checking stores for closest matches…
-                  </p>
-                )}
-                {nearestState && nearestState.candidates.length > 0 && (
-                  <details className="nearest-links" open>
-                    <summary>
-                      Nearest store links ({nearestState.candidates.length}) · live prices
-                      unverified
-                    </summary>
-                    <ul>
-                      {nearestState.candidates.map((c) => (
-                        <li key={c.url}>
-                          <Link prefetch={false} href={`/search?q=${encodeURIComponent(c.url)}`}>
-                            Check &amp; track: {c.title}
-                          </Link>{' '}
-                          · {c.store}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
                 <p className="track-unknown-tip">
                   Found it on a store? Paste its direct URL into the search box above to add it to
                   your tracking list immediately.
@@ -2511,6 +2451,7 @@ export default function Atlas({
                 }
               />
             )}
+            {!nearFirst && nearRows.length > 0 && Nearest()}
             {!bloom && pageCount > 1 && (
               <nav aria-label="Product pages" className="filter-bar">
                 <button
@@ -2530,6 +2471,20 @@ export default function Atlas({
                 >
                   Next page
                 </button>
+              </nav>
+            )}
+            {!ringShown && alsoNow.length > 0 && (
+              <nav className="also" aria-label="People also look for">
+                <h3>People also look for</h3>
+                <ul>
+                  {alsoNow.map((t) => (
+                    <li key={t}>
+                      <Link prefetch={false} href={`/search?q=${encodeURIComponent(t)}`}>
+                        {t}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </nav>
             )}
             {!offline && searchText && (

@@ -1,0 +1,225 @@
+// Nobody leaves with empty hands. When a shop has nothing that is exactly what was typed, because
+// no such thing is made, the budget is too small or the model does not exist yet, this says what
+// kind of thing was meant, what to ask the shops for instead, and how far each answer is from the
+// wish. The nearest comes first, and among equally near things the cheaper one.
+import { isExtraFor, isImageOf } from './discovery-guard';
+import { money, type Product } from './index';
+import {
+  buildNearestQuery,
+  CATEGORY_NOUN,
+  COLOR_WORDS,
+  detectBrand,
+  displayBrand,
+  productSpecs,
+  specDistanceLog2,
+  type SpecQuantity,
+} from './nearest';
+import { parseQueryIntent } from './query-intent';
+import { normalizeQuery } from './search';
+import { categoryFor } from '../matching/index';
+
+export type Near = {
+  /** The plain thing: "pen drive", "phone". */
+  thing: string;
+  /** What to ask the shops for instead, the nearest first. */
+  tries: string[];
+  /** One sentence for the visitor. */
+  note: string;
+};
+
+const MEASURE = /^\d+(?:\.\d+)?(?:gb|tb|mb|mah|wh|w|kg|g|gm|l|ml|cm|mm|m|in|inch|hz|v|mp|star|ton|x)?$/;
+const EMPTY =
+  /^(?:the|a|an|and|or|with|without|for|of|in|on|at|to|from|by|under|below|above|over|upto|within|less|than|best|good|cheap|cheapest|new|latest|top|buy|price|online|india|ram|rom|storage|memory|ssd|hdd|battery|size|inch|capacity|men|women|mens|womens|boys|girls|kids|rupees|rs)$/;
+/** Other words the shops use for the same thing. */
+const SAME: string[][] = [
+  ['pen drive', 'pendrive', 'flash drive', 'usb drive', 'usb stick'],
+  ['tv', 'television', 'smart tv', 'led tv'],
+  ['refrigerator', 'fridge'],
+  ['phone', 'smartphone', 'mobile', 'mobile phone'],
+  ['laptop', 'notebook'],
+  ['headphones', 'headphone', 'headset', 'earphones', 'earbuds'],
+  ['air conditioner', 'ac', 'split ac', 'window ac'],
+  ['shoes', 'shoe', 'sneakers', 'sneaker'],
+];
+const KINDS = new Set(['phones', 'laptops', 'tablets', 'wearables', 'monitors', 'tvs']);
+
+const contentWords = (question: string) => {
+  const intent = parseQueryIntent(question);
+  const brand = detectBrand(question);
+  return [
+    ...new Set(
+      normalizeQuery([intent.text, ...(intent.categoryWords || [])].filter(Boolean).join(' ') || question)
+        .split(' ')
+        .filter((w) => w && !/\d/.test(w) && !EMPTY.test(w) && !COLOR_WORDS.has(w) && w !== brand),
+    ),
+  ];
+};
+
+/** What our own rules make of a wish that nobody sells. Gemini may know it better. */
+export function nearByRules(question: string): Near {
+  const plan = buildNearestQuery(question);
+  const brand = plan.brand ? displayBrand(plan.brand) : '';
+  const words = contentWords(question);
+  const noun = plan.category && KINDS.has(plan.category) ? CATEGORY_NOUN[plan.category] : '';
+  const thing = noun || words.slice(-3).join(' ') || plan.query;
+  const line = models(question).length
+    ? normalizeQuery(question)
+        .split(' ')
+        // "iphone20" keeps its line, "s30" and "5090" are the number alone.
+        .map((w) => w.replace(/^([a-z]{3,})\d{1,4}$/, '$1'))
+        .filter((w) => !MEASURE.test(w) && !EMPTY.test(w) && !/^[a-z]?\d+$/.test(w))
+        .join(' ')
+    : '';
+  const tries = [line, plan.query, [brand, thing].filter(Boolean).join(' '), thing]
+    .map((t) => t.replace(/\s+/g, ' ').trim())
+    .filter((t, i, all) => t.length > 1 && all.findIndex((o) => normalizeQuery(o) === normalizeQuery(t)) === i);
+  return { thing, tries: tries.slice(0, 3), note: '' };
+}
+
+/** Is this title the kind of thing that was asked for, whatever its size, brand or price? */
+export function isKind(title: string, thing: string): boolean {
+  const kind = categoryFor(thing, {});
+  if (KINDS.has(kind)) return categoryFor(title, {}) === kind && !isExtraFor(title, thing);
+  if (isExtraFor(title, thing) || isImageOf(title, thing)) return false;
+  const plain = (text: string) => normalizeQuery(text).replace(/(?<=[a-z]{3})s\b/g, '');
+  const name = ` ${plain(title)} `;
+  const packed = name.replace(/ /g, '');
+  const names = [thing, ...(SAME.find((row) => row.some((w) => plain(w) === plain(thing))) || [])];
+  return names.some((n) => {
+    const words = plain(n).split(' ').filter(Boolean);
+    if (!words.length) return false;
+    if (words.length > 1 && packed.includes(words.join(''))) return true;
+    return words.every((w) => name.includes(` ${w} `));
+  });
+}
+
+/** Numbers that name a model: "iphone20", "s30", "rtx5090". A size or a budget is none. */
+function models(text: string) {
+  const words = normalizeQuery(parseQueryIntent(text).text || text).split(' ');
+  return words.flatMap((w, i) => {
+    const m = w.match(/^([a-z]*)(\d{1,4})$/);
+    if (!m || (!m[1] && MEASURE.test(`${w}${words[i + 1] || ''}`) && /^(?:gb|tb|mb|mah|kg|g|l|litre|liter|ml|inch|cm|mm|w|hz)$/.test(words[i + 1] || '')))
+      return [];
+    if (!m[1] && (!words[i - 1] || /\d/.test(words[i - 1]) || EMPTY.test(words[i - 1]))) return [];
+    return [{ letters: m[1], before: m[1] ? '' : words[i - 1], number: Number(m[2]) }];
+  });
+}
+
+/** Does the question name one exact model? Then everything that fits it is the same thing. */
+export const namesModel = (question: string) =>
+  models(question).length > 0 ||
+  (Boolean(detectBrand(question)) && contentWords(question).length >= 2);
+
+/** How far is a thing from the wish? 0 is the thing itself. */
+export function farness(
+  product: Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
+  offer: { paise: number; stock: boolean } | null,
+  question: string,
+): number {
+  const plan = buildNearestQuery(question);
+  const name = normalizeQuery(`${product.name} ${product.subtitle || ''}`);
+  const words = name.split(' ');
+  let far = 0;
+  const own = plan.specs.length ? productSpecs(product as Product) : [];
+  for (const asked of plan.specs) {
+    const same = own.filter((s) => s.unit === asked.unit && (!asked.role || !s.role || s.role === asked.role));
+    far += same.length ? Math.min(5, ...same.map((s) => specDistanceLog2(asked.value, s.value))) : 3;
+  }
+  for (const m of models(question)) {
+    const seen = words.flatMap((w, i) => {
+      const hit = m.letters
+        ? w.match(new RegExp(`^${m.letters}(\\d{1,4})$`))
+        : words[i - 1] === m.before
+          ? w.match(/^(\d{1,4})[a-z]?$/)
+          : null;
+      return hit ? [Number(hit[1])] : [];
+    });
+    far += seen.length
+      ? Math.min(3, ...seen.map((n) => (m.number > 100 ? Math.abs(Math.log2(n / m.number)) * 2 : Math.abs(n - m.number) * 0.25)))
+      : 3;
+  }
+  const wanted = contentWords(question);
+  if (wanted.length) {
+    const has = (w: string) => name.includes(w.replace(/(?<=[a-z]{3})s$/, ''));
+    far += (wanted.filter((w) => !has(w)).length / wanted.length) * 2;
+  }
+  if (plan.brand && detectBrand(`${product.brand} ${product.name}`) !== plan.brand) far += 1.5;
+  if (!offer) return far + 3;
+  if (plan.maxPaise != null && offer.paise > plan.maxPaise)
+    far += Math.max(0.5, Math.log2(offer.paise / plan.maxPaise));
+  return far + (offer.stock ? 0 : 2);
+}
+
+/** Nearest first. Things that are about equally near stand by price. */
+export function nearestFirst<T>(rows: { row: T; far: number; paise: number | null }[]): T[] {
+  return rows
+    .map((r) => ({ ...r, band: Math.round(r.far * 2) }))
+    .sort((a, b) => a.band - b.band || (a.paise ?? Infinity) - (b.paise ?? Infinity) || a.far - b.far)
+    .map((r) => r.row);
+}
+
+const inWords = (s: SpecQuantity) => {
+  const cut = (n: number) => String(Number(n.toFixed(1)));
+  switch (s.unit) {
+    case 'gb':
+      return s.value >= 1024 ? `${cut(s.value / 1024)} TB` : `${cut(s.value)} GB`;
+    case 'ml':
+      return s.value >= 1000 ? `${cut(s.value / 1000)} litres` : `${cut(s.value)} ml`;
+    case 'g':
+      return s.value >= 1000 ? `${cut(s.value / 1000)} kg` : `${cut(s.value)} g`;
+    case 'mah':
+      return `${cut(s.value)} mAh`;
+    case 'inch':
+      return `${cut(s.value)} inches`;
+    default:
+      return `${cut(s.value)} ${s.unit}`;
+  }
+};
+
+/** One true sentence above the nearest things. What the shops showed comes before what Gemini says. */
+export function nearNote(
+  question: string,
+  near: Near,
+  first: { product: Pick<Product, 'name' | 'brand' | 'subtitle'>; paise: number; store: string }[],
+): string {
+  const plan = buildNearestQuery(question);
+  if (plan.maxPaise != null && first.length) {
+    // The thing itself, whatever it costs.
+    const wish = question
+      .replace(/\b(?:under|below|within|upto|up to|less than|max)\b.*$/i, '')
+      .trim();
+    const itself = first
+      .map((r) => ({
+        ...r,
+        far: farness(r.product, { paise: r.paise, stock: true }, wish || question),
+      }))
+      .filter((r) => r.far < 0.75)
+      .sort((a, b) => a.paise - b.paise)[0];
+    if (itself && itself.paise > plan.maxPaise)
+      return `${wish} costs at least ${money(itself.paise)} right now, at ${itself.store}. That one is here, and the nearest inside ${money(plan.maxPaise)}.`;
+    if (!itself) return `Nothing under ${money(plan.maxPaise)} is exactly that. These come closest.`;
+  }
+  return near.note || `No shop shows exactly “${question}” right now. These come closest.`;
+}
+
+/** What is different about it, in a few words for its card. */
+export function difference(
+  product: Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
+  offer: { paise: number; stock: boolean } | null,
+  question: string,
+): string {
+  const plan = buildNearestQuery(question);
+  if (plan.maxPaise != null && offer && offer.paise > plan.maxPaise)
+    return `${money(offer.paise - plan.maxPaise)} above your budget`;
+  const own = plan.specs.length ? productSpecs(product as Product) : [];
+  for (const asked of plan.specs) {
+    const same = own
+      .filter((s) => s.unit === asked.unit && (!asked.role || !s.role || s.role === asked.role))
+      .sort((a, b) => specDistanceLog2(asked.value, a.value) - specDistanceLog2(asked.value, b.value))[0];
+    if (same && same.value !== asked.value)
+      return `${inWords(same)}${asked.role === 'ram' ? ' RAM' : ''} instead of ${inWords(asked)}`;
+  }
+  if (plan.brand && detectBrand(`${product.brand} ${product.name}`) !== plan.brand)
+    return `Not ${displayBrand(plan.brand)}, but close`;
+  return 'Close to what you asked for';
+}

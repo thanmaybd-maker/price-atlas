@@ -48,6 +48,7 @@ import {
 } from '../../../../../../packages/domain/visual-search';
 import { knownApiPath } from '../../../../../../packages/domain/routes';
 import { limited } from '../../../../../../packages/jobs/rate-limit';
+import { mayPay } from '../../../../../../packages/jobs/allowance';
 import { assistQuery } from '../../../../../../packages/providers/gemini';
 import { discoverWithGemini } from '../../../../../../packages/providers/gemini-discover';
 import {
@@ -220,7 +221,8 @@ async function handler(req: NextRequest) {
           .enum(['all', ...STORE_NAMES])
           .parse(req.nextUrl.searchParams.get('store') || 'all');
         const nearest = req.nextUrl.searchParams.get('nearest') === '1';
-        return json((await lookupStatus(query, scope, { nearest })) || { state: 'missing' });
+        const exact = req.nextUrl.searchParams.get('exact') === '1';
+        return json((await lookupStatus(query, scope, { nearest, exact })) || { state: 'missing' });
       }
       if (path[0] === 'health')
         return json({
@@ -650,6 +652,7 @@ async function handler(req: NextRequest) {
           store: z.enum(['all', ...STORE_NAMES]).default('all'),
           searchMore: z.boolean().default(false),
           nearest: z.boolean().default(false),
+          exact: z.boolean().default(false),
         })
         .parse(await req.json());
       const key = user?.id || clientIp(req.headers);
@@ -657,7 +660,10 @@ async function handler(req: NextRequest) {
       const result = await discoverProducts(body.query, body.store, {
         searchMore: Boolean(user) && body.searchMore,
         nearest: body.nearest,
+        exact: body.exact,
         ...(user ? {} : { maxPaidCredits: 0 }),
+        // A paid web search for the shops without a readable page has an allowance for the day.
+        pay: (credits) => mayPay(key, credits),
         beforeNetwork: async () => {
           // One hall shares one address, so a show day opens this door wider via env.
           if (await limited(`discovery-fetch:${key}`, setting('ATLAS_SEARCHES_PER_MINUTE', 5, 240)))

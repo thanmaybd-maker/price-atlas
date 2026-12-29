@@ -6,6 +6,7 @@
 // the ordinary search runs on the original text. Without GEMINI_API_KEY this module
 // reports "unavailable" and search behaves exactly as before.
 import { categoryLabels } from '../domain/categories';
+import type { Near } from '../domain/nearness';
 
 export type AssistResult = {
   provider: 'gemini';
@@ -14,6 +15,12 @@ export type AssistResult = {
   /** Present only when Gemini proposed a different, validated query. */
   refined?: string;
   category?: keyof typeof categoryLabels;
+  /** What to look for instead when nobody sells exactly this. Only words, never a price. */
+  near?: Near & { real: boolean };
+  /** What was probably meant when the words only sound right: "half wheels" is "Hot Wheels". */
+  guess?: string;
+  /** Short searches for things people look at next. */
+  also?: string[];
   /** Why no refinement is offered, when none is. */
   reason?:
     'unconfigured' | 'unchanged' | 'rejected' | 'timeout' | 'error' | 'limited' | 'not_applicable';
@@ -38,6 +45,8 @@ const CACHE_MAX = 500;
 const DAILY_CAP = () => Math.max(1, Number(process.env.GEMINI_DAILY_LIMIT) || 400);
 
 const cache = new Map<string, { at: number; value: AssistResult }>();
+/** The page and the search ask the same question at the same moment. One answer serves both. */
+const asking = new Map<string, Promise<AssistResult>>();
 let day = '';
 let used = 0;
 
@@ -122,6 +131,20 @@ function prompt(query: string) {
     'Never change, add or remove any number, model code, storage, size, pack count or ISBN.',
     'An amount in words becomes figures: "two thousand" -> "2000".',
     'Do not add words the shopper did not imply. If the query is already fine, return it unchanged.',
+    'Then help the shopper who asks for something nobody sells. "thing": what it is, one to three',
+    'words as Indian shops name it, without brand, size or price ("pen drive", "washing machine").',
+    '"real": false when no such product is on sale: a model that does not exist, a size or a mix of',
+    'figures nobody makes, a budget far below its price. Otherwise true.',
+    '"tries": one to three short shop searches for the nearest products that really are on sale in',
+    'India, the nearest first ("pen drive 10 TB" -> "2TB pen drive", "1TB pen drive"). No prices.',
+    '"note": when real is false, one plain sentence of at most 14 words that says what is not made',
+    'and what is the nearest. Otherwise an empty string.',
+    '"guess": many shoppers speak their search, and the words then only sound right. When the words',
+    'make little sense as a product but sound like one, give the search that was meant ("half',
+    'wheels" -> "Hot Wheels", "natties jacket" -> "90s jacket", "play station fife" ->',
+    '"PlayStation 5"). Otherwise an empty string.',
+    '"also": four to six short searches for what the same shopper may look at next: things that go',
+    'with it and well-known alternatives. One to three words each, no prices.',
     `Pick the best category from: ${categories}. Use "other" if unsure.`,
     `Query: ${JSON.stringify(query)}`,
   ].join('\n');
@@ -129,20 +152,52 @@ function prompt(query: string) {
 
 type Fetch = typeof fetch;
 
+/** Plain words and nothing else: no link, no markup, no price. */
+const plain = (value: unknown, most: number) => {
+  const text = typeof value === 'string' ? words(value) : '';
+  return text.length > 1 && text.length <= most && !/https?:|www\.|[<>{}₹$]/i.test(text)
+    ? text
+    : '';
+};
+const plainList = (value: unknown, most: number, count: number) =>
+  (Array.isArray(value) ? value : [])
+    .map((t) => plain(t, most))
+    .filter((t, i, list) => t && list.indexOf(t) === i)
+    .slice(0, count);
+
+/** The words for a nearest search, or nothing when they are not plain words. */
+export function acceptNear(raw: {
+  thing?: unknown;
+  real?: unknown;
+  tries?: unknown;
+  note?: unknown;
+}): AssistResult['near'] {
+  const thing = plain(raw.thing, 40).toLowerCase();
+  const tries = plainList(raw.tries, 80, 3);
+  if (!thing || !tries.length || typeof raw.real !== 'boolean') return undefined;
+  return { thing, tries, real: raw.real, note: raw.real ? '' : plain(raw.note, 140) };
+}
+
 async function callGemini(query: string, f: Fetch, withThinkingOff: boolean, model: string) {
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt(query) }] }],
     generationConfig: {
       temperature: 0,
-      maxOutputTokens: 512,
+      maxOutputTokens: 700,
       responseMimeType: 'application/json',
       responseSchema: {
         type: 'OBJECT',
         properties: {
           query: { type: 'STRING' },
           category: { type: 'STRING', enum: Object.keys(categoryLabels) },
+          thing: { type: 'STRING' },
+          real: { type: 'BOOLEAN' },
+          tries: { type: 'ARRAY', items: { type: 'STRING' } },
+          note: { type: 'STRING' },
+          guess: { type: 'STRING' },
+          also: { type: 'ARRAY', items: { type: 'STRING' } },
         },
-        required: ['query', 'category'],
+        required: ['query', 'category', 'thing', 'real', 'tries', 'note', 'guess', 'also'],
       },
       ...(withThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
@@ -162,7 +217,16 @@ async function callGemini(query: string, f: Fetch, withThinkingOff: boolean, mod
 }
 
 /** Ask Gemini for a corrected query. Never throws; every failure falls back to the original. */
-export async function assistQuery(raw: string, f: Fetch = fetch): Promise<AssistResult> {
+export function assistQuery(raw: string, f: Fetch = fetch): Promise<AssistResult> {
+  const key = words(raw).toLowerCase();
+  const open = asking.get(key);
+  if (open) return open;
+  const answer = askGemini(raw, f).finally(() => asking.delete(key));
+  asking.set(key, answer);
+  return answer;
+}
+
+async function askGemini(raw: string, f: Fetch): Promise<AssistResult> {
   const original = words(raw).slice(0, 2000);
   const base: AssistResult = { provider: 'gemini', available: geminiConfigured(), original };
   if (!base.available) return { ...base, reason: 'unconfigured' };
@@ -203,7 +267,7 @@ export async function assistQuery(raw: string, f: Fetch = fetch): Promise<Assist
       const part = out.json?.candidates?.[0]?.content?.parts?.find(
         (p: { text?: string }) => typeof p.text === 'string',
       )?.text;
-      let parsed: { query?: unknown; category?: unknown } = {};
+      let parsed: Record<string, unknown> = {};
       try {
         parsed = JSON.parse(part || '{}');
       } catch {
@@ -214,11 +278,20 @@ export async function assistQuery(raw: string, f: Fetch = fetch): Promise<Assist
           ? (parsed.category as keyof typeof categoryLabels)
           : undefined;
       const refined = acceptRewrite(original, parsed.query);
+      const near = acceptNear(parsed);
+      const heard = plain(parsed.guess, MAX_QUERY);
+      // Only offered, never put in place of what was typed, so it may differ in its numbers.
+      const guess =
+        heard && ![original, refined || ''].some((q) => fold(q) === fold(heard)) ? heard : undefined;
+      const also = plainList(parsed.also, 40, 6).filter((t) => fold(t) !== fold(original));
       value = refined
-        ? { ...base, refined, category }
+        ? { ...base, refined, category, near, guess, also }
         : {
             ...base,
             category,
+            near,
+            guess,
+            also,
             reason:
               typeof parsed.query === 'string' && fold(words(parsed.query)) === fold(original)
                 ? 'unchanged'
@@ -241,6 +314,7 @@ export async function assistQuery(raw: string, f: Fetch = fetch): Promise<Assist
 
 export function resetGeminiForTests() {
   cache.clear();
+  asking.clear();
   day = '';
   used = 0;
 }

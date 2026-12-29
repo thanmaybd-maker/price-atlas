@@ -66,6 +66,8 @@ export async function storeLinks(
   stores: Store[],
   ms = 6500,
   f: typeof fetch = fetch,
+  /** Asked right before a paid search. Without a yes every store gets its own free search. */
+  pay: () => Promise<boolean> = async () => false,
 ): Promise<SearchCandidate[]> {
   if (!stores.length) return [];
   const pick = (rows: { url?: string; title?: string }[]) => {
@@ -89,7 +91,7 @@ export async function storeLinks(
     searching < 6
       ? (await availableCredentials(process.env.FIRECRAWL_API_KEY, 'firecrawl').catch(() => []))[0]
       : undefined;
-  if (key) {
+  if (key && (await pay())) {
     searching++;
     try {
       await reserveSource(stores[0], { transport: 'firecrawl', apiKey: key, maxCredits: 10 });

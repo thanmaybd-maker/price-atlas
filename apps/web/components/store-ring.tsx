@@ -59,7 +59,7 @@ export function StoreRing({
         setTold((t) => [...t, one.store]);
         turnTo(asked.indexOf(one.store));
       } else if (next.length) setTold(sources.map((s) => s.store));
-      else if (busy) {
+      else if (busy && !(asked.length && told.length >= asked.length)) {
         const open = asked.findIndex((s, i) => i > 0 && !told.includes(s));
         if (open >= 0 && !told.length) setFront((f) => f + 1);
       } else if (!rest) {

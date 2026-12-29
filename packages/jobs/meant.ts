@@ -1,5 +1,5 @@
 // What a shopper meant to type. A question whose words are all known goes out as it is and waits
-// for nothing. Only an unknown word or a whole sentence is read by Gemini first, for at most two
+// for nothing. Only an unknown word or a whole sentence is read by Gemini first, for at most four
 // and a half seconds; without Gemini the nearest known word is taken.
 import { postgres } from '../database/postgres';
 import { editDistance } from '../domain/search';

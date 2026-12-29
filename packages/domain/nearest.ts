@@ -139,7 +139,7 @@ const BRAND_BY_LINE: [RegExp, string][] = [
   [/\b(?:airdopes|rockerz|nirvana)\b/i, 'boat'],
 ];
 
-const CATEGORY_NOUN: Partial<Record<Category, string>> = {
+export const CATEGORY_NOUN: Partial<Record<Category, string>> = {
   laptops: 'laptop',
   phones: 'phone',
   tablets: 'tablet',
@@ -199,7 +199,7 @@ const SPEC_FILLER = new Set([
   'latest',
 ]);
 
-const COLOR_WORDS = new Set([
+export const COLOR_WORDS = new Set([
   'black',
   'white',
   'blue',
@@ -345,7 +345,7 @@ export function extractSpecQuantities(text: string): SpecQuantity[] {
   return out;
 }
 
-function detectBrand(text: string): string | undefined {
+export function detectBrand(text: string): string | undefined {
   const tokens = normalizeQuery(text).split(' ').filter(Boolean);
   for (const t of tokens) {
     if (KNOWN_BRANDS.has(t)) return t;
@@ -360,7 +360,7 @@ function detectBrand(text: string): string | undefined {
   return undefined;
 }
 
-function displayBrand(brand: string) {
+export function displayBrand(brand: string) {
   if (brand.length <= 3) return brand.toUpperCase();
   if (brand === 'oneplus') return 'OnePlus';
   if (brand === 'iqoo') return 'iQOO';
@@ -661,7 +661,7 @@ function tokenMatchesHaystack(token: string, _haystack: string, words: string[])
   return false;
 }
 
-function productSpecs(
+export function productSpecs(
   product: Pick<Product, 'name' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
 ) {
   const mem = extractPhysicalMemory(product);
@@ -683,7 +683,7 @@ function productSpecs(
   return out;
 }
 
-function formatSpecSummary(specs: SpecQuantity[]): string {
+export function formatSpecSummary(specs: SpecQuantity[]): string {
   const ram = specs.find((s) => s.unit === 'gb' && s.role === 'ram');
   const storage = specs.find((s) => s.unit === 'gb' && s.role === 'storage');
   const fmtGb = (v: number) => (v >= 1024 && v % 1024 === 0 ? `${v / 1024} TB` : `${v} GB`);

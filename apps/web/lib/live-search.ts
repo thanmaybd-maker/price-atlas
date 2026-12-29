@@ -19,14 +19,29 @@ export type LiveAnswer = {
   candidates: SearchCandidate[];
   searchLinks: { store: Store; url: string }[];
   message?: string;
-  nearestQuery?: string;
+  /** The nearest real things, when (almost) nobody sells exactly what was typed. */
+  near?: {
+    busy?: boolean;
+    note: string;
+    words: string[];
+    ids: string[];
+    why: Record<string, string>;
+  };
+  nearProducts: Product[];
+  /** How the question was understood, when it was typed another way. */
+  meant?: string;
+  /** "Did you mean Hot Wheels?" and what the shops have for it. */
+  guess?: { words: string; ids: string[]; busy?: boolean };
+  guessProducts: Product[];
 };
-type Question = { query: string; store?: string; searchMore?: boolean; nearest?: boolean };
+type Question = { query: string; store?: string; searchMore?: boolean; exact?: boolean };
 
 const complete = (raw: Partial<LiveAnswer> | null): LiveAnswer => ({
   ...raw,
   products: raw?.products || [],
   over: raw?.over || [],
+  nearProducts: raw?.nearProducts || [],
+  guessProducts: raw?.guessProducts || [],
   offers: raw?.offers || [],
   sources: raw?.sources || [],
   asked: raw?.asked || [],
@@ -50,7 +65,7 @@ export async function liveSearch(
   onNews: (answer: LiveAnswer) => void = () => {},
 ): Promise<LiveAnswer> {
   const store = question.store || 'all';
-  const address = `/api/v1/discovery?q=${encodeURIComponent(question.query)}&store=${encodeURIComponent(store)}${question.nearest ? '&nearest=1' : ''}`;
+  const address = `/api/v1/discovery?q=${encodeURIComponent(question.query)}&store=${encodeURIComponent(store)}${question.exact ? '&exact=1' : ''}`;
   let last = '';
   /** Looks once. Only something new is told; a failed look is no reason to stop. */
   const look = async () => {
@@ -58,7 +73,7 @@ export async function liveSearch(
       const response = await fetch(address, { signal });
       if (!response.ok) return null;
       const answer = complete(await response.json());
-      const news = `${answer.asked.length}:${answer.products.length}:${answer.over.length}:${answer.sources.length}:${answer.place || 0}`;
+      const news = `${answer.asked.length}:${answer.products.length}:${answer.over.length}:${answer.sources.length}:${answer.place || 0}:${answer.near ? answer.near.ids.length + 1 : 0}:${answer.guess ? answer.guess.ids.length + 1 : 0}:${answer.meant || ''}`;
       if (answer.state === 'pending' && news !== last && !signal.aborted) {
         last = news;
         onNews(answer);

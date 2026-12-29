@@ -6,10 +6,10 @@ import { compareDimensions, extractProductDimensions, stripDimensionTokens } fro
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
 const SPARE =
-  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?)\b/gi;
+  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?(?:\s+controls?)?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?|trolle?ys?|carts?)\b/gi;
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
-  /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
+  /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?(?:\s+controls?)?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
 const JOINS = /\s(?:with|and|plus|includes?|including|comes)\s|[+&,|([{;:]|\s[-–—]\s/i;
 const stem = (word: string) => word.toLowerCase().replace(/(?:es|s)$/, '');
 
@@ -56,10 +56,21 @@ export function isExtraFor(title: string, question: string): boolean {
   // No sign of the thing itself in the name: "Dyson V12 Filter", "2 Pack Filter Replacement".
   if (kind === 'other' && (closes || !FEATURE.test(last))) return true;
   // The thing itself is named, and the name ends on what it is really about: "Office Chair Cushion".
-  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap)/i.test(last))) return false;
+  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap|remote)/i.test(last))) return false;
   const before = normalizeQuery(primary.slice(0, primary.length - last.length)).split(' ');
   return words.some((w) => before.slice(-3).some((b) => stem(b) === stem(w)));
 }
+
+/** Names that only devices carry. "Noise" or "Titan" could be a novel, so they are not here. */
+const DEVICE =
+  /\b(?:kindle|kobo|dji|gopro|insta360|nikon|canon|fujifilm|sony|samsung|galaxy|iphone|ipad|macbook|airpods|lenovo|thinkpad|dell|asus|acer|hp|msi|oneplus|xiaomi|redmi|realme|oppo|vivo|iqoo|jbl|bose|sennheiser|logitech|fitbit|garmin|dyson|philips|bosch|nintendo|playstation|ps5|xbox|raspberry\s?pi|nvidia|rtx|tp\s?-?link|netgear)\b/i;
+/** Is a device asked for? A model code such as "Z50" or "WH-1000XM5" says so too. */
+const asksForDevice = (question: string) =>
+  DEVICE.test(question) ||
+  question
+    .toLowerCase()
+    .split(/[\s/]+/)
+    .some((w) => /^(?=.*[a-z])(?=.*\d)[a-z\d-]{3,}$/.test(w) && !MEASURE.test(w));
 
 /**
  * A book about the camera is not the camera. A book is the answer when its own title is what was
@@ -77,6 +88,12 @@ export function isBookAbout(title: string, question: string): boolean {
   if (bare(own) === bare(asked)) return false;
   return !bare(own).startsWith(`${bare(asked)} `);
 }
+
+/** For a device every book is one about it, also the book that carries nothing but its name. */
+export const isWrongBook = (title: string, question: string) =>
+  isBookAbout(title, question) ||
+  (asksForDevice(question) &&
+    !/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question));
 
 /** Kinds whose names often leave the word out: "REDMI Note 14 5G", "HP 15s Core i5". */
 const UNSAID = new Set<string>(['phones', 'laptops', 'tablets', 'wearables', 'computers', 'monitors', 'books']);
@@ -100,6 +117,7 @@ export function namesItself(title: string, question: string): boolean {
     .split(' ')
     .filter((w) => /^[a-z]{3,}$/.test(w) && !VAGUE.test(w));
   if (!words.length || /\d/.test(asked)) return true;
+  const whole = normalizeQuery(title).replace(/ /g, '');
   return title
     .split(/\b(?:for|with|compatible|featuring)\b/i)[0]
     .split(/[,(|:;[\]/•]|\s[-–—]\s/)
@@ -107,8 +125,11 @@ export function namesItself(title: string, question: string): boolean {
     .some((part) => {
       const own = normalizeQuery(part).split(' ').filter(Boolean);
       while (own.length > 1 && AFTER.test(own[own.length - 1])) own.pop();
-      const end = own.slice(-2).join('').replace(/(?<=[a-z]{3})s$/, '');
-      return words.some((w) => end.endsWith(w.replace(/(?<=[a-z]{3})s$/, '')));
+      const one = (w: string) => w.replace(/(?<=[a-z]{3})s$/, '');
+      const end = one(own.slice(-2).join(''));
+      const head = one(words[words.length - 1]);
+      // "Ball Pen" ends on a word of "pen drive", but the drive itself is nowhere in it.
+      return end.endsWith(head) || (whole.includes(head) && words.some((w) => end.endsWith(one(w))));
     });
 }
 

@@ -19,7 +19,7 @@ import {
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { discoveryConflict, isExtraFor, anotherModel, isBookAbout, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
+import { discoveryConflict, isExtraFor, anotherModel, isWrongBook, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
 import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
@@ -27,6 +27,15 @@ import {
   nearestConflict,
   scoreNearestCandidate,
 } from '../domain/nearest';
+import {
+  difference,
+  farness,
+  isKind,
+  namesModel,
+  nearByRules,
+  nearestFirst,
+  nearNote,
+} from '../domain/nearness';
 import { applyIntent, parseQueryIntent, shopWords } from '../domain/query-intent';
 import { meantWords } from './meant';
 import { interpretQuery } from '../domain/query-interpreter';
@@ -40,6 +49,7 @@ import {
   scrapeSearchHtml,
   type ScrapedProduct,
 } from '../providers/scraper';
+import { assistQuery, geminiConfigured } from '../providers/gemini';
 import { bingProducts, duckDuckGoProducts, type SearchCandidate } from '../providers/search';
 import { readsOwnPage } from '../providers/store-cards';
 import { cachedAgentResearch } from './agent-research-cache';
@@ -79,10 +89,29 @@ export type LookupData = {
   searchLinks?: { store: Store; url: string }[];
   nearest?: boolean;
   nearestQuery?: string;
+  /** The nearest real things, when (almost) nobody sells exactly this. */
+  near?: {
+    busy?: boolean;
+    note: string;
+    /** What the shops were asked instead. */
+    words: string[];
+    ids: string[];
+    /** What is different about each one. */
+    why: Record<string, string>;
+  };
+  /** "Did you mean Hot Wheels?" with what the shops have for it. Offered, never forced. */
+  guess?: { words: string; ids: string[]; busy?: boolean };
 };
+/** May this question cost so many credits of a paid service? */
+export type Pay = (credits: number) => Promise<boolean>;
 type Found = Map<string, { product: Product; offers: Offer[] }>;
 
-export function lookupIdentity(value: string, store: Store | 'all' = 'all', nearest = false) {
+export function lookupIdentity(
+  value: string,
+  store: Store | 'all' = 'all',
+  nearest = false,
+  exact = false,
+) {
   const q = value.trim();
   if (q.length < 2 || q.length > 2000 || (!/^https?:\/\//i.test(q) && q.length > 160))
     throw new ScrapeError(
@@ -111,7 +140,7 @@ export function lookupIdentity(value: string, store: Store | 'all' = 'all', near
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v9:${nearest && !url ? `nearest:${store}` : url ? 'url' : store}:${keyTarget}`,
+        `retailers-v11:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
@@ -134,12 +163,16 @@ async function load(ids: string[]): Promise<Found> {
 function view(state: string, data: LookupData, found: Found, store: string | undefined) {
   const items = (data.productIds || []).flatMap((id) => found.get(id) || []);
   const over = (data.overIds || []).flatMap((id) => found.get(id) || []);
+  const near = (data.near?.ids || []).flatMap((id) => found.get(id) || []);
+  const guess = (data.guess?.ids || []).flatMap((id) => found.get(id) || []);
   return {
     ...data,
     state,
     products: items.map((x) => x.product),
     over: over.map((x) => x.product),
-    offers: [...items, ...over]
+    nearProducts: near.map((x) => x.product),
+    guessProducts: guess.map((x) => x.product),
+    offers: [...new Set([...items, ...over, ...near, ...guess])]
       .flatMap((x) => x.offers)
       .filter((o) => !store || o.store === store),
   };
@@ -148,9 +181,9 @@ function view(state: string, data: LookupData, found: Found, store: string | und
 export async function lookupStatus(
   value: string,
   store: Store | 'all' = 'all',
-  options: { nearest?: boolean } = {},
+  options: { nearest?: boolean; exact?: boolean } = {},
 ) {
-  const { key } = lookupIdentity(value, store, Boolean(options.nearest));
+  const { key } = lookupIdentity(value, store, Boolean(options.nearest), options.exact);
   const requested = store === 'all' ? parseQueryIntent(value).store : store;
   const now = running.get(key);
   if (now) return { ...view('pending', now.data, now.found, requested), cached: false };
@@ -164,7 +197,14 @@ export async function lookupStatus(
   const data = row.data as LookupData;
   const found =
     row.state === 'complete'
-      ? await load([...(data.productIds || []), ...(data.overIds || [])])
+      ? await load([
+          ...new Set([
+            ...(data.productIds || []),
+            ...(data.overIds || []),
+            ...(data.near?.ids || []),
+            ...(data.guess?.ids || []),
+          ]),
+        ])
       : new Map();
   return { ...view(row.state, data, found, requested), cached: true };
 }
@@ -298,7 +338,7 @@ export function planLookup(q: string, scope: Store | 'all' = 'all', nearest = fa
         ? 'yes'
         : 'no';
     const book = /^97[89]/.test(card.attributes.ISBN || '');
-    if (book ? isBookAbout(product.name, q) : isExtraFor(product.name, q)) return 'extra';
+    if (book ? isWrongBook(product.name, q) : isExtraFor(product.name, q)) return 'extra';
     if (applyIntent([product], [offer], intent, matchesQuery, among).length) return 'yes';
     const { maxPaise, ...open } = intent;
     if (
@@ -326,7 +366,16 @@ export function planLookup(q: string, scope: Store | 'all' = 'all', nearest = fa
       matchesQuery({ name: title, brand: '', subtitle: '' }, phrase)
     );
   };
-  return { nearestPlan, intent, store, phrase, category, judge, fits };
+  return {
+    nearestPlan,
+    intent,
+    store,
+    phrase,
+    category,
+    judge,
+    fits,
+    impossible: Boolean(closest.impossibleSpec),
+  };
 }
 type Plan = ReturnType<typeof planLookup>;
 
@@ -352,7 +401,7 @@ async function savedMatches(q: string, plan: Plan) {
     .filter(
       (p) =>
         nearestPlan ||
-        !(p.category === 'books' ? isBookAbout(p.name, q) : isExtraFor(p.name, q)),
+        !(p.category === 'books' ? isWrongBook(p.name, q) : isExtraFor(p.name, q)),
     )
     .slice(0, 40)
     .map((p) => p.id);
@@ -374,9 +423,18 @@ async function askStores(
   plan: Plan,
   data: LookupData,
   found: Found,
-  options: { beforeNetwork?: () => Promise<void>; signal?: AbortSignal },
+  options: {
+    beforeNetwork?: () => Promise<void>;
+    pay?: Pay;
+    signal?: AbortSignal;
+    /** Our own limit is reached: only what is saved, no shop is asked. */
+    refused?: unknown;
+    /** The second round: only shops whose page can be read, and not for long. */
+    second?: boolean;
+  },
 ) {
   const place = new Map<string, number>();
+  const spots = new Map<string, { later: number; first: number; at: number }>();
   /** The thing itself before its sister model, what can be bought before what is sold out. */
   const show = (ids: string[], first: number) => {
     ids.forEach((id, i) => {
@@ -387,12 +445,53 @@ async function askStores(
         (one && isImageOf(one.product.name, q) ? 60 : 0) +
         (one && isKit(one.product.name, q) ? 20 : 0) +
         (one && !one.offers.some((o) => o.stock) ? 500 : 0);
+      const seen = spots.get(id);
+      if (!seen || first + i < seen.first + seen.at) spots.set(id, { later, first, at: i });
       place.set(id, Math.min(place.get(id) ?? Infinity, first + i + later));
     });
     data.productIds = [...place.keys()].sort((a, b) => place.get(a)! - place.get(b)!);
   };
+  /**
+   * The last word, when every shop has answered: what is equally right stands by price. For an
+   * exact model that is everything in one group; for "guitar" what the shops themselves put in
+   * front stays in front. A price far below all the others is doubtful and waits behind them.
+   */
+  const cheapestFirst = () => {
+    const exact = namesModel(q);
+    const lowest = (id: string) => {
+      const prices = (found.get(id)?.offers || []).filter((o) => o.stock).map((o) => o.itemPrice);
+      return prices.length ? Math.min(...prices) : null;
+    };
+    const rows = [...spots].map(([id, s]) => ({
+      id,
+      group: [s.later, s.first, exact ? 0 : s.at < 3 ? 0 : s.at < 8 ? 1 : 2],
+      paise: lowest(id),
+    }));
+    const middle = new Map<string, number>();
+    for (const r of rows) {
+      const key = r.group.join();
+      if (middle.has(key)) continue;
+      const all = rows
+        .filter((o) => o.group.join() === key && o.paise)
+        .map((o) => o.paise!)
+        .sort((a, b) => a - b);
+      middle.set(key, all.length >= 4 ? all[Math.floor(all.length / 2)] : 0);
+    }
+    const odd = (r: (typeof rows)[number]) =>
+      Number(r.paise == null || r.paise < middle.get(r.group.join())! * 0.35);
+    data.productIds = rows
+      .sort(
+        (a, b) =>
+          a.group[0] - b.group[0] ||
+          a.group[1] - b.group[1] ||
+          a.group[2] - b.group[2] ||
+          odd(a) - odd(b) ||
+          (a.paise ?? Infinity) - (b.paise ?? Infinity),
+      )
+      .map((r) => r.id);
+  };
   const leads = await cachedAgentResearch(plan.nearestPlan ? plan.phrase : q).catch(() => null);
-  const stores: Store[] =
+  const wide: Store[] =
     plan.store !== 'all'
       ? [plan.store]
       : plan.intent.stores?.length
@@ -403,6 +502,8 @@ async function askStores(
               ...(leads?.candidates.map((c) => c.store) || []),
             ]),
           ];
+  const stores =
+    options.second && plan.store === 'all' ? wide.filter((s) => readsOwnPage(s)).slice(0, 7) : wide;
   data.asked = stores;
   data.searchLinks = stores.map((store) => ({ store, url: retailerSearchUrl(store, plan.phrase) }));
   // What is already known is on the page before the first store answers.
@@ -421,6 +522,7 @@ async function askStores(
   let turn = false;
   try {
     if (options.signal?.aborted) return everyone('aborted');
+    if (options.refused) return everyone('busy');
     try {
       await options.beforeNetwork?.();
     } catch (error) {
@@ -429,7 +531,7 @@ async function askStores(
     }
     turn = await takeTurn((n) => (data.place = n || undefined));
     if (!turn) return everyone('busy');
-    const deadline = Date.now() + 14_000;
+    const deadline = Date.now() + (options.second ? 8_000 : 14_000);
     const listed = (store: Store) => leads?.candidates.filter((c) => c.store === store) || [];
     // One step for all search pages; a store with a known listing may never need its page.
     const room = await reserveStores(stores.filter((s) => readsOwnPage(s) && !listed(s).length));
@@ -455,7 +557,13 @@ async function askStores(
       web: async (store, question, ms) => {
         // One web search covers all stores without a readable page; a store that failed gets its own.
         if (closed.includes(store))
-          return (await (shared ||= storeLinks(question, closed, ms))).filter(
+          return (await (shared ||= storeLinks(
+              question,
+              closed,
+              ms,
+              fetch,
+              async () => (await options.pay?.(2)) || false,
+            ))).filter(
             (link) => link.store === store,
           );
         const free = await within(duckDuckGoProducts(question, store), ms / 2).catch(() => []);
@@ -534,7 +642,134 @@ async function askStores(
   } finally {
     if (turn) giveTurn();
     await known;
+    cheapestFirst();
   }
+}
+
+/**
+ * With fewer right things than this, the nearest ones are looked up as well. One exact model that
+ * is found is enough; for "guitar" a single one would be a poor shelf.
+ */
+const enough = (q: string) => (namesModel(q) ? 1 : 3);
+
+/** The things on the page that are what was asked for and can be bought. */
+function rightOnes(q: string, data: LookupData, found: Found) {
+  return data.productIds.filter((id) => {
+    const one = found.get(id);
+    const name = one?.product.name || '';
+    return (
+      one &&
+      one.offers.some((o) => o.stock) &&
+      !(one.product.category === 'books' ? isWrongBook(name, q) : isExtraFor(name, q)) &&
+      !anotherModel(name, q) &&
+      !isImageOf(name, q) &&
+      namesItself(name, q)
+    );
+  });
+}
+
+/** The words only sound right: the shops are asked for what was probably meant, too. */
+async function askGuess(
+  words: string,
+  scope: Store | 'all',
+  data: LookupData,
+  found: Found,
+  options: { signal?: AbortSignal },
+) {
+  data.guess = { words, ids: [], busy: true };
+  const part: LookupData = { productIds: [], candidates: [], sources: [] };
+  await askStores(words, planLookup(words, scope), part, found, { ...options, second: true }).catch(
+    (error) => lost('guess', error),
+  );
+  const ids = rightOnes(words, part, found);
+  data.guess = { words, ids: (ids.length ? ids : part.productIds).slice(0, 12) };
+}
+
+/**
+ * Nobody sells a pen drive of 10 TB. The shops are asked for what comes closest, and the answers
+ * stand by how far they are from the wish. Gemini may say what to ask for; what is shown and what
+ * it costs always comes from the shops.
+ */
+async function askNearest(
+  q: string,
+  scope: Store | 'all',
+  data: LookupData,
+  found: Found,
+  options: { refused?: unknown; signal?: AbortSignal },
+) {
+  const rules = nearByRules(q);
+  const wise =
+    geminiConfigured() && !options.refused
+      ? (await within(assistQuery(q), 5000).catch(() => null))?.near
+      : undefined;
+  const near = { ...rules, ...(wise || {}) };
+  const budget = parseQueryIntent(q).maxPaise;
+  const tries = [...new Set([...near.tries, ...rules.tries].map((t) => t.trim()))].slice(0, 2);
+  data.near = { busy: true, note: '', words: tries, ids: [], why: {} };
+  const kind = (name: string) => isKind(name, near.thing) || isKind(name, rules.thing);
+  const rounds = [
+    { words: tries[0], max: undefined as number | undefined },
+    // Something inside the budget is asked for with the plain thing, whatever brand it is.
+    ...(budget != null
+      ? [{ words: near.thing, max: budget as number | undefined }]
+      : tries[1]
+        ? [{ words: tries[1], max: undefined }]
+        : []),
+  ];
+  const answers = await Promise.all(
+    rounds.map(async ({ words, max }) => {
+      const part: LookupData = { productIds: [], candidates: [], sources: [] };
+      const plan = planLookup(words, scope);
+      await askStores(
+        words,
+        {
+          ...plan,
+          intent: { ...plan.intent, maxPaise: max },
+          judge: (card) => {
+            const product = cardProduct(card);
+            return cardOffer(card, product.id, 'look') && kind(product.name) ? 'yes' : 'no';
+          },
+          fits: () => false,
+        },
+        part,
+        found,
+        { ...options, second: true },
+      ).catch((error) => lost('nearest', error));
+      return part.productIds;
+    }),
+  );
+  const right = new Set(rightOnes(q, data, found));
+  const rows = [...new Set([...data.productIds, ...(data.overIds || []), ...answers.flat()])]
+    .filter((id) => !right.has(id))
+    .flatMap((id) => {
+      const one = found.get(id);
+      if (!one || !kind(one.product.name) || isExtraFor(one.product.name, q)) return [];
+      const offer = one.offers
+        .filter((o) => scope === 'all' || o.store === scope)
+        .sort((a, b) => Number(b.stock) - Number(a.stock) || a.itemPrice - b.itemPrice)[0];
+      if (!offer) return [];
+      const price = { paise: offer.itemPrice, stock: offer.stock };
+      return [
+        {
+          row: { id, product: one.product, store: offer.store, price },
+          far: farness(one.product, price, q),
+          paise: offer.itemPrice,
+        },
+      ];
+    });
+  const best = nearestFirst(rows).slice(0, 16);
+  data.near = best.length
+    ? {
+        note: nearNote(
+          q,
+          near,
+          best.map((b) => ({ product: b.product, paise: b.price.paise, store: b.store })),
+        ),
+        words: rounds.map((r) => r.words),
+        ids: best.map((b) => b.id),
+        why: Object.fromEntries(best.map((b) => [b.id, difference(b.product, b.price, q)])),
+      }
+    : undefined;
 }
 
 /** A pasted product address: read that one page, with the paid way as a last resort. */
@@ -587,7 +822,7 @@ function closingWords(data: LookupData, plan: Plan | null) {
       : stopped('rate_limited', 'busy')
         ? 'The stores are busy. Please try again in a minute, or open a store link below.'
         : `No closest verified listings were returned for “${plan.nearestPlan.query}” right now. Try the store links below or paste a direct product URL.`;
-  if (found || data.message) return data.message;
+  if (found || data.near?.ids.length || data.guess?.ids.length || data.message) return data.message;
   // Not one shop said a word: that is the connection, not the product.
   if (data.sources.length > 2 && data.sources.every((x) => ['unavailable', 'timeout'].includes(x.status)))
     return 'No shop could be reached just now. Check the internet connection and search again.';
@@ -602,13 +837,16 @@ export async function discoverProducts(
   options: {
     searchMore?: boolean;
     nearest?: boolean;
+    /** The visitor wants exactly the words that were typed. */
+    exact?: boolean;
     maxPaidCredits?: number;
     beforeNetwork?: () => Promise<void>;
+    pay?: Pay;
     signal?: AbortSignal;
   } = {},
 ) {
   const nearest = Boolean(options.nearest);
-  const { q, url, key } = lookupIdentity(value, scope, nearest);
+  const { q, url, key } = lookupIdentity(value, scope, nearest, options.exact);
   let plan = url ? null : planLookup(q, scope, nearest);
   const claimed = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`search:${key}`]);
@@ -628,7 +866,7 @@ export async function discoverProducts(
     );
     return true;
   });
-  if (!claimed) return lookupStatus(q, scope, { nearest });
+  if (!claimed) return lookupStatus(q, scope, { nearest, exact: options.exact });
   const data: LookupData = {
     productIds: [],
     candidates: [],
@@ -654,20 +892,63 @@ export async function discoverProducts(
             ? [plan.store]
             : storesToAsk(plan?.category || 'other');
         data.asked = busyStores;
-        for (const s of busyStores)
-          data.sources.push({ store: s, method: 'deferred', status: 'busy' });
+        if (url)
+          for (const s of busyStores)
+            data.sources.push({ store: s, method: 'deferred', status: 'busy' });
+        // Nobody stands before an empty page: what is saved is shown, no shop is asked.
+        else await askStores(q, plan!, data, found, { refused: error });
         return { ...view('complete', data, found, scope === 'all' ? undefined : scope), cached: false };
       }
     }
     const innerOptions = { ...options, beforeNetwork: undefined };
     if (url) await readLink(url, data, innerOptions);
     else {
-      const words = nearest ? q : await meantWords(q);
+      const words = nearest || options.exact ? q : await meantWords(q);
       if (words !== q) {
         plan = planLookup(words, scope);
         data.meant = words;
       }
-      await askStores(words, plan!, data, found, innerOptions);
+      const round = askStores(words, plan!, data, found, innerOptions);
+      if (nearest) await round;
+      else {
+        // Our own rules know at once that such a thing is not made; Gemini knows it a moment later.
+        const hopeless = plan!.impossible;
+        const verdict =
+          hopeless || !geminiConfigured()
+            ? Promise.resolve(hopeless)
+            : assistQuery(q).then(
+                (a) => a.near?.real === false,
+                () => false,
+              );
+        const heard = geminiConfigured() && !options.exact
+          ? within(assistQuery(q), 9000).then(
+              (a) => a.guess,
+              () => undefined,
+            )
+          : Promise.resolve(undefined);
+        const guessed = heard.then((guess) =>
+          guess && normalizeQuery(guess) !== normalizeQuery(words)
+            ? askGuess(guess, plan!.store, data, found, { signal: options.signal })
+            : undefined,
+        );
+        const second = (async () => {
+          const early = await Promise.race([verdict, round.then(() => false)]);
+          if (!early) {
+            await round;
+            if (rightOnes(words, data, found).length >= enough(words)) return;
+          }
+          // Words that were only misheard have no nearest thing of their own.
+          if (await heard) return;
+          await askNearest(words, plan!.store, data, found, { signal: options.signal });
+        })();
+        await Promise.all([
+          round,
+          second.catch((error) => lost('nearest', error)),
+          guessed.catch((error) => lost('guess', error)),
+        ]);
+        // What the shops really sell counts more than what Gemini believes.
+        if (rightOnes(words, data, found).length >= enough(words)) delete data.near;
+      }
     }
     delete data.place;
     data.message = closingWords(data, plan);
@@ -697,5 +978,5 @@ export async function discoverProducts(
     await syncProductSearchIndex(data.productIds).catch(() => {});
     invalidateSearchCache();
   }
-  return { ...(await lookupStatus(q, scope, { nearest })), cached: false };
+  return { ...(await lookupStatus(q, scope, { nearest, exact: options.exact })), cached: false };
 }
