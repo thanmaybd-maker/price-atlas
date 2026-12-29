@@ -146,7 +146,8 @@ export type LandedCost = {
 };
 
 export function landedCost(offer: Offer, category: Category): LandedCost {
-  const item = offer.itemPrice;
+  // Same item amount the alert engine ranks: a separate, unconditional reduction counts once.
+  const item = offer.itemPrice - (offer.discount || 0);
   const rate = gstRate(category, item);
   const gst = Math.round((item * rate) / (100 + rate) / 100) * 100; // whole rupees
   let delivery: number | null;

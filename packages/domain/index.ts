@@ -111,9 +111,45 @@ export function total(o: Offer, basis: 'delivered' | 'item' = 'delivered'): numb
   if (basis === 'delivered' && o.shipping === null) return null;
   return o.itemPrice + (basis === 'delivered' ? (o.shipping ?? 0) + o.charges : 0) - o.discount;
 }
+const DOUBT_RATIO = 0.5;
+const DOUBT_WINDOW_MS = 14 * 86_400_000;
+/**
+ * Offers priced below half of what every other store asked for the same product at about the
+ * same time. A wrong match or a misread page is likelier than a bargain, so they stay visible
+ * as "being checked" and never win, count as a saving or fire an alert.
+ */
+export function doubtfulOffers(offers: Offer[]): Set<string> {
+  const out = new Set<string>();
+  const byProduct = new Map<string, Offer[]>();
+  for (const o of offers) {
+    if (!o.stock || !o.accepted || o.condition !== 'new' || o.currency !== 'INR') continue;
+    if (!(o.itemPrice > 0) || retailers[o.store]?.international) continue;
+    const list = byProduct.get(o.productId);
+    if (list) list.push(o);
+    else byProduct.set(o.productId, [o]);
+  }
+  const price = (o: Offer) => o.itemPrice - (o.discount || 0);
+  for (const list of byProduct.values()) {
+    if (!list.some((o) => o.store !== list[0].store)) continue;
+    for (const o of list) {
+      const nearest = new Map<string, { gap: number; paise: number }>();
+      for (const other of list) {
+        const gap = Math.abs(other.observedAt - o.observedAt);
+        if (other.store === o.store || gap > DOUBT_WINDOW_MS) continue;
+        const held = nearest.get(other.store);
+        if (!held || gap < held.gap) nearest.set(other.store, { gap, paise: price(other) });
+      }
+      if (!nearest.size) continue;
+      const lowestElsewhere = Math.min(...[...nearest.values()].map((n) => n.paise));
+      if (price(o) < lowestElsewhere * DOUBT_RATIO) out.add(o.id);
+    }
+  }
+  return out;
+}
 export function rank(offers: Offer[], now = Date.now(), basis: 'delivered' | 'item' = 'delivered') {
+  const doubtful = doubtfulOffers(offers);
   const list = offers
-    .filter((o) => eligible(o, now) && total(o, basis) !== null)
+    .filter((o) => !doubtful.has(o.id) && eligible(o, now) && total(o, basis) !== null)
     .sort((a, b) => total(a, basis)! - total(b, basis)!);
   const lowest = list.length ? total(list[0], basis) : null;
   return {
@@ -152,9 +188,12 @@ export function shownOffers(offers: Offer[]) {
 }
 /** Offers that may trigger an alert for a store choice ('all' or one store). */
 export function alertableOffers(offers: Offer[], store: string) {
+  // Judged against every store before narrowing to the watched one.
+  const doubtful = doubtfulOffers(offers);
   return offers.filter(
     (o) =>
       o.alertsAllowed &&
+      !doubtful.has(o.id) &&
       !retailers[o.store]?.international &&
       (store === 'all' || o.store === store),
   );

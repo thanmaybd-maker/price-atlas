@@ -13,6 +13,8 @@ export function unitPrice(
   attributes: Record<string, string>,
   paise: number | null | undefined,
   category: Category,
+  /** Force one scale so items compared side by side share a denominator (40 ml vs 50 ml). */
+  sharedStep?: 10 | 100,
 ): { paise: number; per: string } | null {
   if (paise == null || paise <= 0 || !BY_QUANTITY.includes(category)) return null;
   const signature = variantSignature(title, attributes);
@@ -28,6 +30,6 @@ export function unitPrice(
   const amount =
     Number(match[1]) * (signature.packCount && signature.packCount > 1 ? signature.packCount : 1);
   if (!(amount > 0)) return null;
-  const step = amount < 50 ? 10 : 100;
+  const step = sharedStep ?? (amount < 50 ? 10 : 100);
   return { paise: Math.round((paise / amount) * step), per: `${step} ${match[2]}` };
 }

@@ -7,7 +7,7 @@ import type { Offer, Product } from './index';
 import { knownPrice, type KnownPrice, type QueryIntent } from './query-intent';
 import { priceInsight, type PriceInsight } from './price-insight';
 import { normalizeQuery } from './search';
-import { shownOffers, total } from './index';
+import { doubtfulOffers, money, shownOffers, total } from './index';
 import { extractPhysicalMemory } from './specs';
 import { hasPositiveCategoryEvidence } from '../matching/index';
 
@@ -144,8 +144,8 @@ export function buyNowOrWait(
   if (insight.raisedBeforeDrop) {
     return {
       action: 'wait',
-      label: 'Fake-sale warning',
-      reason: `Price rose ${insight.raisedBeforeDrop.risePercent}% above usual before this drop.`,
+      label: 'Back at an earlier price',
+      reason: `It rose ${insight.raisedBeforeDrop.risePercent}% to ${money(insight.raisedBeforeDrop.peak)} and came back to its usual ${money(insight.raisedBeforeDrop.usual)}. We cannot see why.`,
     };
   }
   if (insight.verdict === 'good') {
@@ -273,7 +273,10 @@ export function rankSearchResults(
 
   const enriched: RankedResultItem[] = rows.map(({ p, price }) => {
     const productOffers = context.offersByProduct.get(p.id) || [];
-    const activeOffers = shownOffers(productOffers).filter((o) => o.stock && o.validUntil > now);
+    const doubtful = doubtfulOffers(productOffers);
+    const activeOffers = shownOffers(productOffers).filter(
+      (o) => o.stock && o.validUntil > now && !doubtful.has(o.id),
+    );
     const storeCount = new Set(activeOffers.map((o) => o.store)).size;
 
     const cheapestDelivered =
@@ -364,7 +367,7 @@ export function rankSearchResults(
     if (insight) {
       if (insight.raisedBeforeDrop) {
         score -= 18;
-        reasons.push(`Price spiked ${insight.raisedBeforeDrop.risePercent}% before recent drop`);
+        reasons.push(`Rose ${insight.raisedBeforeDrop.risePercent}% and came back`);
       } else if (insight.verdict === 'good') {
         score += 14;
         reasons.push(`At/near ${insight.days}-day low`);
@@ -382,7 +385,7 @@ export function rankSearchResults(
       if (spread >= 10000) {
         reasons.push(`Save ${rupeeStr(spread)} across ${storeCount} stores`);
       } else {
-        reasons.push(`Verified on ${storeCount} stores`);
+        reasons.push(`Priced at ${storeCount} stores`);
       }
     }
 
@@ -497,7 +500,7 @@ export function selectTopPicks(ranked: RankedResultItem[]): TopPick[] {
     if (lowestPrice && lowestPrice.p.id !== bestOverall?.p.id) {
       picks.push({
         slot: 'lowest-price',
-        label: 'Lowest Verified Price',
+        label: 'Lowest Price Found',
         product: lowestPrice.p,
         price: lowestPrice.price,
         reason: `Cheapest ${lowestPrice.price.fresh ? 'checked' : 'recorded'} offer at ${rupeeStr(lowestPrice.price.paise)} on ${lowestPrice.price.store}`,
@@ -536,7 +539,7 @@ export function selectTopPicks(ranked: RankedResultItem[]): TopPick[] {
   return picks;
 }
 
-/** Find lower-priced verified equivalents in the same category meeting key memory/spec requirements. */
+/** Lower current prices in the same category with at least the target's RAM and storage. */
 export function findCheaperEquivalents(
   target: Product,
   targetPaise: number,
@@ -563,7 +566,7 @@ export function findCheaperEquivalents(
     if (p.id === target.id) continue;
     if (!hasPositiveCategoryEvidence(p, target.category)) continue;
     const price = knownPrice(p.id, offersByProduct.get(p.id) || [], 'all', now, false);
-    if (!price || !price.inStock || price.paise >= targetPaise) continue;
+    if (!price || !price.inStock || !price.fresh || price.paise >= targetPaise) continue;
     const mem = extractPhysicalMemory(p);
     if (reqMem.ramGB && (!mem.ramGB || mem.ramGB < reqMem.ramGB)) continue;
     if (reqMem.storageGB && (!mem.storageGB || mem.storageGB < reqMem.storageGB)) continue;

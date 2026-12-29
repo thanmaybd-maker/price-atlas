@@ -1,5 +1,5 @@
-// Compatibility Checker (Feature #18): matches verified compatible accessories
-// to a primary product using model names, form factors, ports, and dimensions.
+// Accessories for a product. "Confirmed" needs the listing's own words or measurements to name
+// this exact model; everything else is only plausible and says what to check.
 import type { Product } from './index';
 import { compareDimensions, extractProductDimensions } from './dimensions';
 import { normalizeQuery } from './search';
@@ -7,24 +7,48 @@ import { normalizeQuery } from './search';
 export type CompatibilityMatch = {
   product: Product;
   score: number;
+  /** confirmed = the listing supports it in words or measurements; check = plausible only. */
+  status: 'confirmed' | 'check';
   reason: string;
 };
 
-function modelHints(p: Product): string[] {
-  const hints: string[] = [];
+// "Pixel 9", "Pixel 9 Pro", "Pixel 9 Pro XL" and "Pixel 9a" are four different phones.
+const SUFFIX = String.raw`(?:pro\s*max|pro\s*xl|pro\s*fold|pro\s*plus|pro\s*\+|pro|plus|max|mini|ultra|fe|xl|lite|neo|ce|[aetrs])`;
+const MODEL_RE = new RegExp(
+  String.raw`\b(iphone|pixel|galaxy\s+(?:tab\s+)?[a-z]|oneplus(?:\s+nord)?|redmi(?:\s+note)?|realme|moto\s+[a-z]|nothing\s+phone|macbook\s+(?:air|pro)|ipad(?:\s+(?:air|pro|mini))?)\s*(\d{1,3})\s*(${SUFFIX}(?:\s+${SUFFIX})?)?(?![a-z0-9])`,
+  'g',
+);
+/** "iPhone 15 / 15 Pro / 15 Plus": later entries inherit the family. */
+const SIBLING_RE = new RegExp(
+  String.raw`^\s*(?:\/|,|&|\+|\||and|or)\s*(\d{1,3})\s*(${SUFFIX}(?:\s+${SUFFIX})?)?(?![a-z0-9])`,
+);
+const EXCLUDES_RE =
+  /\b(?:not\s+(?:compatible\s+|suitable\s+|meant\s+)?(?:for|with)|does\s*n[o']?t\s+fit|doesnt\s+fit|won'?t\s+fit|except|excluding|incompatible\s+with)\b(.*)$/;
+const squash = (s: string) => s.replace(/\s+/g, '').replace('+', 'plus');
+
+/** Every phone, tablet or laptop model a text names, as comparable ids ("pixel9proxl"). */
+export function modelIds(text: string): Set<string> {
+  const out = new Set<string>();
+  const hay = text.toLowerCase().replace(/[()[\]]/g, ' ');
+  for (const m of hay.matchAll(MODEL_RE)) {
+    const family = squash(m[1]);
+    out.add(`${family}${m[2]}${squash(m[3] || '')}`);
+    let rest = hay.slice(m.index! + m[0].length);
+    for (let next = rest.match(SIBLING_RE); next; next = rest.match(SIBLING_RE)) {
+      out.add(`${family}${next[1]}${squash(next[2] || '')}`);
+      rest = rest.slice(next[0].length);
+    }
+  }
+  return out;
+}
+
+function ownModel(p: Product): string | undefined {
   const attrs = p.attributes || {};
-  if (attrs['Model Name']) hints.push(attrs['Model Name']);
-  if (attrs.Model) hints.push(attrs.Model);
-  const norm = normalizeQuery(p.name);
-  const modelMatch =
-    norm.match(/\b(?:iphone\s*\d{1,2}(?:\s*(?:pro\s*max|pro|plus|mini|e))?)\b/)?.[0] ||
-    norm.match(/\b(?:galaxy\s+[a-z]\d{1,2}(?:\s*(?:fe|ultra|plus))?)\b/)?.[0] ||
-    norm.match(/\b(?:pixel\s*\d{1,2}(?:\s*(?:pro|xl|a))?)\b/)?.[0] ||
-    norm.match(/\b(?:oneplus\s*(?:nord\s*)?\d{1,2}[a-z]?)\b/)?.[0] ||
-    norm.match(/\b(?:macbook\s*(?:air|pro)(?:\s*\d{2})?)\b/)?.[0] ||
-    norm.match(/\b(?:ipad\s*(?:air|pro|mini)?(?:\s*\d{1,2})?)\b/)?.[0];
-  if (modelMatch) hints.push(modelMatch);
-  return [...new Set(hints.map((h) => normalizeQuery(h)).filter((h) => h.length >= 4))];
+  for (const text of [p.name, attrs['Model Name'], attrs.Model]) {
+    const id = text && [...modelIds(text)][0];
+    if (id) return id;
+  }
+  return undefined;
 }
 
 export function findCompatibleAccessories(
@@ -32,7 +56,12 @@ export function findCompatibleAccessories(
   catalog: Product[],
   limit = 8,
 ): CompatibilityMatch[] {
-  const hints = modelHints(target);
+  const model = ownModel(target);
+  const attrs = target.attributes || {};
+  // A maker's code ("wh1000xm5") is as exact as a model name; a bare word is not.
+  const code = [attrs['Model Number'], attrs.Model, attrs['Model Name']]
+    .map((v) => normalizeQuery(v || ''))
+    .find((v) => v.length >= 5 && /\d/.test(v) && /[a-z]/.test(v));
   const targetDim = target.category === 'furniture' ? extractProductDimensions(target) : null;
   const out: CompatibilityMatch[] = [];
 
@@ -40,20 +69,29 @@ export function findCompatibleAccessories(
     if (p.id === target.id) continue;
     if (p.category !== 'accessories' && p.category !== 'audio' && p.category !== 'services')
       continue;
-    const normTitle = normalizeQuery(p.name);
+    const title = p.name.toLowerCase();
+    const excluded = title.match(EXCLUDES_RE)?.[1];
+    if (excluded && model && modelIds(excluded).has(model)) continue;
+    const named = modelIds(excluded ? title.replace(EXCLUDES_RE, ' ') : title);
 
-    // 1. Exact model-name compatibility (e.g. "Spigen Case for Google Pixel 9")
-    const matchedHint = hints.find((h) => normTitle.includes(h));
-    if (matchedHint) {
+    // 1. The listing names this model, or its maker's code. The code only counts when no phone
+    // or laptop model is named: "Pixel 9 Pro" contains the letters of "Pixel 9".
+    if (
+      (model && named.has(model)) ||
+      (!named.size && code && normalizeQuery(p.name).includes(code))
+    ) {
       out.push({
         product: p,
         score: 100,
-        reason: `Explicitly lists compatibility with ${matchedHint}`,
+        status: 'confirmed',
+        reason: 'The listing names this exact model',
       });
       continue;
     }
+    // It names other devices only (a Pixel 9 Pro case for a Pixel 9): not an accessory here.
+    if (named.size) continue;
 
-    // 2. Furniture size-matched covers/mats
+    // 2. Furniture covers with the same measured footprint.
     if (
       targetDim &&
       /\b(?:table\s*cover|table\s*cloth|table\s*mat|table\s*runner)\b/i.test(p.name)
@@ -63,40 +101,45 @@ export function findCompatibleAccessories(
         out.push({
           product: p,
           score: 85,
-          reason: `Matches ${targetDim.displayA} × ${targetDim.displayB} ${targetDim.unit} footprint`,
+          status: 'confirmed',
+          reason: `Same ${targetDim.displayA} × ${targetDim.displayB} ${targetDim.unit} footprint`,
         });
         continue;
       }
     }
 
-    // 3. Universal USB-C / Bluetooth / Laptop sleeve compatibility
-    if (
-      target.category === 'laptops' &&
-      /\b(?:usb-?c|pd\s*(?:65w|100w|140w)|laptop\s*(?:stand|sleeve|bag)|cooling\s*pad|wireless\s*mouse)\b/i.test(
-        p.name,
-      )
-    ) {
-      out.push({
-        product: p,
-        score: 65,
-        reason: 'Standard laptop accessory compatibility',
-      });
+    // 3. General accessories: plausible, never confirmed.
+    if (target.category === 'laptops') {
+      const kind = title.match(
+        /\b(usb-?c|pd\s*\d{2,3}w|laptop\s*(?:stand|sleeve|bag)|cooling\s*pad|wireless\s*mouse)\b/,
+      )?.[1];
+      if (kind)
+        out.push({
+          product: p,
+          score: 65,
+          status: 'check',
+          reason: /sleeve|bag|stand|cooling/.test(kind)
+            ? 'Check the size against your laptop'
+            : /mouse/.test(kind)
+              ? 'Check the receiver or Bluetooth'
+              : 'Check the connector and wattage',
+        });
       continue;
     }
-
     if (
-      target.category === 'phones' &&
-      /\b(?:usb-?c\s*(?:cable|charger)|power\s*bank|tws|bluetooth\s*(?:earbuds|headphone))\b/i.test(
-        p.name,
-      ) &&
-      !/\b(?:iphone\s*\d|galaxy\s*[asmz]|pixel\s*\d|oneplus|redmi)\b/i.test(p.name)
-    ) {
+      ['phones', 'tablets'].includes(target.category) &&
+      /\b(?:usb-?c\s*(?:cable|charger)|power\s*bank|tws|bluetooth\s*(?:earbuds|headphone))\b/.test(
+        title,
+      )
+    )
       out.push({
         product: p,
         score: 55,
-        reason: 'Universal smartphone accessory',
+        status: 'check',
+        reason: /cable|charger/.test(title)
+          ? 'Check the connector and wattage'
+          : 'General accessory; check the details',
       });
-    }
   }
 
   return out

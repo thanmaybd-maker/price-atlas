@@ -3,7 +3,7 @@
 // query ("foxtale on nykaa") and common misspellings. Gemini may refine the words
 // further, but this works with no key and no network.
 import type { Category, Offer, Product } from './index';
-import { STORE_NAMES, rank, shownOffers } from './index';
+import { STORE_NAMES, doubtfulOffers, rank, shownOffers } from './index';
 import { landedCost } from './landed-cost';
 import { matchesQuery } from './search';
 import { hasPositiveCategoryEvidence } from '../matching/index';
@@ -16,6 +16,8 @@ export type QueryIntent = {
   maxPaise?: number;
   minPaise?: number;
   store?: (typeof STORE_NAMES)[number];
+  /** Two or more stores named in the query, in the order they were named. */
+  stores?: (typeof STORE_NAMES)[number][];
   /** Category words taken out of `text` ("tablet" in "b12 tablet"), singular. */
   categoryWords?: string[];
   /** Explicit ranking preference parsed from words like "best", "top", "cheapest". */
@@ -109,15 +111,43 @@ const SPELLING: [RegExp, string][] = [
   [/\b(?:sasta|sabse sasta)\b/g, 'cheapest'],
   [/\b(?:accha|badhiya|badiya)\b/g, 'best'],
 ];
+const AT = String.raw`(?:(?:on|at|from|in|via)\s+)?`;
+const named = (words: string) => new RegExp(String.raw`(?<![a-z0-9])${AT}(?:${words})(?![a-z0-9])`);
+/** Also brands: "lenovo laptop" is a brand search, "laptop from lenovo india" names the store. */
+const ownStore = (brand: string) =>
+  new RegExp(
+    String.raw`(?<![a-z0-9])(?:${AT}${brand}\s+(?:india|store|website)|(?:on|at)\s+${brand})(?![a-z0-9])`,
+  );
 const STORE_WORDS: [RegExp, (typeof STORE_NAMES)[number]][] = [
-  [/\b(?:on |at |from )?nykaa\b/, 'Nykaa'],
-  [/\b(?:on |at |from )?amazon(?:\.in)?\b/, 'Amazon'],
-  [/\b(?:on |at |from )?flipkart\b/, 'Flipkart'],
-  [/\b(?:on |at |from )?myntra\b/, 'Myntra'],
-  [/\b(?:on |at |from )?croma\b/, 'Croma'],
-  [/\b(?:on |at |from )?reliance(?: digital)?\b/, 'Reliance Digital'],
-  [/\b(?:on |at |from )?meesho\b/, 'Meesho'],
-  [/\b(?:on |at |from )?ajio\b/, 'AJIO'],
+  [named('nykaa'), 'Nykaa'],
+  [named(String.raw`amazon(?:\.in|\s+india)?(?!\s*basics)`), 'Amazon'],
+  [named('flipkart'), 'Flipkart'],
+  [named('myntra'), 'Myntra'],
+  [named('croma'), 'Croma'],
+  [named(String.raw`reliance(?:\s+digital)?`), 'Reliance Digital'],
+  [named('meesho'), 'Meesho'],
+  [named('ajio'), 'AJIO'],
+  [named(String.raw`jio\s*mart`), 'JioMart'],
+  [named(String.raw`vijay\s*sales`), 'Vijay Sales'],
+  [named('poorvika'), 'Poorvika'],
+  [named(String.raw`md\s*computers?`), 'MDComputers'],
+  [named(String.raw`prime\s*abgb`), 'PrimeABGB'],
+  [named(String.raw`vedant\s*computers?`), 'Vedant Computers'],
+  [named(String.raw`pepper\s*fry`), 'Pepperfry'],
+  [named(String.raw`urban\s*ladder`), 'Urban Ladder'],
+  [named(String.raw`(?:tata\s*)?cliq`), 'Tata CLiQ'],
+  [named('purplle'), 'Purplle'],
+  [named('bookswagon'), 'Bookswagon'],
+  [named(String.raw`ubuy(?:\s+india)?`), 'Ubuy India'],
+  [named(String.raw`i\s?herb`), 'iHerb'],
+  [named('cashify'), 'Cashify'],
+  [named(String.raw`b\s?&\s?h(?:\s+photo)?`), 'B&H'],
+  [ownStore('dell'), 'Dell India'],
+  [ownStore('hpe'), 'HPE'],
+  [ownStore('lenovo'), 'Lenovo'],
+  // These two sell only their own goods, so "from ikea" can only mean the store.
+  [new RegExp(`${named('ikea').source}`), 'IKEA India'],
+  [new RegExp(String.raw`${ownStore('wakefit').source}|(?<![a-z0-9])from\s+wakefit(?![a-z0-9])`), 'Wakefit'],
 ];
 
 /** "1 lakh" -> 10000000 paise, "60k" -> 6000000, "1,00,000" -> 10000000. */
@@ -262,12 +292,16 @@ export function parseQueryIntent(raw: string): QueryIntent {
     intent.rankingMode = 'best';
   }
   q = q.replace(/\b(?:lowest|best|cheapest)\s+price\b/g, ' ');
+  const namedStores: { store: (typeof STORE_NAMES)[number]; at: number }[] = [];
+  const beforeStores = q;
   for (const [re, store] of STORE_WORDS)
     if (re.test(q)) {
-      intent.store = store;
+      namedStores.push({ store, at: beforeStores.search(re) });
       q = q.replace(re, ' ');
-      break;
     }
+  if (namedStores.length === 1) intent.store = namedStores[0].store;
+  else if (namedStores.length > 1)
+    intent.stores = namedStores.sort((a, b) => a.at - b.at).map((s) => s.store);
   for (const [re, category] of CATEGORY_WORDS)
     if (re.test(q)) {
       intent.category = category;
@@ -314,11 +348,10 @@ export function knownPrice(
   now = Date.now(),
   includeOutOfStock = false,
 ): (KnownPrice & { inStock: boolean }) | null {
-  const mine = shownOffers(offers).filter(
-    (o) =>
-      o.productId === productId &&
-      (!store || store === 'all' || o.store === store) &&
-      o.observedAt <= now,
+  const known = shownOffers(offers).filter((o) => o.productId === productId && o.observedAt <= now);
+  const doubtful = doubtfulOffers(known);
+  const mine = known.filter(
+    (o) => !doubtful.has(o.id) && (!store || store === 'all' || o.store === store),
   );
   const current = rank(mine, now, 'item');
   if (current.lowest != null && current.offers[0])
@@ -441,6 +474,41 @@ export function soldAt(p: Product, productOffers: Offer[], store: string) {
 export const sameBrand = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The words of a query against a product, the same on the server and on every page. */
+export const matchesQueryText = (p: Product, text: string) => matchesQuery(p, text);
+
+/**
+ * What choosing each store would show: `within` the stated budget and `listed` at any price.
+ * It runs the same filter as the results, so a number on a chip is the number of rows.
+ */
+export function storeCounts(
+  products: Product[],
+  offers: Offer[],
+  intent: QueryIntent,
+  textMatches: (p: Product, text: string) => boolean,
+  options: { now?: number; budgetBasis?: 'item' | 'delivered' } = {},
+) {
+  const budgeted: QueryIntent = { ...intent, store: undefined, stores: undefined };
+  const open: QueryIntent = { ...budgeted, maxPaise: undefined, minPaise: undefined };
+  const matching = applyIntent(products, offers, open, textMatches, { now: options.now }).map(
+    (r) => r.p,
+  );
+  const ids = new Set(matching.map((p) => p.id));
+  const mine = offers.filter((o) => ids.has(o.productId));
+  const present = new Set<string>(mine.filter((o) => o.displayAllowed).map((o) => o.store));
+  for (const p of matching) if (p.attributes?.Retailer) present.add(p.attributes.Retailer);
+  const counts = new Map<string, { within: number; listed: number }>();
+  for (const store of STORE_NAMES) {
+    if (!present.has(store)) continue;
+    const at = { ...options, store };
+    counts.set(store, {
+      within: applyIntent(matching, mine, budgeted, textMatches, at).length,
+      listed: applyIntent(matching, mine, open, textMatches, at).length,
+    });
+  }
+  return counts;
+}
+
 /** Products matching an intent, with the price used for budget and sort. */
 export function applyIntent(
   products: Product[],
@@ -450,11 +518,14 @@ export function applyIntent(
   options: { store?: string; sort?: string; now?: number; budgetBasis?: 'item' | 'delivered' } = {},
 ) {
   const store = options.store && options.store !== 'all' ? options.store : intent.store;
+  // "amazon and flipkart" keeps both; a store chosen on the page still wins over typed words.
+  const among = !store && intent.stores?.length ? new Set<string>(intent.stores) : null;
   const budgetBasis = options.budgetBasis || 'item';
   // One pass to group offers by product keeps this linear: the results page runs it several
   // times per render (once per filter) to count what each filter option would show.
   const byProduct = new Map<string, Offer[]>();
   for (const o of offers) {
+    if (among && !among.has(o.store)) continue;
     const list = byProduct.get(o.productId);
     if (list) list.push(o);
     else byProduct.set(o.productId, [o]);
@@ -465,10 +536,12 @@ export function applyIntent(
       const price = knownPrice(p.id, pOffers, store, options.now);
       let deliveredPaise: number | null = null;
       if (budgetBasis === 'delivered' && price) {
+        const doubtful = doubtfulOffers(pOffers);
         const currentDeliverable = shownOffers(pOffers)
           .filter(
             (o) =>
               o.stock &&
+              !doubtful.has(o.id) &&
               o.validUntil > (options.now ?? Date.now()) &&
               (!store || store === 'all' || o.store === store),
           )
@@ -521,6 +594,7 @@ export function applyIntent(
         }
       }
       if (intent.text && !textMatches(p, intent.text)) return false;
+      if (among && ![...among].some((s) => soldAt(p, byProduct.get(p.id) || [], s))) return false;
       if (store && store !== 'all') {
         if (!soldAt(p, byProduct.get(p.id) || [], store)) return false;
         if (price && price.store !== store && p.attributes?.Retailer !== store) return false;

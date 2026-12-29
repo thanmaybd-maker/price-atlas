@@ -1,4 +1,4 @@
-import { total, type Offer } from './index';
+import { doubtfulOffers, total, type Offer } from './index';
 import { retailers } from './retailers';
 
 // Historical observations can be older than display freshness, but must still
@@ -20,8 +20,10 @@ export function dailyHistory(
     { length: days },
     () => ({ price: null, observations: [] }),
   );
+  const doubtful = doubtfulOffers(observations);
   for (const observation of observations) {
     if (
+      doubtful.has(observation.id) ||
       !observation.historyAllowed ||
       !observation.accepted ||
       observation.condition !== 'new' ||

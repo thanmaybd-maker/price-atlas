@@ -81,6 +81,8 @@ export type SearchDecision = {
   /** Clean relaxed query for automated live store discovery when exact matches = 0. */
   relaxedDiscoveryQuery: string;
   totalVisible: number;
+  /** Matching items left out of a must-fit search because no measurements are listed. */
+  unmeasured?: number;
 };
 
 function groupOffersByProduct(offers: Offer[]) {
@@ -363,10 +365,13 @@ export function resolveSearchDecision(input: {
     now,
     budgetBasis,
   });
+  // "Must fit" is a promise: an item without measurements is set aside and counted, never assumed.
+  let unmeasured = 0;
   if (input.mustFit && nearest.dimension) {
     exactRows = exactRows.filter(({ p }) => {
       const cd = extractProductDimensions(p);
-      return !cd || compareDimensions(nearest.dimension!, cd, { mustFit: true }).fits;
+      if (!cd) unmeasured++;
+      return Boolean(cd) && compareDimensions(nearest.dimension!, cd!, { mustFit: true }).fits;
     });
   }
 
@@ -462,6 +467,7 @@ export function resolveSearchDecision(input: {
 
     return {
       tier: 'exact',
+      unmeasured,
       intent,
       interpreted,
       nearest,
@@ -729,6 +735,7 @@ export function resolveSearchDecision(input: {
 
   return {
     tier,
+    unmeasured,
     intent,
     interpreted,
     nearest,

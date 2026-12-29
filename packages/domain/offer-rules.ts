@@ -81,6 +81,8 @@ export type SentNotification = {
   productId?: string;
   rule_id?: string;
   ruleVersion?: number | null;
+  /** The alert episode this event belongs to; missing only on records older than 29 Dec 2026. */
+  episode?: number | null;
   price?: number;
   state: string;
   created_at?: number;
@@ -101,5 +103,39 @@ export function alertSent<N extends SentNotification>(
         ? n.rule_id === rule.id &&
           (n.ruleVersion == null || rule.version == null || n.ruleVersion === rule.version)
         : n.productId === rule.productId),
+  );
+}
+
+/**
+ * What this target's current episode and its history say, kept apart. An alert delivered in an
+ * earlier episode can never stand in for the one that is open now.
+ */
+export function alertState<N extends SentNotification>(
+  rule: Pick<Rule, 'id' | 'version' | 'episode' | 'activeEpisode'>,
+  notifications: N[],
+): { current?: N; previous?: N } {
+  const mine = notifications.filter((n) => n.rule_id === rule.id);
+  const current = rule.activeEpisode
+    ? mine.find(
+        (n) =>
+          n.episode != null &&
+          n.episode === rule.episode &&
+          (n.ruleVersion == null || n.ruleVersion === rule.version),
+      )
+    : undefined;
+  const previous = mine
+    .filter((n) => n !== current && n.state === 'delivered')
+    .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))[0];
+  return { current, previous };
+}
+
+/** The saved target with exactly this product, store and price basis; anything else is separate. */
+export function matchingRule<R extends Pick<Rule, 'productId' | 'store' | 'basis'>>(
+  rules: R[],
+  wanted: Pick<Rule, 'productId' | 'basis'> & { store: string },
+): R | undefined {
+  return rules.find(
+    (r) =>
+      r.productId === wanted.productId && r.store === wanted.store && r.basis === wanted.basis,
   );
 }

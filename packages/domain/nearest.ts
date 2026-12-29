@@ -977,7 +977,7 @@ export function findNearestProducts(
     if (options.category && p.category !== options.category) continue;
     if (options.mustFit && scopedNearest.dimension) {
       const candDim = extractProductDimensions(p);
-      if (candDim && !compareDimensions(scopedNearest.dimension, candDim, { mustFit: true }).fits)
+      if (!candDim || !compareDimensions(scopedNearest.dimension, candDim, { mustFit: true }).fits)
         continue;
     }
     const po = byProduct.get(p.id) || [];

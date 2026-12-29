@@ -296,7 +296,9 @@ export async function discoverProducts(
       const researched = await cachedAgentResearch(nearestPlan ? searchPhrase : q).catch(
         () => null,
       );
-      if (effectiveScope === 'all')
+      // "iphone 16 amazon and flipkart" checks exactly those two.
+      if (effectiveScope === 'all' && intent.stores?.length) plannedStores = [...intent.stores];
+      else if (effectiveScope === 'all')
         plannedStores = [
           ...new Set([...plannedStores, ...(researched?.candidates.map((c) => c.store) || [])]),
         ];
