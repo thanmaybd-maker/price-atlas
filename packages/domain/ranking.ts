@@ -109,6 +109,38 @@ export type TopPick = {
   reason: string;
 };
 
+/** 0 below a tenth of the budget, full from 40% of it, then slightly less towards the limit. */
+function budgetFit(paise: number, maxPaise: number) {
+  const used = paise / maxPaise;
+  if (used < 0.1) return 0;
+  return used < 0.4 ? (used - 0.1) / 0.3 : 1 - (used - 0.4) * 0.25;
+}
+
+/** Rough capability per rupee for "cheapest and best": memory, storage and 5G against price. */
+function valueForMoney(p: Product, paise: number) {
+  if (!['phones', 'laptops', 'tablets'].includes(p.category)) return 0;
+  const { ramGB, storageGB } = extractPhysicalMemory(p);
+  const ram = Math.log2(Math.max(2, ramGB ?? 2)) * 6; // 4 GB = 12, 8 GB = 18
+  const storage = Math.log2(Math.max(32, storageGB ?? 32) / 16) * 4; // 128 GB = 12, 256 GB = 16
+  const network = /\b5g\b/i.test(p.name) ? 5 : 0;
+  const base = p.category === 'laptops' ? 2_500_000 : 800_000;
+  return ram + storage + network - 9 * Math.log2(Math.max(paise, base) / base);
+}
+
+/** The shopper's own words, singular. A category word counts where the category is wider. */
+function wantedWords(intent: QueryIntent): string[] {
+  const wider = ['audio', 'wearables', 'furniture', 'accessories'].includes(intent.category || '');
+  const text = [intent.text, ...(wider ? intent.categoryWords || [] : [])].join(' ');
+  return [
+    ...new Set(
+      normalizeQuery(text)
+        .split(' ')
+        .filter((w) => w.length > 2 && !/^\d+$/.test(w))
+        .map((w) => w.replace(/s$/, '')),
+    ),
+  ];
+}
+
 function effectiveSort(intent: QueryIntent, sort?: string): 'best' | 'cheapest' | 'price-desc' {
   if (sort === 'price-asc') return 'cheapest';
   if (sort === 'price-desc') return 'price-desc';
@@ -271,6 +303,8 @@ export function rankSearchResults(
   const maxP = pricedValues.length ? Math.max(...pricedValues) : 0;
   const span = Math.max(1, maxP - minP);
 
+  const words = wantedWords(context.intent);
+
   const enriched: RankedResultItem[] = rows.map(({ p, price }) => {
     const productOffers = context.offersByProduct.get(p.id) || [];
     const doubtful = doubtfulOffers(productOffers);
@@ -296,6 +330,10 @@ export function rankSearchResults(
     if (hasPhraseMatch(p.name, queryText)) {
       score += 8;
     }
+    // "wireless headphones" puts headphones before earbuds that only share the category.
+    const title = ` ${normalizeQuery(p.name)}`;
+    if (words.length)
+      score += (words.filter((w) => title.includes(` ${w}`)).length / words.length) * 14;
     if (price) {
       if (price.fresh && price.inStock) {
         score += 15;
@@ -308,20 +346,26 @@ export function rankSearchResults(
       }
 
       if (pricedValues.length > 1) {
-        const norm = (price.paise - minP) / span; // 0 = cheapest, 1 = most expensive
+        // 1 = the best price for this search. Without a budget that is the cheapest; with one it
+        // is a good use of the budget, not the cheapest thing that exists.
+        const priceFit = context.intent.maxPaise
+          ? budgetFit(price.paise, context.intent.maxPaise)
+          : 1 - (price.paise - minP) / span;
         if (p.category === 'phones') {
           // Prefer capable smartphones over ultra-low-spec keypad phones in "best" / "cheapest and best"
           // ranking while still rewarding lower price inside the same class.
           if (formFactor === 'smartphone') score += 20;
           else if (formFactor === 'feature-phone') score -= 8;
-          score += (1 - norm) * 14;
+          score += priceFit * 14;
         } else if (p.category === 'laptops' && mode === 'best') {
           // Reward capable RAM, processor, and discrete GPU instead of ranking ultra-cheap Celeron/eBook models #1.
-          score += (1 - norm) * 8;
+          score += priceFit * 8;
         } else {
-          score += (1 - norm) * 18;
+          score += priceFit * 18;
         }
       }
+      if (context.intent.rankingMode === 'cheapest-and-best' && formFactor !== 'feature-phone')
+        score += valueForMoney(p, price.paise);
       if (p.category === 'laptops' && mode === 'best') {
         const mem = extractPhysicalMemory(p);
         const specText = `${p.name} ${p.subtitle} ${p.attributes?.Processor || ''} ${p.attributes?.Graphics || ''}`;
@@ -420,8 +464,10 @@ export function rankSearchResults(
       return a.p.name.localeCompare(b.p.name);
     }
 
-    const aLive = a.price && a.price.fresh && a.price.inStock ? 0 : a.price?.inStock ? 1 : 2;
-    const bLive = b.price && b.price.fresh && b.price.inStock ? 0 : b.price?.inStock ? 1 : 2;
+    // In stock first. How recent the check is belongs to the score: a better match checked on
+    // Friday beats a poor one checked this morning, and both show their date.
+    const aLive = a.price?.inStock ? 0 : 1;
+    const bLive = b.price?.inStock ? 0 : 1;
 
     if (!queryWantsAccessory) {
       const aAcc = a.p.category === 'accessories' || a.p.category === 'services' ? 1 : 0;
@@ -456,17 +502,12 @@ export function rankSearchResults(
 }
 
 export function selectTopPicks(ranked: RankedResultItem[]): TopPick[] {
-  let eligibleItems = ranked.filter(
+  // The same items the list ranks, so the first card is never a stranger to the first row.
+  // An older check stays eligible and carries its date.
+  const eligibleItems = ranked.filter(
     (r): r is RankedResultItem & { price: KnownPrice & { inStock: boolean } } =>
-      Boolean(r.price && r.price.fresh && r.price.inStock),
+      Boolean(r.price && r.price.inStock),
   );
-  // Fallback to priced in-stock items (dated checks clearly flagged in reason) when fresh count < 2
-  if (eligibleItems.length < 2) {
-    eligibleItems = ranked.filter(
-      (r): r is RankedResultItem & { price: KnownPrice & { inStock: boolean } } =>
-        Boolean(r.price && r.price.inStock),
-    );
-  }
   if (!eligibleItems.length) return [];
 
   const picks: TopPick[] = [];
@@ -567,6 +608,8 @@ export function findCheaperEquivalents(
     if (!hasPositiveCategoryEvidence(p, target.category)) continue;
     const price = knownPrice(p.id, offersByProduct.get(p.id) || [], 'all', now, false);
     if (!price || !price.inStock || !price.fresh || price.paise >= targetPaise) continue;
+    // The same kind of machine at less than half the price is a wrong match, not an equivalent.
+    if (price.paise < targetPaise * 0.5) continue;
     const mem = extractPhysicalMemory(p);
     if (reqMem.ramGB && (!mem.ramGB || mem.ramGB < reqMem.ramGB)) continue;
     if (reqMem.storageGB && (!mem.storageGB || mem.storageGB < reqMem.storageGB)) continue;

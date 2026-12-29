@@ -365,7 +365,7 @@ const NEGATIVE_CATEGORY_EXCLUSIONS: Partial<Record<Category, RegExp>> = {
   furniture:
     /\b(?:table\s*fan|table\s*cover|table\s*cloth|table\s*mat|table\s*runner|table\s*lamp|tablet|face\s*wash|vitamin|b12\s*tablet|pressure\s*washer|baby\s*bed|cardboard.*box)\b/i,
   laptops:
-    /\b(?:laptop\s*bag|laptop\s*sleeve|laptop\s*stand|laptop\s*table|cooling\s*pad|laptop\s*charger|laptop\s*battery|keyboard\s*cover|skin|decal|m\.?2\s*(?:2280|2242|2230)|sata\s*(?:iii|3)?\s*ssd|internal\s*ssd|solid\s*state\s*drive)\b/i,
+    /\b(?:laptop\s*bag|laptop\s*sleeve|laptop\s*stand|laptop\s*table|cooling\s*pad|laptop\s*charger|laptop\s*battery|keyboard\s*cover|skin|decal|m\.?2[\s(]*(?:2280|2242|2230)|sata(?:\s+[^\s,;|]+){0,3}\s*ssd|internal\s*ssd|solid\s*state\s*drive|so-?dimm|laptop\s*(?:ram|memory|hard\s*(?:disk|drive)))\b/i,
 };
 
 /**

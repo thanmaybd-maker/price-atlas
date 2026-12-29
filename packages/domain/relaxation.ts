@@ -83,6 +83,8 @@ export type SearchDecision = {
   totalVisible: number;
   /** Matching items left out of a must-fit search because no measurements are listed. */
   unmeasured?: number;
+  /** Only when asked for (the server): counts for every store, brand and price filter. */
+  facets?: ResultFacets;
 };
 
 function groupOffersByProduct(offers: Offer[]) {
@@ -95,13 +97,22 @@ function groupOffersByProduct(offers: Offer[]) {
   return map;
 }
 
+/** What each filter choice would show, counted with the same filter that makes the results. */
+export type ResultFacets = {
+  /** Results with no store chosen and every other filter kept. */
+  allStores: number;
+  stores: { name: string; count: number }[];
+  allBrands: number;
+  brands: { name: string; count: number }[];
+  /** Every known price with the budget lifted, lowest first, in paise. */
+  prices: number[];
+};
+
+/** `rows` are the matching products at any price, so a step's count is what choosing it shows. */
 function buildBudgetExplorer(
-  pool: Product[],
-  offersByProduct: Map<string, Offer[]>,
+  rows: { p: Product; paise: number }[],
   effectiveCat: Category | undefined,
   currentMaxPaise: number | undefined,
-  store: string,
-  now: number,
 ): BudgetExplorerStep[] {
   if (!effectiveCat || currentMaxPaise == null || currentMaxPaise <= 0) return [];
   const stepUnit =
@@ -119,18 +130,8 @@ function buildBudgetExplorer(
     currentMaxPaise + stepUnit * 6,
   ].filter((v, idx, arr) => arr.indexOf(v) === idx && v > 0);
 
-  const catItems = pool
-    .filter((p) => hasPositiveCategoryEvidence(p, effectiveCat))
-    .map((p) => ({
-      p,
-      price: knownPrice(p.id, offersByProduct.get(p.id) || [], store, now, false),
-    }))
-    .filter((r): r is { p: Product; price: NonNullable<typeof r.price> } =>
-      Boolean(r.price && r.price.inStock),
-    );
-
   return candidateBudgets.map((budgetPaise) => {
-    const matching = catItems.filter((r) => r.price.paise <= budgetPaise);
+    const matching = rows.filter((r) => r.paise <= budgetPaise);
     const highlights: string[] = [];
     if (effectiveCat === 'phones') {
       const smartCount = matching.filter(
@@ -275,6 +276,7 @@ export function resolveSearchDecision(input: {
   now?: number;
   extraTextMatch?: (p: Product, text: string) => boolean;
   historyByProduct?: Map<string, Offer[]>;
+  withFacets?: boolean;
 }): SearchDecision {
   const now = input.now ?? Date.now();
   const interpreted = interpretQuery(input.rawQuery, {
@@ -314,23 +316,88 @@ export function resolveSearchDecision(input: {
     return false;
   };
 
-  const pool = input.products.filter(
-    (p) =>
-      (!input.category || p.category === input.category) &&
-      (!input.brand || sameBrand(p.brand, input.brand)) &&
-      !isExcluded(p),
+  const anyBrand = input.products.filter(
+    (p) => (!input.category || p.category === input.category) && !isExcluded(p),
   );
+  const pool = anyBrand.filter((p) => !input.brand || sameBrand(p.brand, input.brand));
 
   const effectiveCat =
     (input.category as Category | undefined) || intent.category || nearest.category;
-  const budgetExplorer = buildBudgetExplorer(
-    input.products,
-    offersByProduct,
-    effectiveCat,
-    intent.maxPaise,
-    store,
-    now,
-  );
+  const matcher = (p: Product, text: string) => {
+    if (matchesQuery(p, text, { defaultDimUnit: input.unitOverride })) return true;
+    return input.extraTextMatch ? input.extraTextMatch(p, text) : false;
+  };
+  // "Must fit" is a promise: an item without measurements is set aside, never assumed.
+  const mustFit = input.mustFit ? nearest.dimension : undefined;
+  const fits = (p: Product) => {
+    if (!mustFit) return true;
+    const size = extractProductDimensions(p);
+    return Boolean(size) && compareDimensions(mustFit, size!, { mustFit: true }).fits;
+  };
+  /** The results for one set of filters. Every count below goes through here. */
+  const rowsWith = (from: Product[], at: string, maxPaise: number | undefined) =>
+    applyIntent(from, input.offers, { ...intent, maxPaise }, matcher, {
+      store: at,
+      now,
+      budgetBasis,
+    }).filter(({ p }) => fits(p));
+  const pricesOf = (rows: ReturnType<typeof rowsWith>) =>
+    rows.flatMap(({ p, price, deliveredPaise }) => {
+      const paise = budgetBasis === 'delivered' ? deliveredPaise : price?.paise;
+      return paise == null ? [] : [{ p, paise }];
+    });
+
+  const budgetExplorer = (() => {
+    if (intent.maxPaise == null || !effectiveCat) return [];
+    const steps = (rows: { p: Product; paise: number }[]) =>
+      buildBudgetExplorer(rows, effectiveCat, intent.maxPaise);
+    const asked = steps(pricesOf(rowsWith(pool, store, undefined)));
+    if (asked.some((s) => s.count > 0)) return asked;
+    // Nothing fits the words at any of these budgets: count the category, which is what the
+    // page then shows as alternatives.
+    return steps(
+      input.products
+        .filter((p) => hasPositiveCategoryEvidence(p, effectiveCat))
+        .flatMap((p) => {
+          const price = knownPrice(p.id, offersByProduct.get(p.id) || [], store, now, false);
+          return price?.inStock ? [{ p, paise: price.paise }] : [];
+        }),
+    );
+  })();
+
+  const resultFacets = (): ResultFacets => {
+    const everywhere = rowsWith(pool, 'all', intent.maxPaise);
+    // A store chip answers "what would I see there?", also at stores the cheapest price hides.
+    const matching = rowsWith(pool, 'all', undefined).map((r) => r.p);
+    const present = new Set<string>();
+    for (const p of matching) {
+      if (p.attributes?.Retailer) present.add(p.attributes.Retailer);
+      for (const o of offersByProduct.get(p.id) || []) if (o.displayAllowed) present.add(o.store);
+    }
+    const sameBrands = new Map<string, { name: string; count: number }>();
+    const brandRows = rowsWith(anyBrand, store, intent.maxPaise);
+    for (const { p } of brandRows) {
+      const name = p.brand?.trim();
+      if (!name || /^unknown brand$/i.test(name)) continue;
+      const held = sameBrands.get(name.toLowerCase());
+      if (held) held.count++;
+      else sameBrands.set(name.toLowerCase(), { name, count: 1 });
+    }
+    const byCount = (a: { name: string; count: number }, b: { name: string; count: number }) =>
+      b.count - a.count || a.name.localeCompare(b.name);
+    return {
+      allStores: everywhere.length,
+      stores: [...present]
+        .map((name) => ({ name, count: rowsWith(matching, name, intent.maxPaise).length }))
+        .filter((s) => s.count > 0)
+        .sort(byCount),
+      allBrands: brandRows.length,
+      brands: [...sameBrands.values()].sort(byCount),
+      prices: pricesOf(rowsWith(pool, store, undefined))
+        .map((r) => r.paise)
+        .sort((a, b) => a - b),
+    };
+  };
 
   // Stage 5 fast-path for bare ambiguous queries like "4 by 6" (no product noun/category/brand)
   if (disambiguation?.blockExactOnAmbiguity && !input.category && !input.brand) {
@@ -353,27 +420,17 @@ export function resolveSearchDecision(input: {
     };
   }
 
-  const matcher = (p: Product, text: string) => {
-    if (matchesQuery(p, text, { defaultDimUnit: input.unitOverride })) return true;
-    return input.extraTextMatch ? input.extraTextMatch(p, text) : false;
-  };
-
   // Stage 1 (Tier 0): Exact match satisfying all stated constraints
-  let exactRows = applyIntent(pool, input.offers, intent, matcher, {
+  const askedRows = applyIntent(pool, input.offers, intent, matcher, {
     store,
     sort: input.sort,
     now,
     budgetBasis,
   });
-  // "Must fit" is a promise: an item without measurements is set aside and counted, never assumed.
-  let unmeasured = 0;
-  if (input.mustFit && nearest.dimension) {
-    exactRows = exactRows.filter(({ p }) => {
-      const cd = extractProductDimensions(p);
-      if (!cd) unmeasured++;
-      return Boolean(cd) && compareDimensions(nearest.dimension!, cd!, { mustFit: true }).fits;
-    });
-  }
+  const exactRows = askedRows.filter(({ p }) => fits(p));
+  const unmeasured = mustFit
+    ? askedRows.filter(({ p }) => !extractProductDimensions(p)).length
+    : 0;
 
   if (exactRows.length > 0) {
     const ranked = rankSearchResults(exactRows, {
@@ -467,6 +524,7 @@ export function resolveSearchDecision(input: {
 
     return {
       tier: 'exact',
+      ...(input.withFacets ? { facets: resultFacets() } : {}),
       unmeasured,
       intent,
       interpreted,

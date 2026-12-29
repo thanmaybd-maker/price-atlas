@@ -606,7 +606,7 @@ export function applyIntent(
         return false;
       return true;
     })
-    .map(({ p, price }) => ({ p, price }));
+    .map(({ p, price, deliveredPaise }) => ({ p, price, deliveredPaise }));
   const sort = options.sort || 'recommended';
   if (sort === 'price-asc') {
     rows.sort((a, b) => {

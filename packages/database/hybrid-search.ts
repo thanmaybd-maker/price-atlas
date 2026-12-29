@@ -7,7 +7,11 @@ import { retailers } from '../domain/retailer-registry';
 import { extractProductDimensions, type DimUnit } from '../domain/dimensions';
 import { extractPhysicalMemory } from '../domain/specs';
 import { interpretQuery, type InterpretedQuery } from '../domain/query-interpreter';
-import { resolveSearchDecision, type SearchDecision } from '../domain/relaxation';
+import {
+  resolveSearchDecision,
+  type ResultFacets,
+  type SearchDecision,
+} from '../domain/relaxation';
 import { normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { embedText, cosineSimilarity, toPgVector } from '../domain/semantic-embedder';
 import { categoryFor } from '../matching/index';
@@ -666,11 +670,8 @@ export type ServerSearchResult = {
     watchQuery: string;
     relaxedDiscoveryQuery: string;
   };
-  facets: {
-    categories: { id: string; count: number }[];
-    brands: { name: string; count: number }[];
-    stores: { name: string; count: number }[];
-  };
+  /** Each count is the number of results that choosing this filter would show. */
+  facets: { categories: { id: string; count: number }[] } & ResultFacets;
   freshnessSummary: {
     freshCount: number;
     datedCount: number;
@@ -695,6 +696,38 @@ export type SearchServerParams = {
   limit?: number;
   includeInternational?: boolean;
 };
+
+/** Counts for alternatives (nothing matched exactly): plain products per store and brand. */
+function alternativeFacets(
+  shown: Product[],
+  items: SearchDecision['groups'][number]['items'],
+  offers: Offer[],
+): ResultFacets {
+  const count = (names: (string | undefined)[][]) => {
+    const held = new Map<string, { name: string; count: number }>();
+    for (const list of names)
+      for (const name of new Set(list)) {
+        if (!name) continue;
+        const entry = held.get(name.toLowerCase());
+        if (entry) entry.count++;
+        else held.set(name.toLowerCase(), { name, count: 1 });
+      }
+    return [...held.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  };
+  const at = new Map<string, string[]>();
+  for (const o of offers)
+    if (o.displayAllowed) at.set(o.productId, [...(at.get(o.productId) ?? []), o.store]);
+  const priced = new Map(items.map((i) => [i.p.id, i.price?.paise]));
+  return {
+    allStores: shown.length,
+    stores: count(shown.map((p) => [...(at.get(p.id) ?? []), p.attributes?.Retailer])),
+    allBrands: shown.length,
+    brands: count(shown.map((p) => [p.brand?.trim()])),
+    prices: [...priced.values()]
+      .filter((v): v is number => v != null)
+      .sort((a, b) => a - b),
+  };
+}
 
 export async function searchCatalogServer(params: SearchServerParams): Promise<ServerSearchResult> {
   const t0 = performance.now();
@@ -731,15 +764,25 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
   let candidateOffers: Offer[] = [];
 
   if (isLive) {
-    const indexed = await queryIndexedCandidates(interpreted, {
-      category: params.category,
-      brand: params.brand,
-      store: params.store,
-      limit: 320,
-    });
+    const narrowed = Boolean(params.brand || (params.store && params.store !== 'all'));
+    const [indexed, wide] = await Promise.all([
+      queryIndexedCandidates(interpreted, {
+        category: params.category,
+        brand: params.brand,
+        store: params.store,
+        limit: 320,
+      }),
+      // With a store or brand chosen, the other chips still need everything they would show.
+      narrowed
+        ? queryIndexedCandidates(interpreted, { category: params.category, limit: 320 })
+        : null,
+    ]);
     if (indexed.indexed && indexed.products.length > 0) {
-      candidateProducts = indexed.products;
-      candidateOffers = indexed.offers;
+      const once = <T extends { id: string }>(rows: T[]) => [
+        ...new Map(rows.map((row) => [row.id, row])).values(),
+      ];
+      candidateProducts = once([...indexed.products, ...(wide?.products ?? [])]);
+      candidateOffers = once([...indexed.offers, ...(wide?.offers ?? [])]);
     } else {
       // Fallback to bounded catalog scan only when search index is empty or returned 0 candidates
       const pg = await import('./postgres');
@@ -773,6 +816,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
     unitOverride: params.unitOverride,
     mustFit: params.mustFit,
     budgetBasis: params.budgetBasis,
+    withFacets: true,
   });
 
   const allItems = decision.groups.flatMap((g) => g.items);
@@ -797,24 +841,21 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
       : [];
   const pageProducts = [...basePage, ...extraGroupProducts];
   const pageIds = new Set(pageProducts.map((p) => p.id));
+  // A pick can sit on a later page; its card needs the product and its offers here.
+  for (const { product } of decision.topPicks)
+    if (!pageIds.has(product.id)) {
+      pageIds.add(product.id);
+      pageProducts.push(product);
+    }
   const scopedOffers = candidateOffers.filter((o) => pageIds.has(o.productId));
 
-  // Build facets from matching items
   const catCounts = new Map<string, number>();
-  const brandCounts = new Map<string, number>();
-  const storeCounts = new Map<string, number>();
   let freshCount = 0;
   let datedCount = 0;
   for (const item of allItems) {
     catCounts.set(item.p.category, (catCounts.get(item.p.category) || 0) + 1);
-    if (item.p.brand) brandCounts.set(item.p.brand, (brandCounts.get(item.p.brand) || 0) + 1);
     if (item.price?.fresh) freshCount++;
     else if (item.price) datedCount++;
-  }
-  for (const o of candidateOffers) {
-    if (seenP.has(o.productId) && o.stock && o.displayAllowed) {
-      storeCounts.set(o.store, (storeCounts.get(o.store) || 0) + 1);
-    }
   }
 
   const result: ServerSearchResult = {
@@ -866,13 +907,7 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
       categories: [...catCounts.entries()]
         .map(([id, count]) => ({ id, count }))
         .sort((a, b) => b.count - a.count),
-      brands: [...brandCounts.entries()]
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 15),
-      stores: [...storeCounts.entries()]
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count),
+      ...(decision.facets ?? alternativeFacets(uniqueOrdered, allItems, candidateOffers)),
     },
     freshnessSummary: {
       freshCount,
