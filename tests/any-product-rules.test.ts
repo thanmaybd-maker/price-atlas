@@ -149,3 +149,14 @@ describe('the judge of one listing', () => {
     expect(isKit('First Aid Kit', 'first aid kit')).toBe(false);
   });
 });
+
+describe('found with thirty people searching at once', () => {
+  it('a dust bin is not the vacuum cleaner and a guide book is not the drone', async () => {
+    const { isBookAbout, isExtraFor } = await import('../packages/domain/discovery-guard');
+    expect(isExtraFor('V12 Dust Bin Compatible with Dyson V9 SV20 Detect Slim', 'Dyson V12 Detect Slim')).toBe(true);
+    expect(isExtraFor('Dyson V12 Detect Slim Total Clean Cordless Vacuum, 0.35 L Dust Bin', 'Dyson V12 Detect Slim')).toBe(false);
+    expect(isExtraFor('Milton 10 L Dust Bin with Lid', 'dust bin')).toBe(false);
+    expect(isBookAbout('Dji Mini 4 Pro Leitfaden', 'DJI Mini 4 Pro')).toBe(true);
+    expect(isBookAbout('Atomic Habits: Tiny Changes', 'Atomic Habits')).toBe(false);
+  });
+});

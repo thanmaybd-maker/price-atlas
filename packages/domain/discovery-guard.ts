@@ -6,7 +6,7 @@ import { compareDimensions, extractProductDimensions, stripDimensionTokens } fro
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
 const SPARE =
-  /\b(?:replacements?|spares?|refills?|filters?|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?)\b/gi;
+  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?)\b/gi;
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
@@ -74,7 +74,7 @@ export function isBookAbout(title: string, question: string): boolean {
   if (bare(own) === bare(asked)) return false;
   return (
     !bare(own).startsWith(`${bare(asked)} `) ||
-    /guide|manual|hand\s?book|handbuch|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b/i.test(
+    /guide|manual|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b/i.test(
       title,
     )
   );
