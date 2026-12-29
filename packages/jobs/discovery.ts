@@ -33,6 +33,7 @@ import {
   isKind,
   namesModel,
   nearByRules,
+  namesNumber,
   nearestFirst,
   nearNote,
 } from '../domain/nearness';
@@ -140,7 +141,7 @@ export function lookupIdentity(
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v11:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
+        `retailers-v12:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
@@ -704,7 +705,9 @@ async function askNearest(
       : undefined;
   const near = { ...rules, ...(wise || {}) };
   const budget = parseQueryIntent(q).maxPaise;
-  const tries = [...new Set([...near.tries, ...rules.tries].map((t) => t.trim()))].slice(0, 2);
+  // Which phone is the newest the shops know better than Gemini: they are asked for the line.
+  const order = namesNumber(q) ? [...rules.tries, ...near.tries] : [...near.tries, ...rules.tries];
+  const tries = [...new Set(order.map((t) => t.trim()))].slice(0, 2);
   data.near = { busy: true, note: '', words: tries, ids: [], why: {} };
   const kind = (name: string) => isKind(name, near.thing) || isKind(name, rules.thing);
   const rounds = [
@@ -762,7 +765,6 @@ async function askNearest(
     ? {
         note: nearNote(
           q,
-          near,
           best.map((b) => ({ product: b.product, paise: b.price.paise, store: b.store })),
         ),
         words: rounds.map((r) => r.words),
@@ -922,7 +924,9 @@ export async function discoverProducts(
               );
         const heard = geminiConfigured() && !options.exact
           ? within(assistQuery(q), 9000).then(
-              (a) => a.guess,
+              // "half wheels" are two known words, so nobody corrected them before the shops
+              // were asked. What Gemini makes of them is asked as well.
+              (a) => a.guess || a.refined,
               () => undefined,
             )
           : Promise.resolve(undefined);
@@ -938,7 +942,8 @@ export async function discoverProducts(
             if (rightOnes(words, data, found).length >= enough(words)) return;
           }
           // Words that were only misheard have no nearest thing of their own.
-          if (await heard) return;
+          const other = await heard;
+          if (other && normalizeQuery(other) !== normalizeQuery(words)) return;
           await askNearest(words, plan!.store, data, found, { signal: options.signal });
         })();
         await Promise.all([

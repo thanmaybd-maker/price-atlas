@@ -92,10 +92,37 @@ describe('a wish that nobody sells ends at the nearest real thing', () => {
   });
   it('names the lowest real price when the budget is the problem', () => {
     const rows = [{ product: thing('Apple iPhone 15 128 GB'), paise: 4990000, store: 'Flipkart' }];
-    const near = nearByRules('iphone 15 under 5000');
-    expect(nearNote('iphone 15 under 5000', near, rows)).toContain(
-      'iphone 15 costs at least ₹49,900 right now, at Flipkart',
+    expect(nearNote('iphone 15 under 5000', rows)).toContain(
+      'The lowest price for iphone 15 right now is ₹49,900 at Flipkart',
     );
+    // The price of its older sister is never given as its own.
+    const sister = [{ product: thing('Apple iPhone 14 128 GB'), paise: 3990000, store: 'Croma' }];
+    expect(nearNote('iphone 15 under 5000', [...sister, ...rows])).toContain('₹49,900 at Flipkart');
+    expect(nearNote('iphone 15 under 5000', sister)).not.toContain('39,900');
+  });
+  it('names the nearest from what the shops show, never from what Gemini believes', () => {
+    const phone = [{ product: thing('Apple iPhone 18 Pro Max (256GB, Burgundy)'), paise: 17599000, store: 'Croma' }];
+    expect(nearNote('iPhone 20 Pro Max', phone)).toBe(
+      'No shop shows “iPhone 20 Pro Max”. The nearest on sale is the Apple iPhone 18 Pro Max.',
+    );
+    const washer = [{ product: thing('Thomson 12 kg Washing Machine'), paise: 1299900, store: 'Amazon' }];
+    expect(nearNote('washing machine 50 kg', washer)).toBe(
+      'No shop shows one with 50 kg. The nearest on sale has 12 kg.',
+    );
+  });
+  it('takes the most memory for a phone with 1 TB of RAM', () => {
+    expect(
+      order('phone with 1 TB RAM', [
+        ['OPPO A6S 5G Smartphone 4+128GB Purple', 24999],
+        ['OPPO Reno16 5G Smartphone 12+256GB White', 79999],
+        ['Samsung M17e 5G 128 GB, 4 GB RAM', 17499],
+      ])[0],
+    ).toContain('12+256GB');
+  });
+  it('takes no part for the thing', () => {
+    expect(isKind('Sk Hynix DDR3 DDR3 8 GB Laptop SDRAM', 'laptop')).toBe(false);
+    expect(isKind('YAROH 31v_K8 Wireless Mic Set: Type-C & iPhone', 'phone')).toBe(false);
+    expect(isKind('Pyle 19" 2U Server Rack Shelf, Vented Steel', 'rack server')).toBe(false);
   });
   it('works without Gemini: thing and words come from the question itself', () => {
     expect(nearByRules('pen drive 10 TB').thing).toBe('pen drive');
@@ -112,11 +139,15 @@ describe('what is only near the words is not the thing', () => {
     ['SanDisk Ultra Pen Drive', 'pen drive', true],
     ['Juarez Acoustic Guitar', 'acoustic guitar', true],
     ['Milton Water Bottle 1 L', 'water bottle', true],
+    ['HOT WHEELS Tornado Track Set', 'hot wheel', true],
   ])('%s for "%s" is the thing itself: %s', (title, question, yes) => {
     expect(namesItself(title, question)).toBe(yes);
   });
   it('a remote and a cart go with a television, they are none', () => {
     expect(isExtraFor('Vedascon RML1370 Sony TV Remote', 'sony tv')).toBe(true);
+    expect(isExtraFor('Vedascon RML1370 Compatible TV Remote Control Sony Bravia', 'sony tv')).toBe(true);
+    expect(isExtraFor('Mastering Sony Bravia 9 Smart TV User Guide: Tips', 'sony tv')).toBe(true);
+    expect(isExtraFor('Remote Control Car for Kids', 'car')).toBe(false);
     expect(isExtraFor('BIG VUE Heavy Duty Mobile TV Cart', '100 inch tv')).toBe(true);
     expect(isExtraFor('Sony Bravia 43 inch 4K TV with Remote', 'sony tv')).toBe(false);
   });
@@ -145,10 +176,10 @@ describe('what Gemini may add', () => {
   });
   it('takes plain words and refuses links, prices and markup', () => {
     expect(
-      acceptNear({ thing: 'Pen Drive', real: false, tries: ['2TB pen drive', 'http://x.y', '<b>'], note: 'No 10 TB pen drive is made.' }),
-    ).toEqual({ thing: 'pen drive', real: false, tries: ['2TB pen drive'], note: 'No 10 TB pen drive is made.' });
-    expect(acceptNear({ thing: '', real: false, tries: ['x y'], note: '' })).toBeUndefined();
-    expect(acceptNear({ thing: 'tv', real: 'no', tries: ['tv 43 inch'], note: '' })).toBeUndefined();
+      acceptNear({ thing: 'Pen Drive', real: false, tries: ['2TB pen drive under 5000', 'http://x.y', '<b>'] }),
+    ).toEqual({ thing: 'pen drive', real: false, tries: ['2TB pen drive'] });
+    expect(acceptNear({ thing: '', real: false, tries: ['x y'] })).toBeUndefined();
+    expect(acceptNear({ thing: 'tv', real: 'no', tries: ['tv 43 inch'] })).toBeUndefined();
   });
   it('asks once when the page and the search ask the same at the same moment', async () => {
     const f = vi.fn(async () =>

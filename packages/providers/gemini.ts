@@ -137,8 +137,6 @@ function prompt(query: string) {
     'figures nobody makes, a budget far below its price. Otherwise true.',
     '"tries": one to three short shop searches for the nearest products that really are on sale in',
     'India, the nearest first ("pen drive 10 TB" -> "2TB pen drive", "1TB pen drive"). No prices.',
-    '"note": when real is false, one plain sentence of at most 14 words that says what is not made',
-    'and what is the nearest. Otherwise an empty string.',
     '"guess": many shoppers speak their search, and the words then only sound right. When the words',
     'make little sense as a product but sound like one, give the search that was meant ("half',
     'wheels" -> "Hot Wheels", "natties jacket" -> "90s jacket", "play station fife" ->',
@@ -170,12 +168,14 @@ export function acceptNear(raw: {
   thing?: unknown;
   real?: unknown;
   tries?: unknown;
-  note?: unknown;
 }): AssistResult['near'] {
   const thing = plain(raw.thing, 40).toLowerCase();
-  const tries = plainList(raw.tries, 80, 3);
+  // A price in the words would only narrow the search.
+  const tries = plainList(raw.tries, 80, 3).map((t) =>
+    t.replace(/\s+(?:under|below|within|upto|up to|less than)\s.*$/i, ''),
+  );
   if (!thing || !tries.length || typeof raw.real !== 'boolean') return undefined;
-  return { thing, tries, real: raw.real, note: raw.real ? '' : plain(raw.note, 140) };
+  return { thing, tries, real: raw.real };
 }
 
 async function callGemini(query: string, f: Fetch, withThinkingOff: boolean, model: string) {
@@ -193,11 +193,10 @@ async function callGemini(query: string, f: Fetch, withThinkingOff: boolean, mod
           thing: { type: 'STRING' },
           real: { type: 'BOOLEAN' },
           tries: { type: 'ARRAY', items: { type: 'STRING' } },
-          note: { type: 'STRING' },
           guess: { type: 'STRING' },
           also: { type: 'ARRAY', items: { type: 'STRING' } },
         },
-        required: ['query', 'category', 'thing', 'real', 'tries', 'note', 'guess', 'also'],
+        required: ['query', 'category', 'thing', 'real', 'tries', 'guess', 'also'],
       },
       ...(withThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },

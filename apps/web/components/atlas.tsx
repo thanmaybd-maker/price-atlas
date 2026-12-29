@@ -1502,8 +1502,9 @@ export default function Atlas({
     ownOrder && effectiveTotalCount <= 60 ? 1 : Math.max(1, Math.ceil(effectiveTotalCount / 24));
   const currentPage = Math.min(pageCount, resultPage);
   const onThisPage = (rank: number) => rank >= (currentPage - 1) * 24 && rank < currentPage * 24;
+  const besides = new Set([...(nearFirst ? nearRows : []), ...guessRows].map((p) => p.id));
   const displayedExact = ownOrder
-    ? ordered.slice(0, 60)
+    ? ordered.filter((p) => !besides.has(p.id)).slice(0, 60)
     : filtered.filter((p, i) => onThisPage(settled ? serverOrder.get(p.id)! : i));
   // Picks and budget steps look at every match, not only at the ones loaded here.
   const picks: TopPick[] =
@@ -1546,7 +1547,7 @@ export default function Atlas({
           </div>
         </div>
         <div className="product-grid">
-          {nearRows.map((p, i) => Card({ p, index: i, badge: nearNow!.why[p.id] }))}
+          {nearRows.map((p, i) => Card({ p, index: i, badge: nearNow!.why[p.id] || undefined }))}
         </div>
       </section>
     );
