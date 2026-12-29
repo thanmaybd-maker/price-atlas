@@ -158,3 +158,22 @@ describe('assistQuery', () => {
     expect((await assistQuery('second query', reply('Second query'))).reason).toBe('limited');
   });
 });
+
+describe('an amount in words', () => {
+  it.each([
+    ['headphones under two thousand', 'headphones under 2000'],
+    ['laptop below fifty five thousand', 'laptop below 55000'],
+    ['phone under one lakh', 'phone under 100000'],
+    ['shoes under fifteen hundred', 'shoes under 1500'],
+    ['tv under one lakh twenty thousand rupees', 'tv under 120000 rupees'],
+    ['nothing phone two', 'nothing phone two'],
+    ['iphone 16', 'iphone 16'],
+  ])('%s', async (said, meant) => {
+    const { amountsInFigures, acceptRewrite } = await import('../packages/providers/gemini');
+    expect(amountsInFigures(said)).toBe(meant);
+    if (said !== meant) {
+      expect(acceptRewrite(said, meant)).toBe(meant);
+      expect(acceptRewrite(said, meant.replace(/\d+/, '999'))).toBeNull();
+    }
+  });
+});

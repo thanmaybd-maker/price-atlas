@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { postgres, offers, findProduct } from '../packages/database/postgres';
 import { evaluate, type Rule } from '../packages/domain/index';
 import { deliverTestAlerts } from '../packages/notifications/test-alerts';
+import { alertEmbed, postDiscord } from '../packages/notifications/discord';
+import { publicOrigin } from '../packages/notifications/origin';
 if (process.env.NODE_ENV === 'production' || process.env.VERCEL)
   throw new Error('Run this operator script locally, never in the web deployment.');
 try {
@@ -80,6 +82,21 @@ try {
     throw new Error('Enable email alerts for this account first.');
   const ids: string[] = [];
   for (const delivery of channels) {
+    // The table of operator tests knows email and Telegram only, so this one goes straight out.
+    if (delivery === 'discord') {
+      await postDiscord(
+        discordConnection.webhook_url,
+        'TEST ALERT, simulated price drop. No real price or target has been changed.',
+        fetch,
+        alertEmbed(
+          { title: product.name, store: real.store, price: simulated, target, productId },
+          publicOrigin(),
+          product.imageUrl,
+        ),
+      );
+      console.log(JSON.stringify({ event: 'simulated_price_drop', channel: 'discord', state: 'sent' }));
+      continue;
+    }
     const id = randomUUID();
     ids.push(id);
     const message = {

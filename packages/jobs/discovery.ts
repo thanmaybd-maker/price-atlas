@@ -28,6 +28,7 @@ import {
   scoreNearestCandidate,
 } from '../domain/nearest';
 import { applyIntent, parseQueryIntent, shopWords } from '../domain/query-intent';
+import { meantWords } from './meant';
 import { interpretQuery } from '../domain/query-interpreter';
 import { retailerSearchUrl, storesToAsk } from '../domain/retailers';
 import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
@@ -69,6 +70,8 @@ export type LookupData = {
   asked?: Store[];
   /** Place in the line while the site is full. */
   place?: number;
+  /** The question as it was understood, when it was typed another way. */
+  meant?: string;
   /** Things that go with what was asked: the filter for the vacuum cleaner. */
   extras?: { title: string; url: string; store: Store; itemPrice: number }[];
   message?: string;
@@ -580,7 +583,7 @@ export async function discoverProducts(
 ) {
   const nearest = Boolean(options.nearest);
   const { q, url, key } = lookupIdentity(value, scope, nearest);
-  const plan = url ? null : planLookup(q, scope, nearest);
+  let plan = url ? null : planLookup(q, scope, nearest);
   const claimed = await tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`search:${key}`]);
     const prior = (
@@ -610,7 +613,14 @@ export async function discoverProducts(
   running.set(key, { data, found });
   try {
     if (url) await readLink(url, data, options);
-    else await askStores(q, plan!, data, found, options);
+    else {
+      const words = nearest ? q : await meantWords(q);
+      if (words !== q) {
+        plan = planLookup(words, scope);
+        data.meant = words;
+      }
+      await askStores(words, plan!, data, found, options);
+    }
     delete data.place;
     data.message = closingWords(data, plan);
     await postgres().query(

@@ -73,7 +73,7 @@ import { localState, sessionState } from '../lib/browser-storage';
 import { visiblePoll } from '../lib/visible-poll';
 import { fetchJson } from '../lib/fetch-json';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
-import { discoveryConflict } from '../../../packages/domain/discovery-guard';
+import { discoveryConflict, isExtraFor } from '../../../packages/domain/discovery-guard';
 import {
   otherRetailerListings,
   retailerComparisonQuery,
@@ -1339,20 +1339,26 @@ export default function Atlas({
   const ordered = (() => {
     if (!ownOrder) return filtered;
     const place = new Map(lookup.ids.map((id, i) => [id, i]));
+    // A cookbook for an air fryer stands behind the air fryers.
+    const rank = (p: Product, at: number) =>
+      (isExtraFor(p.name, searchText) ? 1e6 : 0) + (at < 0 ? 9999 : at);
     const best = [...filtered].sort(
-      (a, b) => (place.get(a.id) ?? 9999) - (place.get(b.id) ?? 9999),
+      (a, b) => rank(a, place.get(a.id) ?? -1) - rank(b, place.get(b.id) ?? -1),
     );
     const held = orderRef.current;
     if (!lookup.busy && !held.kept) return best;
     for (const p of best) if (!held.ids.includes(p.id)) held.ids.push(p.id);
-    return best.sort((a, b) => held.ids.indexOf(a.id) - held.ids.indexOf(b.id));
+    return best.sort((a, b) => rank(a, held.ids.indexOf(a.id)) - rank(b, held.ids.indexOf(b.id)));
   })();
   /** The picture on each shop's tag: its cheapest thing that fits. */
   const shopPictures = new Map(
     (live ? lookup.sources || [] : []).flatMap((s) => {
       const paise = s.best || s.over;
-      const offer = paise && offers.find((o) => o.store === s.store && o.itemPrice === paise);
-      const picture = offer && products.find((p) => p.id === offer.productId)?.imageUrl;
+      const theirs = paise ? offers.filter((o) => o.store === s.store) : [];
+      const pictureOf = (o?: Offer) => products.find((p) => p.id === o?.productId)?.imageUrl;
+      const picture =
+        pictureOf(theirs.find((o) => o.itemPrice === paise)) ||
+        pictureOf(theirs.find((o) => lookup.ids.includes(o.productId) && pictureOf(o)));
       return picture ? [[s.store as string, picture] as const] : [];
     }),
   );

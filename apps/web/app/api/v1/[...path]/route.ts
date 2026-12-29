@@ -305,7 +305,8 @@ async function handler(req: NextRequest) {
           flipkartSearch(q).catch(() => []),
         ]);
         let payload: Record<string, unknown> = found;
-        if (found.available && found.reason !== 'limited') {
+        // Web results are worth showing with or without Gemini.
+        if (found.reason !== 'limited') {
           let extra = live;
           if (!found.candidates.length && !live.length)
             extra = (
@@ -315,6 +316,7 @@ async function handler(req: NextRequest) {
             const seen = new Set(extra.map((c) => c.url));
             payload = {
               ...found,
+              available: true,
               candidates: [...extra, ...found.candidates.filter((c) => !seen.has(c.url))].slice(
                 0,
                 8,

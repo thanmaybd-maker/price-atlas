@@ -54,6 +54,50 @@ export function protectedTokens(query: string) {
     .filter((t) => /\d/.test(t));
 }
 
+const SMALL =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(
+    ' ',
+  );
+const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const TIMES: Record<string, number> = { hundred: 100, thousand: 1000, lakh: 100000, lakhs: 100000 };
+
+/** "under two thousand" says the same as "under 2000". Only amounts with a multiplier count. */
+export function amountsInFigures(query: string) {
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    let total = 0;
+    let part = 0;
+    let big = false;
+    for (const w of run) {
+      const n = SMALL.indexOf(w);
+      const t = TENS.indexOf(w);
+      if (n >= 0) part += n;
+      else if (t >= 0) part += (t + 2) * 10;
+      else {
+        big = true;
+        if (TIMES[w] === 100) part = (part || 1) * 100;
+        else {
+          total += (part || 1) * TIMES[w];
+          part = 0;
+        }
+      }
+    }
+    out.push(...(big ? [String(total + part)] : run));
+    run = [];
+  };
+  for (const word of words(query).split(' ')) {
+    const w = word.toLowerCase();
+    if (SMALL.includes(w) || TENS.includes(w) || (TIMES[w] && run.length)) run.push(w);
+    else {
+      flush();
+      out.push(word);
+    }
+  }
+  flush();
+  return out.join(' ');
+}
+
 /** Validate a model rewrite against the original. Returns the cleaned rewrite or null. */
 export function acceptRewrite(original: string, proposal: unknown): string | null {
   if (typeof proposal !== 'string') return null;
@@ -65,7 +109,7 @@ export function acceptRewrite(original: string, proposal: unknown): string | nul
   // The rewrite must carry exactly the same numbers: adding one ("xm5" -> "WH-1000XM5")
   // or dropping one would point at a different variant.
   const digits = (s: string) => (s.match(/\d+/g) || []).sort().join(',');
-  if (digits(next) !== digits(original)) return null;
+  if (![digits(original), digits(amountsInFigures(original))].includes(digits(next))) return null;
   return fold(next) === fold(original) ? null : next;
 }
 
@@ -76,6 +120,7 @@ function prompt(query: string) {
     'Correct spelling, brand capitalisation and obvious word order. Expand common shorthand',
     '(e.g. "iph" -> "iPhone", "sammy" -> "Samsung"). Keep it a short search query, not a sentence.',
     'Never change, add or remove any number, model code, storage, size, pack count or ISBN.',
+    'An amount in words becomes figures: "two thousand" -> "2000".',
     'Do not add words the shopper did not imply. If the query is already fine, return it unchanged.',
     `Pick the best category from: ${categories}. Use "other" if unsure.`,
     `Query: ${JSON.stringify(query)}`,
