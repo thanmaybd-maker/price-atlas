@@ -1,8 +1,9 @@
 // Keeps small versions of the shop pictures that the recorded copy shows on a stage: the home
-// page, the showcase questions and the first products of every category. The folder is not in
-// git; the pictures belong to the stores and serve this one laptop without internet.
+// page, the showcase questions and the first products of every category. With --all it goes
+// through the whole copy, so that any question of a visitor has its pictures without internet.
+// The folder is not in git; the pictures belong to the stores and serve this one laptop.
 //
-//   ATLAS_RECORDED=exhibition/recorded-copy.json.gz node --import tsx scripts/cache-pictures.ts
+//   ATLAS_RECORDED=exhibition/recorded-copy.json.gz node --import tsx scripts/cache-pictures.ts [--all]
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -89,6 +90,7 @@ async function main() {
     add(p);
   }
   for (const p of [...wanted.values()]) for (const id of familyMembers(p)) add(byId.get(id));
+  if (process.argv.includes('--all')) for (const p of all) add(p);
 
   const dir = path.resolve(PICTURE_DIR);
   await mkdir(dir, { recursive: true });
@@ -109,7 +111,7 @@ async function main() {
   const work = async () => {
     for (let url = jobs.pop(); url; url = jobs.pop()) {
       try {
-        const r = await fetch(sizedImage(url, 480)!, {
+        const r = await fetch(sizedImage(url, wanted.size > 3000 ? 360 : 480)!, {
           signal: AbortSignal.timeout(15_000),
           headers: { Accept: 'image/webp,image/jpeg,image/png' },
         });

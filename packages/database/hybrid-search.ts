@@ -986,6 +986,8 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
     const oldest = searchCache.keys().next().value;
     if (oldest) searchCache.delete(oldest);
   }
-  searchCache.set(cacheKey, { value: result, expiresAt: Date.now() + CACHE_TTL_MS });
+  // The recorded copy cannot change while it is open, so its answers may stay.
+  const keep = process.env.ATLAS_RECORDED && !isLive ? 12 * 3600_000 : CACHE_TTL_MS;
+  searchCache.set(cacheKey, { value: result, expiresAt: Date.now() + keep });
   return result;
 }

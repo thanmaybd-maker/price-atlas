@@ -15,3 +15,5 @@ Thumbs.db
 *.key
 *.backup
 *.enc
+# Shop pictures kept for the offline copy (scripts/cache-pictures.ts)
+apps/web/public/pictures/

@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import type { Offer, Product } from '../domain/index';
 import { familyKey } from '../domain/model-family';
 import { priceStory, type PriceStory } from '../domain/price-story';
+import { localPicture } from './pictures';
 
 export type StoryWatch = { product: Product; observations: Offer[] };
 export type HomeStory = PriceStory & { play: StoryWatch[] };
@@ -23,7 +24,7 @@ function file(): string | null {
   const name = process.env.ATLAS_RECORDED || path.join('exhibition', 'recorded-copy.json.gz');
   // `next dev apps/web` and `next start` differ in their working folder.
   for (const root of [process.cwd(), path.join(process.cwd(), '..', '..')]) {
-    const full = path.isAbsolute(name) ? name : path.join(root, name);
+    const full = path.isAbsolute(name) ? name : path.join(/*turbopackIgnore: true*/ root, name);
     if (existsSync(full)) return full;
   }
   return null;
@@ -64,6 +65,7 @@ export function homeStory(): HomeStory | null {
     history: Offer[];
   };
   if (copy.kind !== 'price-atlas-recorded-copy') return null;
+  for (const p of copy.products) p.imageUrl = localPicture(p.imageUrl);
   const story = priceStory(copy);
   const bySlug = new Map(copy.products.map((p) => [p.slug, p]));
   const per = new Map<string, number>();

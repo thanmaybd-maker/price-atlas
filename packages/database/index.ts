@@ -4,6 +4,7 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { randomUUID, createHash } from 'node:crypto';
 import { products, extendedDemoProducts } from './catalog';
+import { localPicture } from './pictures';
 import { validateObservation, demoPolicy, offerSchema } from '../providers/index';
 import {
   evaluate,
@@ -128,7 +129,8 @@ function copyData() {
   const products = c
     .prepare('SELECT data FROM products ORDER BY rowid')
     .all()
-    .map((r) => JSON.parse(r.data as string) as Product);
+    .map((r) => JSON.parse(r.data as string) as Product)
+    .map((p) => (p.imageUrl ? { ...p, imageUrl: localPicture(p.imageUrl) } : p));
   const offers = c
     .prepare(
       'SELECT o.data FROM current_offers c JOIN observations o ON o.id=c.observation_id',

@@ -132,7 +132,8 @@ export function SearchIntelligence({
               </strong>
             </span>
           )}
-          {dimension && (
+          {/* While we still ask what kind of thing it is, the unit is an open question too. */}
+          {dimension && !disambiguation && (
             <>
               <span className="intel-pill">
                 <Ruler size={12} />

@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import './fonts.css';
 import './globals.css';
 import './atlas-v2.css';
-import './home-sketch.css';
 import './categories-sketch.css';
 import './theme.css';
 import './showdown.css';

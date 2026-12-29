@@ -1642,6 +1642,13 @@
     min-height: 0;
     gap: 8px;
   }
+  .sign-in {
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .sign-in svg {
+    display: none;
+  }
   .footer-top,
   .footer-bottom {
     flex-direction: column;

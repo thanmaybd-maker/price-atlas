@@ -18,7 +18,7 @@ export function AtlasPicks({ picks }: { picks: TopPick[] }) {
         >
           <Picture src={pick.product.imageUrl} />
           <span className="pick-words">
-            <em>{pick.label}</em>
+            <em>{pick.label.charAt(0) + pick.label.slice(1).toLowerCase()}</em>
             <strong>{shortName(pick.product.name)}</strong>
             <span>{variantFacts(pick.product).slice(0, 2).join(', ')}</span>
             <b>{money(pick.price.paise)}</b>

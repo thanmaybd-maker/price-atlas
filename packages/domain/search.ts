@@ -11,7 +11,7 @@ export const bundleMismatch = (title: string, query: string) =>
   /\b(?:bundle|combo|kit)\b/i.test(title) &&
   !/\b(?:developer|dev|starter|evaluation)\s+kit\b/i.test(title) &&
   !/\b(?:bundle|combo|kit|set|pack)\b/i.test(query);
-export const normalizeQuery = (value: string) =>
+const normalizeText = (value: string) =>
   value
     .replace(/[™®©]/g, '')
     .normalize('NFKC')
@@ -44,6 +44,16 @@ export const normalizeQuery = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
+// The same product names pass through here for every question and every unit of "4 by 6".
+const normalized = new Map<string, string>();
+export function normalizeQuery(value: string) {
+  const known = normalized.get(value);
+  if (known !== undefined) return known;
+  if (normalized.size >= 60_000) normalized.clear();
+  const made = normalizeText(value);
+  normalized.set(value, made);
+  return made;
+}
 // Words that never identify a product.
 const IGNORED_WORDS = new Set([
   'buy',
@@ -226,6 +236,52 @@ export function editDistance(a: string, b: string) {
   }
   return d[m][n];
 }
+type SearchWords = { raw: string; words: string[]; tokens: Set<string>; adjacentJoins: Set<string> };
+// One question looks at thousands of products, and "4 by 6" asks in several units. Their words do
+// not change between two questions, so they are prepared once per product and text.
+const wordCache = new WeakMap<object, SearchWords>();
+function searchWords(product: Pick<Product, 'name'>, raw: string): SearchWords {
+  const known = wordCache.get(product);
+  if (known?.raw === raw) return known;
+  const text = stripNonPhysicalMemoryText(raw);
+  // Board listings often omit the generic noun while retaining GPU model and GDDR type.
+  // Host computers must not acquire that standalone-card synonym.
+  const graphicsBoard =
+    /\b(?:rtx|gtx)[ -]?\d{3,4}\b/i.test(text) &&
+    /\b(?:GDDR[3-9]|\d+\s*GB)\b/i.test(text) &&
+    !/\b(?:laptop|notebook|desktop|computer|pc)\b/i.test(text);
+  const haystack = normalizeQuery(`${text} ${graphicsBoard ? 'graphics card gpu' : ''}`);
+  const words = haystack.split(' ').filter(Boolean);
+  const tokens = new Set(words);
+  // Safe compound splits without ever polluting "headphone"/"earphone" with "phone".
+  if (tokens.has('smartwatch')) tokens.add('watch');
+  if (tokens.has('smartphone')) tokens.add('phone');
+  if (tokens.has('powerbank')) {
+    tokens.add('power');
+    tokens.add('bank');
+  }
+  // Recognize authentic phone models ("iQOO Z9s 5G", "Galaxy S24") as phones without ever polluting headphones.
+  if (
+    !tokens.has('phone') &&
+    /\b(?:iqoo|xperia|iphone|galaxy\s+(?!tab|buds|watch|book)[asmzf]|oneplus\s+(?!pad|buds|watch)|redmi\s+(?!pad|buds|watch)|poco|realme|vivo|oppo|pixel\s*\d|nokia\s+\d{3,4}|itel\s+ace|lava\s+a\d+|jiobharat)\b/i.test(
+      product.name,
+    ) &&
+    !/\b(?:headphone|earphone|earbud|headset|case|cover|charger|cable|stand|holder|pod|balm)\b/i.test(
+      product.name,
+    )
+  ) {
+    tokens.add('phone');
+  }
+  // Adjacent multi-word joins ("fire" + "boltt" -> "fireboltt") never split inside a single token.
+  const adjacentJoins = new Set<string>();
+  for (let i = 0; i < words.length - 1; i++) {
+    adjacentJoins.add(`${words[i]}${words[i + 1]}`);
+    if (i < words.length - 2) adjacentJoins.add(`${words[i]}${words[i + 1]}${words[i + 2]}`);
+  }
+  const made = { raw, words, tokens, adjacentJoins };
+  wordCache.set(product, made);
+  return made;
+}
 export function matchesQuery(
   product: Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
   query: string,
@@ -284,43 +340,10 @@ export function matchesQuery(
     .map(([key, value]) => `${key} ${value}`)
     .join(' ');
   const safeSubtitle = BOILERPLATE_SUBTITLE_RE.test(product.subtitle || '') ? '' : product.subtitle;
-  const text = stripNonPhysicalMemoryText(
+  const { words, tokens, adjacentJoins } = searchWords(
+    product,
     `${product.name} ${product.brand} ${safeSubtitle} ${details}`,
   );
-  // Board listings often omit the generic noun while retaining GPU model and GDDR type.
-  // Host computers must not acquire that standalone-card synonym.
-  const graphicsBoard =
-    /\b(?:rtx|gtx)[ -]?\d{3,4}\b/i.test(text) &&
-    /\b(?:GDDR[3-9]|\d+\s*GB)\b/i.test(text) &&
-    !/\b(?:laptop|notebook|desktop|computer|pc)\b/i.test(text);
-  const haystack = normalizeQuery(`${text} ${graphicsBoard ? 'graphics card gpu' : ''}`);
-  const words = haystack.split(' ').filter(Boolean);
-  const tokens = new Set(words);
-  // Safe compound splits without ever polluting "headphone"/"earphone" with "phone".
-  if (tokens.has('smartwatch')) tokens.add('watch');
-  if (tokens.has('smartphone')) tokens.add('phone');
-  if (tokens.has('powerbank')) {
-    tokens.add('power');
-    tokens.add('bank');
-  }
-  // Recognize authentic phone models ("iQOO Z9s 5G", "Galaxy S24") as phones without ever polluting headphones.
-  if (
-    !tokens.has('phone') &&
-    /\b(?:iqoo|xperia|iphone|galaxy\s+(?!tab|buds|watch|book)[asmzf]|oneplus\s+(?!pad|buds|watch)|redmi\s+(?!pad|buds|watch)|poco|realme|vivo|oppo|pixel\s*\d|nokia\s+\d{3,4}|itel\s+ace|lava\s+a\d+|jiobharat)\b/i.test(
-      product.name,
-    ) &&
-    !/\b(?:headphone|earphone|earbud|headset|case|cover|charger|cable|stand|holder|pod|balm)\b/i.test(
-      product.name,
-    )
-  ) {
-    tokens.add('phone');
-  }
-  // Adjacent multi-word joins ("fire" + "boltt" -> "fireboltt") never split inside a single token.
-  const adjacentJoins = new Set<string>();
-  for (let i = 0; i < words.length - 1; i++) {
-    adjacentJoins.add(`${words[i]}${words[i + 1]}`);
-    if (i < words.length - 2) adjacentJoins.add(`${words[i]}${words[i + 1]}${words[i + 2]}`);
-  }
   const matchWord = (word: string) => {
     if (/\d/.test(word)) {
       if (tokens.has(word)) return true;

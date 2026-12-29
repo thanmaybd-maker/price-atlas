@@ -12,7 +12,7 @@ function list() {
   if (kept) return kept;
   kept = {};
   for (const root of [process.cwd(), path.join(process.cwd(), '..', '..')]) {
-    const file = path.join(root, PICTURE_DIR, 'index.json');
+    const file = path.join(/*turbopackIgnore: true*/ root, PICTURE_DIR, 'index.json');
     if (!existsSync(file)) continue;
     kept = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
     break;

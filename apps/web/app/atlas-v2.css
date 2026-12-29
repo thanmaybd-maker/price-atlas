@@ -913,7 +913,7 @@ h2 {
 }
 .offers-lean .offer-price > strong {
   display: block;
-  font-family: var(--v2-head, Manrope, sans-serif);
+  font-family: var(--v2-head);
   font-size: 24px;
   letter-spacing: -0.5px;
 }
