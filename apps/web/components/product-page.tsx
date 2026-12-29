@@ -30,7 +30,10 @@ import { unitPrice } from '../../../packages/domain/unit-price';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
 import { PriceMap, backtestWords, linesFrom, priceStep, shortDate } from './price-map';
 import { ProductArt } from './product-art';
-import { ProductExtras } from './product-detail';
+import { AlsoLookedAt, ProductExtras } from './product-detail';
+import { VariantChooser } from './variant-chooser';
+import type { Related } from '../../../packages/domain/related';
+import type { VariantGroup } from '../../../packages/domain/variants';
 import { nativeMoney } from '../../../packages/providers/fx';
 import { FxNote } from './fx-note';
 
@@ -54,6 +57,9 @@ export type ProductPageProps = {
   history: Offer[];
   /** Recorded prices of other listings of the same model and memory. */
   siblings: Offer[];
+  variants: VariantGroup[];
+  related: Related[];
+  modelQuestion: string;
   category: string;
   rules: Rule[];
   saved: boolean;
@@ -290,6 +296,10 @@ export function ProductPage(props: ProductPageProps) {
               ))}
             </ul>
           )}
+          <VariantChooser
+            groups={props.variants}
+            ask={offline || demo ? '' : props.modelQuestion}
+          />
           {headline ? (
             <>
               <p className="price-now">
@@ -669,6 +679,7 @@ export function ProductPage(props: ProductPageProps) {
       </section>
 
       <ProductExtras product={p} products={products} offers={offers} headline={headline} />
+      <AlsoLookedAt items={props.related} category={props.category} categoryId={p.category} />
 
       <section className="chapter proof" aria-labelledby="proof-title">
         <header>

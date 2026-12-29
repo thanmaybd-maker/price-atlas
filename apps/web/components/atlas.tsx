@@ -65,6 +65,8 @@ import { ShopsSaid, StoreRing } from './store-ring';
 import { liveSearch, type LiveAnswer } from '../lib/live-search';
 import { CategoriesBoard } from './categories-board';
 import { ProductPage } from './product-page';
+import type { Related } from '../../../packages/domain/related';
+import { narrowing, type VariantGroup } from '../../../packages/domain/variants';
 import { RecentHistory } from './recent-history';
 import { matchesQuery, normalizeQuery } from '../../../packages/domain/search';
 import { retailers } from '../../../packages/domain/retailers';
@@ -219,6 +221,9 @@ export default function Atlas({
   initialShortlist = null,
   heroTags = [],
   initialSiblings = [],
+  initialVariants = [],
+  initialRelated = [],
+  modelQuestion = '',
 }: {
   route: string[];
   mode?: 'demo' | 'live' | 'recorded';
@@ -233,6 +238,11 @@ export default function Atlas({
   heroTags?: HeroTag[];
   /** Recorded prices of other listings of the same model, for the product page. */
   initialSiblings?: Offer[];
+  /** Storage, colour or size to choose from, on the product page. */
+  initialVariants?: VariantGroup[];
+  initialRelated?: Related[];
+  /** The model without its version, to ask every shop for the others. */
+  modelQuestion?: string;
   initialShortlist?: {
     id: string;
     title: string;
@@ -1506,6 +1516,14 @@ export default function Atlas({
   const displayedExact = ownOrder
     ? ordered.filter((p) => !besides.has(p.id)).slice(0, 60)
     : filtered.filter((p, i) => onThisPage(settled ? serverOrder.get(p.id)! : i));
+  /** "iPhone 15" is on sale in three sizes and five colours: offer them as the next question. */
+  const versionsNow =
+    page === 'search' && searchText
+      ? narrowing(
+          searchText,
+          displayedExact.filter((p) => !isExtraFor(p.name, searchText)),
+        )
+      : [];
   // Picks and budget steps look at every match, not only at the ones loaded here.
   const picks: TopPick[] =
     currentPage > 1
@@ -2108,6 +2126,24 @@ export default function Atlas({
             {nearFirst && nearRows.length > 0 && displayedExact.length > 0 && (
               <h3 className="near-rest">Other things the shops showed for these words</h3>
             )}
+            {!ringShown && !nearFirst && currentPage === 1 && versionsNow.length > 0 && (
+              <div className="narrow" aria-label="Choose your version">
+                {versionsNow.map((g) => (
+                  <p key={g.name}>
+                    <span>{g.name}</span>
+                    {g.options.map((o) => (
+                      <Link
+                        prefetch={false}
+                        key={o.label}
+                        href={`/search?q=${encodeURIComponent(o.ask)}${searchStore !== 'all' ? `&store=${encodeURIComponent(searchStore)}` : ''}`}
+                      >
+                        {o.label}
+                      </Link>
+                    ))}
+                  </p>
+                ))}
+              </div>
+            )}
             {displayedExact.length ? (
               <>
                 <div className="product-grid">
@@ -2588,6 +2624,9 @@ export default function Atlas({
             offers={offers}
             history={history}
             siblings={initialSiblings}
+            variants={initialVariants}
+            related={initialRelated}
+            modelQuestion={modelQuestion}
             category={categories.find((c) => c.id === current.category)?.name ?? 'Products'}
             rules={session.rules}
             saved={saved(current.id)}

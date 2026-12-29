@@ -48,7 +48,7 @@ const PART = /\b(?:so-?dimm|sd-?ram|ddr\d\w*\s+(?:ram|\d+\s*gb)|mic|mics|microph
 const RAM = new Set([1, 2, 3, 4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128, 192, 256]);
 type Thing = Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>;
 /** The figures of a product, also from "12+256GB" in a phone's name. */
-function figures(product: Thing): SpecQuantity[] {
+export function figures(product: Thing): SpecQuantity[] {
   const pair = product.name.match(/\b(\d{1,2})\s*(?:gb)?\s*\+\s*(\d{2,4})\s*gb\b/i);
   const read = productSpecs(product as Product).filter(
     (s) => s.role !== 'ram' || (RAM.has(s.value) && !pair),
@@ -73,13 +73,13 @@ const contentWords = (question: string) => {
   ];
 };
 
-const inWords = (s: SpecQuantity) => {
+export const inWords = (s: SpecQuantity) => {
   const cut = (n: number) => String(Number(n.toFixed(1)));
   switch (s.unit) {
     case 'gb':
       return s.value >= 1024 ? `${cut(s.value / 1024)} TB` : `${cut(s.value)} GB`;
     case 'ml':
-      return s.value >= 1000 ? `${cut(s.value / 1000)} litres` : `${cut(s.value)} ml`;
+      return s.value >= 1000 ? `${cut(s.value / 1000)} ${s.value === 1000 ? 'litre' : 'litres'}` : `${cut(s.value)} ml`;
     case 'g':
       return s.value >= 1000 ? `${cut(s.value / 1000)} kg` : `${cut(s.value)} g`;
     case 'mah':

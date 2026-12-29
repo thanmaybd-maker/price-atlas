@@ -17,6 +17,9 @@ import type { DimUnit } from '../../../../packages/domain/dimensions';
 import { maxPaiseFromUrl } from '../../../../packages/domain/budget-param';
 import { phoneTypeFrom } from '../../../../packages/domain/ranking';
 import { retailerComparisonQuery } from '../../../../packages/domain/retailer-comparison';
+import { knownPrice } from '../../../../packages/domain/query-intent';
+import { kindOf, relatedTo } from '../../../../packages/domain/related';
+import { modelKey, modelQuestion, variantGroups } from '../../../../packages/domain/variants';
 export const dynamic = 'force-dynamic';
 
 function firstParam(val: string | string[] | undefined): string {
@@ -36,7 +39,10 @@ export default async function Page({
   if (path[0] === 'p') {
     const product = await findProduct(path[1]);
     if (!product) notFound();
-    const [observations, productOffers, found, members] = await Promise.all([
+    const model = modelKey(product) ? modelQuestion(product) : '';
+    // The other versions and what else there is are extras: the page never waits for a failure.
+    const none = { products: [], offers: [] };
+    const [observations, productOffers, found, versions, members] = await Promise.all([
       history(product.id, 90),
       offers(product.id),
       searchCatalogServer({
@@ -44,6 +50,9 @@ export default async function Page({
         category: product.category,
         limit: 24,
       }),
+      model
+        ? searchCatalogServer({ query: model, category: product.category, limit: 48 }).catch(() => none)
+        : none,
       source.mode === 'demo'
         ? []
         : Promise.all(
@@ -64,17 +73,37 @@ export default async function Page({
       [product, ...related.products],
       [...productOffers, ...related.offers.filter((o) => o.productId !== product.id)],
     );
-    const siblings = await Promise.all(
-      (family?.stores ?? [])
-        .filter((l) => l.product.id !== product.id)
-        .slice(0, 3)
-        .map((l) => history(l.product.id, 90)),
-    );
+    const paise = knownPrice(product.id, productOffers)?.paise ?? null;
+    const [siblings, others] = await Promise.all([
+      Promise.all(
+        (family?.stores ?? [])
+          .filter((l) => l.product.id !== product.id)
+          .slice(0, 3)
+          .map((l) => history(l.product.id, 90)),
+      ),
+      searchCatalogServer({
+        query: kindOf(product),
+        category: product.category,
+        limit: 48,
+        // From the top down to it: the neighbours in price, not the cheapest of the shop.
+        ...(paise ? { maxPaiseOverride: Math.round(paise * 1.5), sort: 'price-desc' } : {}),
+      }).catch(() => none),
+    ]);
+    const all = {
+      products: [...related.products, ...versions.products],
+      offers: [
+        ...productOffers,
+        ...[...related.offers, ...versions.offers].filter((o) => o.productId !== product.id),
+      ],
+    };
     return (
       <Atlas
         route={path}
         {...source}
         initialSiblings={siblings.flat()}
+        initialVariants={variantGroups(product, all.products, all.offers)}
+        initialRelated={relatedTo(product, paise, others.products, others.offers)}
+        modelQuestion={model}
         initialProducts={[product, ...related.products.filter((p) => p.id !== product.id)]}
         initialOffers={[
           ...productOffers,

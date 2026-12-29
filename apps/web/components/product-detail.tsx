@@ -12,6 +12,8 @@ import {
   type DimUnit,
 } from '../../../packages/domain/dimensions';
 import { shortDate } from './price-map';
+import { ProductArt } from './product-art';
+import type { Related } from '../../../packages/domain/related';
 
 type Companion = {
   product: Product;
@@ -21,6 +23,45 @@ type Companion = {
   status?: 'confirmed' | 'check';
   offers: Offer[];
 };
+
+/** Other models near this price, so the page is never the end of the road. */
+export function AlsoLookedAt({
+  items,
+  category,
+  categoryId,
+}: {
+  items: Related[];
+  category: string;
+  categoryId: Product['category'];
+}) {
+  if (!items.length) return null;
+  return (
+    <section className="chapter also-looked" aria-labelledby="also-title">
+      <header>
+        <h2 id="also-title">People also look at</h2>
+        <Link prefetch={false} href={`/category/${categoryId}`}>
+          All {category.toLowerCase()}
+        </Link>
+      </header>
+      <ul className="also-row">
+        {items.map((r) => (
+          <li key={r.id}>
+            <Link prefetch={false} href={`/p/${r.slug}`}>
+              <ProductArt product={r.art as Product} />
+              <strong>{r.name}</strong>
+              {r.facts && <span>{r.facts}</span>}
+              <b>{money(r.paise)}</b>
+              <small>
+                {r.store}
+                {r.fresh ? '' : `, seen ${shortDate(r.observedAt)}`}
+              </small>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** What a shopper asks next: does it fit, is there something like it for less, what goes with it. */
 export function ProductExtras({
