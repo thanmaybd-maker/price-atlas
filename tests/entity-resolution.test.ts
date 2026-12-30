@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { matchCrossStoreProduct } from '../packages/matching/entity-resolution';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { matchCrossStoreProduct, matchKeys } from '../packages/matching/entity-resolution';
+import type { Product } from '../packages/domain/index';
 import { otherRetailerListings } from '../packages/domain/retailer-comparison';
 import { makeOffer, makeProduct } from './fixtures/india-catalog';
 
@@ -262,5 +265,40 @@ describe('P2.1 cross-store entity resolution', () => {
         },
       ).matched,
     ).toBe(true);
+  });
+});
+
+describe('keys two listings must share', () => {
+  const all: Product[] = JSON.parse(
+    gunzipSync(readFileSync(new URL('../exhibition/recorded-copy.json.gz', import.meta.url))).toString(),
+  ).products;
+  it('every pair that is the same thing shares a key, so nothing is lost by comparing only those', () => {
+    let same = 0;
+    for (const category of new Set(all.map((p) => p.category))) {
+      const shelf = all.filter((p) => p.category === category).slice(0, 90);
+      const keys = shelf.map((p) => matchKeys(p.name, p.brand, p.category, p.attributes || {}));
+      const others = shelf.map((p) =>
+        // As a shop's own listing is read: the maker comes from its attributes, not from us.
+        matchKeys(p.name, p.attributes?.Brand, p.category, p.attributes || {}),
+      );
+      for (const [i, a] of shelf.entries())
+        for (const [j, b] of shelf.entries()) {
+          const met = matchCrossStoreProduct(a, {
+            title: b.name,
+            category: b.category,
+            attributes: b.attributes || {},
+            condition: 'new',
+          }).matched;
+          if (!met) continue;
+          same++;
+          if (!keys[i].some((key) => others[j].includes(key)))
+            expect.fail(`${a.name} = ${b.name}, but they share no key`);
+        }
+    }
+    expect(same).toBeGreaterThan(50);
+  }, 60000);
+  it('a curtain has nothing to be recognised by', () => {
+    expect(matchKeys('Door curtain 7 feet blue', 'Story@home', 'home-kitchen', {})).toEqual([]);
+    expect(matchKeys('Sony WH-1000XM5 Wireless Headphones', 'Sony', 'audio', {})).toHaveLength(1);
   });
 });

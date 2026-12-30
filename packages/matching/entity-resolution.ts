@@ -233,6 +233,29 @@ function extractRamToken(title: string, attrs: Record<string, string>): string {
   return m ? m[1].toLowerCase().replace(/\s+/g, '') : '';
 }
 
+/**
+ * What two listings must have in common before `matchCrossStoreProduct` can say yes: a barcode, a
+ * model number or a model name. A curtain has none of them, so it needs no comparison at all.
+ */
+export function matchKeys(
+  title: string,
+  brand: string | undefined,
+  category: Category,
+  attributes: Record<string, string>,
+): string[] {
+  const own = normalizedAttributes(attributes);
+  const plain = (value: string) => value.toLowerCase().replace(/[\s-]/g, '');
+  const maker = inferBrand(brand, title, category);
+  const family = maker && modelFamilyKey(title, maker);
+  return [
+    ...new Set([
+      ...[own.GTIN, own.ISBN].filter(Boolean).map((code) => `code:${plain(code)}`),
+      ...(own['Model Number'] ? [`number:${plain(own['Model Number'])}`] : []),
+      ...(family ? [`family:${family}`] : []),
+    ]),
+  ];
+}
+
 export function matchCrossStoreProduct(
   existing: Pick<Product, 'name' | 'brand' | 'category' | 'color' | 'attributes'>,
   candidate: {

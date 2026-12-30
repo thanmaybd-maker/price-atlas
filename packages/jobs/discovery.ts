@@ -271,35 +271,41 @@ const lost = (step: string, error: unknown) =>
     }),
   );
 type Batch = { cards: ScrapedProduct[]; done: (ids: string[]) => void; fail: (e: unknown) => void };
-let waiting: Batch[] = [];
-let saving = false;
+const waiting: Batch[] = [];
+/** Small steps, a few side by side: one step for a full hall would run into the database's limits. */
+const CARDS_AT_ONCE = 120;
+const LANES = 3;
+let lanes = 0;
+async function saveGroup(group: Batch[]): Promise<void> {
+  try {
+    const results = await importCards(
+      group.flatMap((g) => g.cards),
+      `lookup-${randomUUID()}`,
+    );
+    let at = 0;
+    for (const g of group) {
+      g.done(results.slice(at, at + g.cards.length).map((r) => r.productId));
+      at += g.cards.length;
+    }
+  } catch (error) {
+    if (group.length === 1) return group[0].fail(error);
+    // One bad listing must not cost the others: each half is tried again, down to the bad one.
+    const half = Math.ceil(group.length / 2);
+    await saveGroup(group.slice(0, half));
+    await saveGroup(group.slice(half));
+  }
+}
 async function saveWaiting() {
-  if (saving) return;
-  saving = true;
+  if (lanes >= LANES) return;
+  lanes++;
   try {
     while (waiting.length) {
-      const batch = waiting;
-      waiting = [];
-      const save = async (group: Batch[]) => {
-        const results = await importCards(
-          group.flatMap((g) => g.cards),
-          `lookup-${randomUUID()}`,
-        );
-        let at = 0;
-        for (const g of group) {
-          g.done(results.slice(at, at + g.cards.length).map((r) => r.productId));
-          at += g.cards.length;
-        }
-      };
-      try {
-        await save(batch);
-      } catch {
-        // One bad listing must not cost the others: every store is tried once on its own.
-        for (const one of batch) await save([one]).catch(one.fail);
-      }
+      let cards = 0;
+      const full = waiting.findIndex((one) => (cards += one.cards.length) > CARDS_AT_ONCE);
+      await saveGroup(waiting.splice(0, full < 0 ? waiting.length : Math.max(1, full)));
     }
   } finally {
-    saving = false;
+    lanes--;
   }
 }
 const saveCards = (cards: ScrapedProduct[]) =>

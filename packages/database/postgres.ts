@@ -22,7 +22,7 @@ import {
   type ScrapedProduct,
 } from '../providers/scraper';
 import { categoryFor, compareAttributes, normalizedAttributes } from '../matching/index';
-import { matchCrossStoreProduct } from '../matching/entity-resolution';
+import { matchCrossStoreProduct, matchKeys } from '../matching/entity-resolution';
 import { livePolicy } from '../providers/live';
 let pool: Pool;
 export function useTestDatabase(value: Pool) {
@@ -39,20 +39,30 @@ export function postgres() {
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 20000,
     statement_timeout: 20000,
+    // The database gives up after 20 seconds. If not even that answer arrives, the line is dead.
+    query_timeout: 25000,
+    keepAlive: true,
     lock_timeout: 4000,
     idle_in_transaction_session_timeout: 15000,
   });
-  // A resting connection may be cut by the network. The pool opens a new one; nobody else needs to
-  // hear about it.
-  pool.on('error', (error) =>
-    console.error(
-      JSON.stringify({ event: 'database_connection_lost', code: (error as { code?: string }).code }),
+  // A connection may be cut by the network, at rest or in the middle of a step. The pool opens a
+  // new one, and whoever was using it gets the error from the question itself.
+  pool.on('connect', (client) =>
+    client.on('error', (error) =>
+      console.error(
+        JSON.stringify({
+          event: 'database_connection_lost',
+          code: (error as { code?: string }).code || error.message?.slice(0, 80),
+        }),
+      ),
     ),
   );
+  pool.on('error', () => {});
   return pool;
 }
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>, userId?: string): Promise<T> {
   const c = await postgres().connect();
+  let broken: Error | undefined;
   try {
     await c.query('BEGIN');
     await c.query("SET LOCAL lock_timeout = '4000ms'");
@@ -66,10 +76,11 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>, userId?: string):
     await c.query('COMMIT');
     return result;
   } catch (error) {
-    await c.query('ROLLBACK');
+    // A connection that cannot even take a step back is thrown away, not handed to the next visitor.
+    await c.query('ROLLBACK').catch((failed) => (broken = failed));
     throw error;
   } finally {
-    c.release();
+    c.release(broken);
   }
 }
 export type Account = {
@@ -595,13 +606,25 @@ export async function importCards(
       row.prior = known.get(row.id);
       if (row.prior) row.productId = row.prior.product_id;
     }
-    const matchable = rows.filter(
-      (r) =>
-        !r.prior &&
-        livePolicy(r.scraped.store).matching &&
-        r.scraped.condition === 'new' &&
-        !retailers[r.scraped.store].international,
-    );
+    const keys = new Map<Row, string[]>();
+    const matchable = rows.filter((r) => {
+      if (
+        r.prior ||
+        !livePolicy(r.scraped.store).matching ||
+        r.scraped.condition !== 'new' ||
+        retailers[r.scraped.store].international
+      )
+        return false;
+      const { category, attributes } = r.product;
+      const own = matchKeys(
+        r.scraped.title,
+        normalizedAttributes(attributes).Brand,
+        category,
+        attributes,
+      );
+      keys.set(r, own);
+      return own.length > 0;
+    });
     if (matchable.length) {
       const categories = [...new Set(matchable.map((r) => r.product.category))].sort();
       // Two stores saving one new variant at the same moment must not split it.
@@ -632,8 +655,19 @@ export async function importCards(
       ).rows as { id: string; data: Product; stores: Store[] }[];
       const usable = (store: Store) =>
         livePolicy(store).matching && !retailers[store].international;
+      // Each saved product is read once and found by its keys, not compared with every new one.
+      type Candidate = (typeof candidates)[number];
+      const byKey = new Map<string, Set<Candidate>>();
+      const remember = (candidate: Candidate, own: string[]) => {
+        for (const key of own) byKey.set(key, (byKey.get(key) || new Set()).add(candidate));
+      };
+      for (const candidate of candidates) {
+        const { name, brand, category, attributes } = candidate.data;
+        remember(candidate, matchKeys(name, brand, category, attributes || {}));
+      }
       for (const row of matchable) {
-        const matches = candidates
+        const alike = new Set(keys.get(row)!.flatMap((key) => [...(byKey.get(key) || [])]));
+        const matches = [...alike]
           .filter((p) => {
             const others = p.stores.filter((store) => store !== row.scraped.store);
             return (
@@ -659,7 +693,15 @@ export async function importCards(
           row.unverifiedFields = matches[0].res.unverifiedFields;
           matches[0].p.stores.push(row.scraped.store);
         } else
-          candidates.push({ id: row.id, data: row.product, stores: [row.scraped.store] });
+          remember(
+            { id: row.id, data: row.product, stores: [row.scraped.store] },
+            matchKeys(
+              row.product.name,
+              row.product.brand,
+              row.product.category,
+              row.product.attributes,
+            ),
+          );
       }
     }
     const fresh = rows.filter(
