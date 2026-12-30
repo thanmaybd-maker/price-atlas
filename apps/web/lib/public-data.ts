@@ -46,7 +46,7 @@ export const shopCount = () =>
   });
 
 export const heroTags = () =>
-  cache.read('hero-tags-v2', async () => {
+  cache.read('hero-tags-v3', async () => {
     const kinds = Object.keys(categoryLabels).filter((k) => !['services', 'other'].includes(k));
     const shelves = await Promise.all(
       kinds.map((category) =>
@@ -59,7 +59,8 @@ export const heroTags = () =>
         const offer = offers
           .filter((o) => o.productId === p.id && o.stock && o.currency === 'INR')
           .sort((a, b) => b.observedAt - a.observedAt)[0];
-        const picture = keptPicture(p.imageUrl);
+        // This shop shows a drawn "No image" for many books; our own book looks better.
+        const picture = offer?.store === 'Bookswagon' ? null : keptPicture(p.imageUrl);
         return offer && offer.observedAt <= now
           ? [
               {

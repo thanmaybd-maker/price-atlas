@@ -1,7 +1,7 @@
 import { normalizeQuery, bundleMismatch } from './search';
 import { variantSignature, compareVariants } from './variant-guard';
 import { parseQueryIntent } from './query-intent';
-import { categoryFor } from '../matching/index';
+import { categoryFor, PAPER } from '../matching/index';
 import { compareDimensions, extractProductDimensions, stripDimensionTokens } from './dimensions';
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
@@ -10,9 +10,6 @@ const SPARE =
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?(?:\s+controls?)?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
-/** Paper about a device: "Mastering Sony Bravia 9 Smart TV User Guide". */
-const PAPER =
-  /\b(?:user(?:'?s)?\s+(?:guide|manual)|instruction\s+manual|hand\s?book|for\s+dummies|cook\s?books?|kochbuch|recipe\s+books?|recetas|receitas|recettes|ricett[ae]|rezepte?|benutzerhandbuch|gu[ií]a\s+(?:de\s+|del\s+)?usuario)\b/i;
 /** Is a book asked for? */
 const ASKS_PAPER =
   /\b(?:books?|novels?|textbooks?|guides?|manuals?|cook\s?books?|recipes?|hand\s?books?|dummies|author|isbn)\b/i;

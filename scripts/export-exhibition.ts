@@ -18,6 +18,21 @@ const HOLD_DAYS = 10;
 
 const indiaDay = (at: number) => Math.floor((at + 19_800_000) / DAY);
 
+/** The makers' notes on a packet name people and phones. The copy that travels needs none of it. */
+const withoutContacts = (attributes: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(attributes || {}).map(([key, value]) => [
+      key,
+      /^(?:Brand|Packer|Importer|Manufacturer|Seller)$/.test(key)
+        ? String(value)
+            .replace(/[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+/gi, '')
+            .replace(/(?<!\d)(?:\+?91[-\s]?)?[6-9]\d{4}[-\s]?\d{5}(?!\d)/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        : value,
+    ]),
+  );
+
 async function main() {
   if (process.env.APP_MODE !== 'live') throw new Error('The copy is taken from live mode only.');
   const takenAt = Date.now();
@@ -59,7 +74,8 @@ async function main() {
     // Filed under "other" before the rules knew its name ("Samsung S25 Ultra").
     .map((p) =>
       p.category === 'other' ? { ...p, category: categoryFor(p.name, p.attributes) } : p,
-    );
+    )
+    .map((p) => ({ ...p, attributes: withoutContacts(p.attributes) }));
   const kept = new Set(products.map((p) => p.id));
 
   // The lowest check per product, store and day is all the history charts use.

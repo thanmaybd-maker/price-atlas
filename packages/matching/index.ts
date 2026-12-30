@@ -104,6 +104,9 @@ export function compareAttributes(
     applePart ? ['Brand', 'Model Number', 'Storage', 'Color'] : categoryRegistry[category],
   );
 }
+/** Paper about a thing: "Mastering Sony Bravia 9 Smart TV User Guide", "Air Fryer Cookbook". */
+export const PAPER =
+  /\b(?:user(?:'?s)?\s+(?:guide|manual)|instruction\s+manual|hand\s?book|for\s+dummies|cook\s?books?|kochbuch|recipe\s+books?|recetas|receitas|recettes|ricett[ae]|rezepte?|benutzerhandbuch|gu[ií]a\s+(?:de\s+|del\s+)?usuario)\b/i;
 export function categoryFor(listed: string, attributes: Record<string, string>): Category {
   // Some stores drop the family name: "Samsung S25 Ultra" is the Galaxy S25 Ultra.
   const title = listed.replace(/\bsamsung\s+(?=[szamf]\d{2}\b)/i, 'Samsung Galaxy ');
@@ -111,6 +114,8 @@ export function categoryFor(listed: string, attributes: Record<string, string>):
   // main item first: an iPhone that works with AirPods is still a phone, and a
   // tablet bundled with a keyboard is still a tablet.
   const primary = title.split(/\b(?:with|for|compatible|works|in box|including)\b|[|;]/i)[0];
+  // A cookbook for an air fryer stands on the shelf with the books.
+  if (PAPER.test(primary) && !/\b(?:stands?|holders?|printed)\b/i.test(primary)) return 'books';
   // Toys named after real devices ("Kids Laptop Learning Toy") are not devices.
   if (/\btoys?\b/i.test(title)) return 'other';
   // A computer with an SSD named a laptop anywhere in the title is a laptop, even when the
