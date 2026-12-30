@@ -230,6 +230,15 @@ describe('a book about the thing is not the thing', () => {
     ['Air Fryer Cookbook', 'books', 'air fryer cookbook', false],
     ['The Complete Air Fryer Cookbook', 'appliances', 'air fryer recipes', false],
     ['Atomic Habits: Tiny Changes, Remarkable Results', 'books', 'Atomic Habits', false],
+    [
+      'GetZget Universal Props Holder Belt Compatible DJI Mini 4 Pro Drone',
+      'cameras',
+      'DJI Mini 4 Pro',
+      true,
+    ],
+    ['GoPro Media Mod for Hero 12 Black/Hero 11 Black', 'cameras', 'gopro hero 25', true],
+    ['GoPro Hero 12 Waterproof Action Camera', 'cameras', 'gopro hero 25', false],
+    ['Epson 003 Ink Bottle Compatible Black', 'computers', 'epson 003 ink bottle', false],
     ['DJI Mini 4 Pro User Guide', 'books', '', false],
   ])('%s, asked for "%s %s"', (name, category, question, aside) => {
     expect(goesWith({ name, category }, question)).toBe(aside);

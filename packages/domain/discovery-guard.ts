@@ -6,7 +6,7 @@ import { compareDimensions, extractProductDimensions, stripDimensionTokens } fro
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
 const SPARE =
-  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?(?:\s+controls?)?(?!\s+(?:control|car|toy|plane|helicopter|drone|boat|truck|robot))|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?|trolle?ys?|carts?|cabinets?|enclosures?|shel(?:f|ves))\b/gi;
+  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?(?:\s+controls?)?(?!\s+(?:control|car|toy|plane|helicopter|drone|boat|truck|robot))|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|mods?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?|trolle?ys?|carts?|cabinets?|enclosures?|shel(?:f|ves))\b/gi;
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?(?:\s+controls?)?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
@@ -38,7 +38,12 @@ export function isExtraFor(title: string, question: string): boolean {
   const name = ` ${title} `;
   const has = (text: string, word: string) => {
     const t = ` ${normalizeQuery(text)} `;
-    return t.includes(` ${word} `) || t.includes(` ${stem(word)}`);
+    const root = stem(word);
+    if (t.includes(` ${word} `)) return true;
+    // "pro" is not in "props".
+    return root.length > 3
+      ? t.includes(` ${root}`)
+      : ['', 'e', 's', 'es'].some((end) => t.includes(` ${root}${end} `));
   };
   const spares = (text: string) =>
     (text.match(SPARE) || []).filter(
@@ -46,7 +51,7 @@ export function isExtraFor(title: string, question: string): boolean {
     );
   // "Filter for Dyson V12", "Case compatible with iPhone 16"
   const split = name.split(
-    /\b(?:compatible\s+(?:with|for)|suitable\s+for|designed\s+for|made\s+for|fits|for)\b/i,
+    /\b(?:compatible(?:\s+(?:with|for))?|suitable\s+for|designed\s+for|made\s+for|fits|for)\b/i,
   );
   if (split.length > 1) {
     const [own, ...others] = split;

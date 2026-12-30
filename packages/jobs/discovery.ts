@@ -684,6 +684,18 @@ function rightOnes(q: string, data: LookupData, found: Found) {
   });
 }
 
+/** "2 GB storage 128 GB RAM phone" is the same question in another order. */
+const sameWords = (a: string, b: string) => {
+  const sorted = (text: string) =>
+    normalizeQuery(text)
+      .replace(/(\d) (?=(?:gb|tb|mb|mah|inch|kg|ml|cm|mm|feet|ft|l|w)\b)/g, '$1')
+      .split(' ')
+      .filter((w) => w && !/^(?:by|x|with|and|of|the|a|an|for)$/.test(w))
+      .sort()
+      .join(' ');
+  return sorted(a) === sorted(b);
+};
+
 /** The words only sound right: the shops are asked for what was probably meant, too. */
 async function askGuess(
   words: string,
@@ -969,7 +981,7 @@ export async function discoverProducts(
               )
             : Promise.resolve(undefined);
         const guessed = heard.then((guess) =>
-          guess && normalizeQuery(guess) !== normalizeQuery(words)
+          guess && !sameWords(guess, words)
             ? askGuess(guess, plan!.store, data, found, { signal: options.signal })
             : undefined,
         );
@@ -979,9 +991,10 @@ export async function discoverProducts(
             await round;
             if (rightOnes(words, data, found).length >= enough(words)) return;
           }
-          // Words that were only misheard have no nearest thing of their own.
-          const other = await heard;
-          if (other && normalizeQuery(other) !== normalizeQuery(words)) return;
+          // Words that were only misheard have no nearest thing of their own, as long as what was
+          // meant is on sale.
+          await guessed.catch(() => {});
+          if (data.guess?.ids.length) return;
           await askNearest(words, plan!.store, data, found, { signal: options.signal });
         })();
         await Promise.all([
@@ -989,8 +1002,13 @@ export async function discoverProducts(
           second.catch((error) => lost('nearest', error)),
           guessed.catch((error) => lost('guess', error)),
         ]);
-        // What the shops really sell counts more than what Gemini believes.
-        if (rightOnes(words, data, found).length >= enough(words)) delete data.near;
+        // What the shops really sell counts more than what Gemini believes. A handful of things
+        // that only borrow the name of something that is not out yet stand beside the real ones.
+        const right = rightOnes(words, data, found).length;
+        if (data.near && right >= enough(words)) {
+          if ((await verdict) && right < 6) data.near.note = 'These come close to it, too.';
+          else delete data.near;
+        }
       }
     }
     delete data.place;

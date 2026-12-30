@@ -1836,7 +1836,11 @@ it('collection assist rejects a guessed job id and a replay before spending prov
   }
 });
 
-it('nobody leaves with empty hands: when the nearest words find nothing, the plain thing is asked for', async () => {
+it.each([
+  ['', false],
+  ['Pro Mini 4 DJI', false],
+  ['Genie Mini lamp', true],
+])('nobody leaves with empty hands, also when Gemini heard "%s"', async (guess, another) => {
   const saved = { ...process.env };
   delete process.env.TINYFISH_API_KEY;
   process.env.GEMINI_API_KEY = 'fixture';
@@ -1858,7 +1862,7 @@ it('nobody leaves with empty hands: when the nearest words find nothing, the pla
                     thing: 'drone',
                     real: true,
                     tries: ['DJI Mini 4 Pro', 'DJI Mini 3'],
-                    guess: '',
+                    guess,
                     also: [],
                   }),
                 },
@@ -1880,7 +1884,10 @@ it('nobody leaves with empty hands: when the nearest words find nothing, the pla
     return new Response('<title>No results</title>');
   });
   try {
+    await db.query('DELETE FROM atlas.search_cache');
     const answer = await discoverProducts('DJI Mini 4 Pro', 'Amazon');
+    // The same words in another order are not something else that was meant.
+    expect(asked.some((w) => w.toLowerCase() === guess.toLowerCase())).toBe(another);
     expect(asked.filter((w) => w.toLowerCase() === 'dji mini 4 pro')).toHaveLength(1);
     expect(asked.at(-1)).toBe('drone');
     expect(answer?.near?.ids).toHaveLength(1);
