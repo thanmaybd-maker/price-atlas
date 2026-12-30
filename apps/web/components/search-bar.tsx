@@ -14,20 +14,33 @@ type Suggestion = {
   minPaise: number | null;
 };
 
+/** Small enough to travel fast, large enough to read a label. */
+async function smallPicture(file: File) {
+  const picture = await createImageBitmap(file);
+  const k = Math.min(1, 1024 / Math.max(picture.width, picture.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(picture.width * k);
+  canvas.height = Math.round(picture.height * k);
+  const x = canvas.getContext('2d')!;
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, canvas.width, canvas.height);
+  x.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  picture.close();
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
 export function SearchBar({
   hero = false,
   query,
   setQuery,
   search,
   products,
-  onVisualResults,
 }: {
   hero?: boolean;
   query: string;
   setQuery: (value: string) => void;
   search: (e: FormEvent) => void;
   products: Product[];
-  onVisualResults?: (hint: string, matches: { product: Product; reason: string }[]) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -36,7 +49,7 @@ export function SearchBar({
   const [hintText, setHintText] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const [visualOpen, setVisualOpen] = useState(false);
-  const [visualHint, setVisualHint] = useState('');
+  const [photo, setPhoto] = useState('');
   const [visualBusy, setVisualBusy] = useState(false);
   const [visualStatus, setVisualStatus] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -109,42 +122,41 @@ export function SearchBar({
     return () => document.removeEventListener('mousedown', onDocDown);
   }, []);
 
-  async function handleVisualUpload(file: File | null, customHint: string) {
-    if (!file && !customHint.trim()) return;
+  /** A photo becomes words, and the words become an ordinary search at the shops. */
+  async function readPhoto(file: File | undefined) {
+    if (!file) return;
     setVisualBusy(true);
-    setVisualStatus('Matching colors, shape & specs across verified catalog…');
+    setVisualStatus('Looking at your photo…');
     try {
-      let imageBase64: string | undefined;
-      if (file) {
-        imageBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error('Could not read file'));
-          reader.readAsDataURL(file);
-        });
-      }
+      const image = await smallPicture(file);
+      setPhoto(image);
       const res = await fetch('/api/v1/visual-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filename: file?.name,
-          imageBase64,
-          hint: customHint.trim() || undefined,
-        }),
+        body: JSON.stringify({ image }),
       });
-      const data = await res.json();
-      const matches = Array.isArray(data.matches) ? data.matches : [];
-      if (matches.length) {
-        setVisualStatus(`Found ${matches.length} visually similar catalog products.`);
-        onVisualResults?.(customHint.trim() || file?.name || '', matches);
-        setVisualOpen(false);
-      } else {
+      const said = await res.json().catch(() => null);
+      if (said?.words) {
+        setVisualStatus(`This looks like: ${said.words}`);
+        setQuery(said.words);
+        router.push(`/search?q=${encodeURIComponent(said.words)}`);
+        setTimeout(() => {
+          setVisualOpen(false);
+          setVisualStatus('');
+          setPhoto('');
+        }, 900);
+      } else
         setVisualStatus(
-          'No close visual catalog match yet. Add a keyword hint (e.g. "black bluetooth speaker").',
+          res.status === 429
+            ? 'That was quick. Try again in a minute, or type what you see.'
+            : said?.reason === 'nothing'
+              ? 'Nothing a shop sells is easy to see here. Go closer, or type what it is.'
+              : said?.reason === 'unconfigured'
+                ? 'Photos need the internet. Type what you see instead.'
+                : 'The photo could not be read. Try another one, or type what it is.',
         );
-      }
     } catch {
-      setVisualStatus('Could not inspect image. Add a keyword description to search.');
+      setVisualStatus('The photo could not be read. Try another one, or type what it is.');
     } finally {
       setVisualBusy(false);
     }
@@ -164,7 +176,11 @@ export function SearchBar({
           ref={inputRef}
           name="q"
           aria-label="Search products or paste a retailer link"
-          placeholder={hero ? 'Search or ask anything' : 'Search a product, ask a question or paste a store link'}
+          placeholder={
+            hero
+              ? 'Search or ask anything'
+              : 'Search a product, ask a question or paste a store link'
+          }
           defaultValue={query}
           onFocus={() => {
             if (inputRef.current && inputRef.current.value !== query) {
@@ -202,8 +218,8 @@ export function SearchBar({
         <button
           type="button"
           className="icon-button visual-search-trigger"
-          aria-label="Visual product search"
-          title="Upload product image to find matches"
+          aria-label="Search with a photo"
+          title="Search with a photo"
           onClick={() => setVisualOpen((v) => !v)}
         >
           <Camera size={17} />
@@ -260,51 +276,42 @@ export function SearchBar({
       )}
 
       {visualOpen && (
-        <div className="visual-search-popover" role="dialog" aria-label="Visual product search">
+        <div className="visual-search-popover" role="dialog" aria-label="Search with a photo">
           <div className="visual-search-head">
-            <strong>Visual Product Search</strong>
+            <strong>Search with a photo</strong>
             <button
               type="button"
               className="icon-button"
-              aria-label="Close visual search"
+              aria-label="Close the photo search"
               onClick={() => setVisualOpen(false)}
             >
               <X size={15} />
             </button>
           </div>
           <p className="muted small">
-            Upload a product photo or describe what you see to find matching catalog listings.
+            Photograph anything. We read what it is and ask the shops for it. The photo is not kept.
           </p>
-          <input
-            type="text"
-            value={visualHint}
-            onChange={(e) => setVisualHint(e.target.value)}
-            placeholder="Optional description (e.g. black bluetooth speaker)"
-            aria-label="Visual search description"
-          />
-          <div className="visual-search-actions">
-            <label className="outline-button visual-upload-label">
-              {visualBusy ? <Loader2 size={14} className="spin" /> : <Camera size={14} />}
-              {visualBusy ? 'Analyzing…' : 'Choose image'}
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => void handleVisualUpload(e.target.files?.[0] || null, visualHint)}
-              />
-            </label>
-            <button
-              type="button"
-              className="primary"
-              disabled={visualBusy || !visualHint.trim()}
-              onClick={() => void handleVisualUpload(null, visualHint)}
-            >
-              Search visual match
-            </button>
-          </div>
+          <label className={`photo-drop${visualBusy ? ' busy' : ''}`}>
+            {photo ? (
+              <img src={photo} alt="Your photo" />
+            ) : (
+              <span>
+                <Camera size={22} /> Take or choose a photo
+              </span>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              disabled={visualBusy}
+              onChange={(e) => {
+                void readPhoto(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
           {visualStatus && (
-            <p className="small muted" role="status">
-              {visualStatus}
+            <p className="photo-said" role="status">
+              {visualBusy && <Loader2 size={15} className="spin" />} {visualStatus}
             </p>
           )}
         </div>

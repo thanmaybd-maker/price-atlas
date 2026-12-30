@@ -87,7 +87,7 @@ export function isBookAbout(title: string, question: string): boolean {
   if (/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question))
     return false;
   const GUIDE_RE =
-    /guide|gu[ií]a|usuario|manual|manuel|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|recipes?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b|for\s+seniors|tips\s+and\s+tricks/i;
+    /guide|gu[ií]a|usuario|manual|manuel|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|kochbuch|recipes?|rece(?:tas|itas|ttes)|ricett[ae]|rezepte?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b|for\s+seniors|tips\s+and\s+tricks/i;
   if (GUIDE_RE.test(title)) return true;
   const asked = normalizeQuery(question);
   const own = normalizeQuery(title.split(/[:([|]|\s[-–—]\s/)[0]);

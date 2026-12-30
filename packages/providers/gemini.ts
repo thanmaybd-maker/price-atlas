@@ -50,6 +50,18 @@ const asking = new Map<string, Promise<AssistResult>>();
 let day = '';
 let used = 0;
 
+/** One more question to Gemini today, if the day still has one. */
+function takeTurn() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== day) {
+    day = today;
+    used = 0;
+  }
+  if (used >= DAILY_CAP()) return false;
+  used++;
+  return true;
+}
+
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY);
 
 const fold = (s: string) => s.toLowerCase().replace(/[\s\-_./]+/g, '');
@@ -234,13 +246,7 @@ async function askGemini(raw: string, f: Fetch): Promise<AssistResult> {
   const key = original.toLowerCase();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL) return { ...hit.value, cached: true };
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== day) {
-    day = today;
-    used = 0;
-  }
-  if (used >= DAILY_CAP()) return { ...base, reason: 'limited' };
-  used++;
+  if (!takeTurn()) return { ...base, reason: 'limited' };
   let value: AssistResult;
   try {
     const models = MODELS();
@@ -281,7 +287,9 @@ async function askGemini(raw: string, f: Fetch): Promise<AssistResult> {
       const heard = plain(parsed.guess, MAX_QUERY);
       // Only offered, never put in place of what was typed, so it may differ in its numbers.
       const guess =
-        heard && ![original, refined || ''].some((q) => fold(q) === fold(heard)) ? heard : undefined;
+        heard && ![original, refined || ''].some((q) => fold(q) === fold(heard))
+          ? heard
+          : undefined;
       const also = plainList(parsed.also, 40, 6).filter((t) => fold(t) !== fold(original));
       value = refined
         ? { ...base, refined, category, near, guess, also }
@@ -309,6 +317,57 @@ async function askGemini(raw: string, f: Fetch): Promise<AssistResult> {
     cache.set(key, { at: Date.now(), value });
   }
   return value;
+}
+
+/** Shows Gemini one picture. It counts against the same allowance for the day as the words. */
+export async function askPhoto(
+  question: string,
+  mime: string,
+  base64: string,
+  f: Fetch = fetch,
+): Promise<Record<string, unknown> | 'limited' | null> {
+  if (!takeTurn()) return 'limited';
+  for (const model of MODELS().slice(0, 2)) {
+    try {
+      const res = await f(ENDPOINT(model), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': process.env.GEMINI_API_KEY as string,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: question }, { inline_data: { mime_type: mime, data: base64 } }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 300,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                words: { type: 'STRING' },
+                others: { type: 'ARRAY', items: { type: 'STRING' } },
+              },
+              required: ['words', 'others'],
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!res.ok) continue;
+      const part = (await res.json())?.candidates?.[0]?.content?.parts?.find(
+        (p: { text?: string }) => typeof p.text === 'string',
+      )?.text;
+      return JSON.parse(part || '{}');
+    } catch {
+      // The next model may answer.
+    }
+  }
+  return null;
 }
 
 export function resetGeminiForTests() {

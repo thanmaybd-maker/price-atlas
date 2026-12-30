@@ -42,10 +42,7 @@ import {
 } from '../../../../../../packages/providers/retailer-adapters';
 import { optimizeBasket } from '../../../../../../packages/domain/basket-optimizer';
 import { findCompatibleAccessories } from '../../../../../../packages/domain/compatibility';
-import {
-  extractImageSignature,
-  rankVisualMatches,
-} from '../../../../../../packages/domain/visual-search';
+import { wordsForPhoto } from '../../../../../../packages/providers/gemini-photo';
 import { knownApiPath } from '../../../../../../packages/domain/routes';
 import { limited } from '../../../../../../packages/jobs/rate-limit';
 import { mayPay } from '../../../../../../packages/jobs/allowance';
@@ -130,18 +127,25 @@ async function handler(req: NextRequest) {
       if (origin && origin !== expectedOrigin)
         return json({ error: 'Cross-origin request rejected.', requestId }, 403);
       if (
-        path[0] === 'discovery' &&
+        ['discovery', 'visual-search'].includes(path[0]) &&
         expectedOrigin.startsWith('https://') &&
         !origin &&
         req.headers.get('sec-fetch-site') !== 'same-origin'
       )
         return json({ error: 'Same-origin request required.', requestId }, 403);
-      if (Number(req.headers.get('content-length') ?? 0) > 16384)
-        return json({ error: 'Request too large.', requestId }, 413);
+      // Only a photo may be larger; the page makes it small before it sends it.
+      const most = path[0] === 'visual-search' ? 1_200_000 : 16384;
+      const size = Number(
+        req.headers.get('content-length') ?? (path[0] === 'visual-search' ? NaN : 0),
+      );
+      if (!(size <= most)) return json({ error: 'Request too large.', requestId }, 413);
       const key = user?.id || clientIp(req.headers);
       if (
         data.isLive() &&
-        (await limited(`${path[0]}:${key}`, ['auth', 'imports'].includes(path[0]) ? 5 : 60))
+        (await limited(
+          `${path[0]}:${key}`,
+          ['auth', 'imports'].includes(path[0]) ? 5 : path[0] === 'visual-search' ? 10 : 60,
+        ))
       )
         return json({ error: 'Too many requests. Try again shortly.' }, 429);
       const now = Date.now();
@@ -831,47 +835,11 @@ async function handler(req: NextRequest) {
       return json({ id: shortlist.id, url: `/s/${shortlist.id}`, shortlist }, 201);
     }
     if (path[0] === 'visual-search' && req.method === 'POST') {
-      const b = z
-        .object({
-          filename: z.string().trim().max(200).optional(),
-          imageBase64: z.string().max(4_000_000).optional(),
-          hint: z.string().trim().max(200).optional(),
-          category: z.string().trim().max(60).optional(),
-        })
+      const { image } = z
+        .object({ image: z.string().min(20).max(1_190_000) })
         .parse(await req.json());
-      const rawBytes = b.imageBase64
-        ? Buffer.from(b.imageBase64.replace(/^data:[^;]+;base64,/, ''), 'base64')
-        : new Uint8Array();
-      const sig = extractImageSignature(rawBytes, b.filename || '');
-      const queryText = [b.hint, ...sig.filenameTokens].filter(Boolean).join(' ').trim();
-      const candRes = await searchCatalogServer({
-        query: queryText,
-        category: b.category || undefined,
-        limit: 48,
-      });
-      const matches = rankVisualMatches(
-        candRes.products,
-        {
-          dominantColor: sig.dominantColor,
-          rgb: sig.rgb,
-          filenameTokens: sig.filenameTokens,
-          hint: b.hint,
-          category:
-            (b.category as Parameters<typeof rankVisualMatches>[1]['category']) || undefined,
-        },
-        12,
-      );
-      const matchedIds = new Set(matches.map((m) => m.product.id));
-      return json({
-        signature: {
-          dominantColor: sig.dominantColor,
-          aspect: sig.aspect,
-          filenameTokens: sig.filenameTokens,
-        },
-        matches,
-        offers: candRes.offers.filter((o) => matchedIds.has(o.productId)),
-        mode: candRes.mode,
-      });
+      if (!data.isLive()) return json({ words: '', others: [], reason: 'unconfigured' });
+      return json(await wordsForPhoto(image.replace(/^data:[^;,]{1,40};base64,/, '')));
     }
     if (path[0] === 'basket-optimize' && req.method === 'POST') {
       const b = z

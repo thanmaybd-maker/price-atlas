@@ -9,8 +9,10 @@
   --mango: #ffa53a;
   --mango-2: #ffbf66;
   --mango-ink: #10283a;
-  --deep: radial-gradient(120% 90% at 78% 18%, #17788b 0%, rgb(23 120 139 / 0) 58%),
-    radial-gradient(90% 80% at 8% 96%, #0f6078 0%, rgb(15 96 120 / 0) 60%), linear-gradient(158deg, #071f2f 0%, #0b3349 46%, #0e4b61 100%);
+  --deep:
+    radial-gradient(120% 90% at 78% 18%, #17788b 0%, rgb(23 120 139 / 0) 58%),
+    radial-gradient(90% 80% at 8% 96%, #0f6078 0%, rgb(15 96 120 / 0) 60%),
+    linear-gradient(158deg, #071f2f 0%, #0b3349 46%, #0e4b61 100%);
   --lift: 0 1px 2px rgb(11 42 60 / 0.06), 0 14px 30px -18px rgb(11 42 60 / 0.35);
   --lift-2: 0 2px 4px rgb(11 42 60 / 0.07), 0 28px 48px -26px rgb(11 42 60 / 0.5);
 
@@ -381,6 +383,65 @@ button:focus-visible,
   }
 }
 
+/* ---------- search with a photo */
+.visual-search-popover {
+  border: 0;
+  border-radius: 20px;
+  background: var(--v2-white);
+  color: var(--v2-ink);
+  box-shadow: 0 34px 70px -30px rgb(0 0 0 / 0.6);
+}
+.visual-search-popover .muted {
+  color: var(--v2-muted);
+  font-size: 14.5px;
+}
+.photo-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  overflow: hidden;
+  border: 2px dashed var(--v2-green);
+  border-radius: 14px;
+  background: var(--v2-mint-2);
+  color: var(--v2-ink);
+  font: 650 16px var(--v2-body);
+  cursor: pointer;
+}
+.photo-drop span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.photo-drop img {
+  max-height: 210px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.photo-drop.busy img {
+  opacity: 0.7;
+}
+.photo-drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.photo-drop:focus-within {
+  outline: 3px solid var(--mango);
+  outline-offset: 2px;
+}
+.photo-said {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font: 600 15px/1.4 var(--v2-body);
+  color: var(--v2-ink);
+}
+
 /* ---------- our own objects */
 .turn {
   position: relative;
@@ -464,7 +525,11 @@ button:focus-visible,
   padding: 12px 12px 14px;
   border: 0;
   border-radius: 20px;
-  background: linear-gradient(180deg, var(--v2-white), color-mix(in oklab, var(--v2-white) 78%, var(--v2-mint)));
+  background: linear-gradient(
+    180deg,
+    var(--v2-white),
+    color-mix(in oklab, var(--v2-white) 78%, var(--v2-mint))
+  );
   box-shadow: var(--lift);
   color: var(--v2-ink);
   transition:

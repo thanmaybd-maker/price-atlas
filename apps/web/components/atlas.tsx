@@ -286,9 +286,6 @@ export default function Atlas({
   const [hydrateTry, setHydrateTry] = useState(0);
   const [serverSearch, setServerSearch] = useState<ServerSearchResult | null>(initialSearch);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [visualMatches, setVisualMatches] = useState<{ hint: string; items: Product[] } | null>(
-    null,
-  );
   const [session, setSession] = useState<Session>(empty);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [themeReady, setThemeReady] = useState(false);
@@ -621,7 +618,6 @@ export default function Atlas({
     setServerSearch(initialSearch);
     setServerKey(initialSearch ? searchKey : '');
     if (initialSearch) serverFetchKeyRef.current = searchKey;
-    setVisualMatches(null);
   }, [initialProducts, initialOffers, initialHistory, initialSearch]);
   useEffect(() => {
     if (page !== 'search' && page !== 'category') return;
@@ -958,15 +954,15 @@ export default function Atlas({
           ? offline
             ? 'Kept on this device. This copy asks no store, so it can only judge recorded prices.'
             : 'We check it every hour and tell you once.'
-        : c.alerted
-          ? `Live check: ${money(c.price)} at ${c.store}. Target met, alert sent to your channels.`
-          : !c.checked && c.price == null
-            ? 'Target pinned. The store did not answer just now; we keep checking hourly.'
-            : c.price == null
-              ? 'Target pinned. No price on the store page right now; watching.'
-              : c.inStock === false
-                ? `Live check: ${money(c.price)} at ${c.store}, out of stock. Watching; you'll be alerted when it's back.`
-                : `Live check: ${money(c.price)} at ${c.store}, ${money(Math.max(0, c.price - target))} above your target. Now watching.`,
+          : c.alerted
+            ? `Live check: ${money(c.price)} at ${c.store}. Target met, alert sent to your channels.`
+            : !c.checked && c.price == null
+              ? 'Target pinned. The store did not answer just now; we keep checking hourly.'
+              : c.price == null
+                ? 'Target pinned. No price on the store page right now; watching.'
+                : c.inStock === false
+                  ? `Live check: ${money(c.price)} at ${c.store}, out of stock. Watching; you'll be alerted when it's back.`
+                  : `Live check: ${money(c.price)} at ${c.store}, ${money(Math.max(0, c.price - target))} above your target. Now watching.`,
     );
     void refresh();
   }
@@ -1066,7 +1062,7 @@ export default function Atlas({
   const rawIntent = parseQueryIntent(searchText);
   const effectiveStore = searchStore !== 'all' ? searchStore : rawIntent.store || 'all';
   const decision = resolveSearchDecision({
-    products: visualMatches ? visualMatches.items : products,
+    products,
     offers,
     rawQuery: assistedQuery || searchText,
     category: category || undefined,
@@ -1083,22 +1079,19 @@ export default function Atlas({
   const intent = decision.intent;
   const matchesPhoneFilter = (p: Product) => matchesPhoneType(p, phoneType);
   const locallyOrdered = (
-    visualMatches
-      ? visualMatches.items
-      : decision.tier === 'exact'
-        ? (decision.groups[0]?.items ?? []).map((row) => row.p)
-        : applyIntent(
-            products.filter(
-              (p) =>
-                (!category || p.category === category) && (!brand || sameBrand(p.brand, brand)),
-            ),
-            offers,
-            { ...intent, category: intent.category || assistedIntent?.category },
-            textMatch,
-            { store: effectiveStore, sort, budgetBasis },
-          ).map((row) => row.p)
+    decision.tier === 'exact'
+      ? (decision.groups[0]?.items ?? []).map((row) => row.p)
+      : applyIntent(
+          products.filter(
+            (p) => (!category || p.category === category) && (!brand || sameBrand(p.brand, brand)),
+          ),
+          offers,
+          { ...intent, category: intent.category || assistedIntent?.category },
+          textMatch,
+          { store: effectiveStore, sort, budgetBasis },
+        ).map((row) => row.p)
   ).filter(matchesPhoneFilter);
-  const serverNow = serverSearch && serverKey === searchKey && !visualMatches ? serverSearch : null;
+  const serverNow = serverSearch && serverKey === searchKey ? serverSearch : null;
   // The server ranks every match; this page holds 24 of them. Its order wins unless a live
   // store check has just added something the server has not ranked yet.
   const serverOrder = new Map(
@@ -1125,7 +1118,8 @@ export default function Atlas({
     (lookup.query === searchText && !exactSearch && lookup.meant) || assistedQuery || '';
   const guessNow =
     !exactSearch && lookup.query === searchText
-      ? lookup.guess || (assist?.for === searchText && assist.guess ? { words: assist.guess, ids: [] } : undefined)
+      ? lookup.guess ||
+        (assist?.for === searchText && assist.guess ? { words: assist.guess, ids: [] } : undefined)
       : undefined;
   const guessRows = (guessNow?.ids || []).flatMap((id) => products.find((p) => p.id === id) || []);
   const alsoNow = assist?.for === searchText ? assist.also || [] : [];
@@ -1141,18 +1135,19 @@ export default function Atlas({
         !anotherModel(p.name, searchText) &&
         namesItself(p.name, searchText),
     );
-  const near = filtered.length || nearNow || (lookup.query === searchText && lookup.overIds?.length)
-    ? []
-    : nearMisses(
-        products.filter((p) => !brand || sameBrand(p.brand, brand)),
-        offers,
-        {
-          ...intent,
-          category: intent.category || category || assistedIntent?.category,
-        } as typeof intent,
-        textMatch,
-        { store: effectiveStore },
-      );
+  const near =
+    filtered.length || nearNow || (lookup.query === searchText && lookup.overIds?.length)
+      ? []
+      : nearMisses(
+          products.filter((p) => !brand || sameBrand(p.brand, brand)),
+          offers,
+          {
+            ...intent,
+            category: intent.category || category || assistedIntent?.category,
+          } as typeof intent,
+          textMatch,
+          { store: effectiveStore },
+        );
   const nearestResult =
     !filtered.length &&
     !near.length &&
@@ -1260,9 +1255,9 @@ export default function Atlas({
   const bloom = searching && !hasImmediateResults;
   // While shops answer, what is on the page keeps its place and new things join below it. When
   // the last one has answered, the order of the search counts: the right model first.
-  if (orderRef.current.key !== searchKey) orderRef.current = { key: searchKey, ids: [], kept: false };
-  const ownOrder =
-    live && resultPage === 1 && sort === 'recommended' && !intent.rankingMode && !visualMatches;
+  if (orderRef.current.key !== searchKey)
+    orderRef.current = { key: searchKey, ids: [], kept: false };
+  const ownOrder = live && resultPage === 1 && sort === 'recommended' && !intent.rankingMode;
   const ordered = (() => {
     if (!ownOrder) return filtered;
     const place = new Map(lookup.ids.map((id, i) => [id, i]));
@@ -1352,7 +1347,7 @@ export default function Atlas({
     const sourceItems: Product[] = !hasFilterOverride
       ? decision.groups.flatMap((g) => g.items.map((i) => i.p))
       : resolveSearchDecision({
-          products: visualMatches ? visualMatches.items : products,
+          products,
           offers,
           rawQuery: assistedQuery || searchText,
           category: category || undefined,
@@ -1504,7 +1499,6 @@ export default function Atlas({
       'type',
     ])
       p.delete(key);
-    setVisualMatches(null);
     window.history.pushState(
       null,
       '',
@@ -1620,8 +1614,7 @@ export default function Atlas({
   return (
     <>
       <div className="demo-bar">
-        <span className="demo-dot" />{' '}
-        {sourceNote}{' '}
+        <span className="demo-dot" /> {sourceNote}{' '}
         <Link prefetch={false} href="/help">
           How it works <ArrowUpRight size={12} />
         </Link>
@@ -1733,10 +1726,6 @@ export default function Atlas({
                   setQuery={setQuery}
                   search={search}
                   products={products}
-                  onVisualResults={(hint, matches) => {
-                    setVisualMatches({ hint, items: matches.map((m) => m.product) });
-                    router.push(`/search?q=${encodeURIComponent(hint)}`);
-                  }}
                 />
                 <div className="v2-stores" role="group" aria-label="Retailer scope">
                   {homeFeaturedStores.map((st) => (
@@ -1919,19 +1908,7 @@ export default function Atlas({
                   </p>
                 )}
               </div>
-              <SearchBar
-                query={query}
-                setQuery={setQuery}
-                search={search}
-                products={products}
-                onVisualResults={(hint, matches) => {
-                  setVisualMatches({ hint, items: matches.map((m) => m.product) });
-                  setProducts((prior) => [
-                    ...matches.map((m) => m.product),
-                    ...prior.filter((p) => !matches.some((m) => m.product.id === p.id)),
-                  ]);
-                }}
-              />
+              <SearchBar query={query} setQuery={setQuery} search={search} products={products} />
             </div>
             {ringShown ? (
               <StoreRing
@@ -1947,27 +1924,29 @@ export default function Atlas({
               live &&
               !lookup.busy && <ShopsSaid question={searchText} sources={lookup.sources || []} />
             )}
-            {!searchText && <div className="category-tabs">
-              <Link
-                prefetch={false}
-                className={`category-tab ${!category ? 'selected' : ''}`}
-                href="/search"
-              >
-                <LayoutGrid size={17} />
-                All products
-              </Link>
-              {categories.map((c) => (
+            {!searchText && (
+              <div className="category-tabs">
                 <Link
                   prefetch={false}
-                  className={`category-tab ${category === c.id ? 'selected' : ''}`}
-                  key={c.id}
-                  href={`/category/${c.id}`}
+                  className={`category-tab ${!category ? 'selected' : ''}`}
+                  href="/search"
                 >
-                  <c.icon size={17} />
-                  {c.name}
+                  <LayoutGrid size={17} />
+                  All products
                 </Link>
-              ))}
-            </div>}
+                {categories.map((c) => (
+                  <Link
+                    prefetch={false}
+                    className={`category-tab ${category === c.id ? 'selected' : ''}`}
+                    key={c.id}
+                    href={`/category/${c.id}`}
+                  >
+                    <c.icon size={17} />
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            )}
             {!demo && (
               <div className="retailer-chips-row" role="group" aria-label="Filter by retailer">
                 {(
@@ -2076,7 +2055,9 @@ export default function Atlas({
                 }}
               />
             )}
-            {!ringShown && !nearFirst && !guessRows.length && picks.length > 0 && <AtlasPicks picks={picks} />}
+            {!ringShown && !nearFirst && !guessRows.length && picks.length > 0 && (
+              <AtlasPicks picks={picks} />
+            )}
             {!ringShown &&
               currentPage === 1 &&
               intent.maxPaise != null &&
@@ -2208,16 +2189,21 @@ export default function Atlas({
                       </section>
                     ))}
               </>
-            ) : bloom || nearRows.length > 0 || guessRows.length > 0 ? null : overBudget.length > 0 ? (
+            ) : bloom || nearRows.length > 0 || guessRows.length > 0 ? null : overBudget.length >
+              0 ? (
               <section aria-label="Just above the budget" className="nearest-section">
                 <div className="nearest-banner">
                   <div className="nearest-header">
                     <h3>
                       Nothing{' '}
-                      {intent.maxPaise != null ? `under ${money(intent.maxPaise)}` : 'in the budget'}{' '}
+                      {intent.maxPaise != null
+                        ? `under ${money(intent.maxPaise)}`
+                        : 'in the budget'}{' '}
                       at these shops today
                     </h3>
-                    <p>The closest ones, cheapest first. Set a target and we tell you when one drops.</p>
+                    <p>
+                      The closest ones, cheapest first. Set a target and we tell you when one drops.
+                    </p>
                   </div>
                 </div>
                 <div className="product-grid">
@@ -2641,11 +2627,15 @@ export default function Atlas({
             sources={compareLookup.sources}
             checking={compareLookup.busy && compareLookup.id === current.id}
             stores={nearestStoresFor(current.category)}
-            wantedTarget={Number(params.get('target')) >= 1 ? Number(params.get('target')) * 100 : null}
+            wantedTarget={
+              Number(params.get('target')) >= 1 ? Number(params.get('target')) * 100 : null
+            }
             wantedRule={params.get('rule')}
             onSave={() => save(current)}
             onCompare={() => toggleCompare(current.id)}
-            onPin={(rupees, store, basis, ruleId) => pinTarget(current, rupees, store, basis, ruleId)}
+            onPin={(rupees, store, basis, ruleId) =>
+              pinTarget(current, rupees, store, basis, ruleId)
+            }
             onToggleRule={async (rule) => {
               const { id, productId, target, store, basis, operator, enabled } = rule;
               const result = await api('rules', 'PATCH', {
@@ -3272,9 +3262,7 @@ export default function Atlas({
           <>
             <div className="settings-panel">
               <h2>Hello, {session.user.name}.</h2>
-              <p className="muted">
-                {offline ? 'Profile on this device' : session.user.email}
-              </p>
+              <p className="muted">{offline ? 'Profile on this device' : session.user.email}</p>
               {!offline && <TelegramSettings />}
               {!offline && <DiscordSettings />}
               {!offline && (

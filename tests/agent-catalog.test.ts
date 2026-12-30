@@ -91,3 +91,14 @@ describe('shops that answer assistants', () => {
     }
   });
 });
+
+describe('a handle that is no address', () => {
+  const thing = (title: string, handle: string) => ({ title, handle, price_range: { min: inr(9900) } });
+  it.each(['50%-off', '../admin', 'a b', 'x?y=1', '%2e%2e%2fadmin'])(
+    '%s is left out, the rest stays',
+    (handle) =>
+      expect(
+        agentRows(answer([thing('Bad', handle), thing('Good', 'good-thing')])).map((r) => r.link),
+      ).toEqual(['/products/good-thing']),
+  );
+});

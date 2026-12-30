@@ -78,6 +78,15 @@ const NOUN =
   /\b(ear\s?buds|neckbands?|headphones?|headsets?|earphones?|iems?|speakers?|sound\s?bars?|smart\s?watch(?:es)?|power\s?banks?|chargers?|cables?|keyboards?|mouse|monitors?|trimmers?|mattress(?:es)?|pillows?|shirts?|t-?shirts?|jeans|trousers|sunscreen|serum|face\s?wash|shampoo|lipstick|mixer|vacuum|toys?|books?)\b/i;
 const SIZE = /\d+(?:\.\d+)?\s*(?:ml|gm?|kg|l|gb|tb|inch|in|w|mah|pcs?|pack)\b/i;
 
+/** A handle may come encoded or not; one that is neither ("50%-off") belongs to no page. */
+const plain = (handle: string) => {
+  try {
+    return decodeURIComponent(handle);
+  } catch {
+    return '';
+  }
+};
+
 /** One row per product: the cheapest version that is in stock, else the cheapest one, sold out. */
 export function agentRows(body: string, brand = '') {
   let items: Item[] = [];
@@ -90,7 +99,7 @@ export function agentRows(body: string, brand = '') {
   if (!Array.isArray(items)) return [];
   return items.flatMap((item) => {
     const title = String(item?.title ?? '').trim();
-    const handle = String(item?.handle ?? '');
+    const handle = plain(String(item?.handle ?? ''));
     if (!title || !/^[^\s/?#]{1,250}$/.test(handle)) return [];
     const versions = (Array.isArray(item.variants) ? item.variants : [])
       .filter((v) => v?.price?.currency === 'INR' && Number(v.price.amount) > 0)
@@ -110,7 +119,7 @@ export function agentRows(body: string, brand = '') {
       {
         name: `${title}${noun ? ` ${noun}` : ''}${size}`,
         brand,
-        link: `/products/${encodeURIComponent(decodeURIComponent(handle))}`,
+        link: `/products/${encodeURIComponent(handle)}`,
         price: price.amount! / 100,
         image: best?.media?.find((m) => m?.url)?.url ?? item.media?.find((m) => m?.url)?.url,
         stock: Boolean(best?.availability?.available),

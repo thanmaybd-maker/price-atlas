@@ -79,6 +79,8 @@ describe('a book about a thing is not the thing', () => {
     ['DJI Mini 4 Pro Guía del Usuario para Principiantes', 'DJI Mini 4 Pro', true],
     ['DJI Mini 4 Pro Benutzerhandbuch', 'DJI Mini 4 Pro', true],
     ['Instant Pot Duo Crisp Cookbook', 'Instant Pot Duo', true],
+    ['Instant Pot Duo Recetas: 100 platos', 'Instant Pot Duo', true],
+    ['Instant Pot Duo Rezepte', 'Instant Pot Duo', true],
     ['Atomic Habits Workbook', 'Atomic Habits', true],
     ['Atomic Habits: Tiny Changes, Remarkable Results', 'Atomic Habits', false],
     ['The Psychology of Money', 'psychology of money', false],
