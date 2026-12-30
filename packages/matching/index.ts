@@ -370,7 +370,7 @@ const POSITIVE_CATEGORY_PATTERNS: Partial<Record<Category, RegExp>> = {
 
 const NEGATIVE_CATEGORY_EXCLUSIONS: Partial<Record<Category, RegExp>> = {
   phones:
-    /\b(?:headphone|earphone|earbud|headset|phone\s*case|phone\s*cover|phone\s*holder|phone\s*stand|phone\s*pod|gloss\s*balm|lip\s*balm|warranty|care\s*pack|charger|cable|tempered\s*glass|screen\s*(?:guard|protector)|anti\s*glare|wired\s*on-?ear|moto\s*pad|tablet|ipad|astronaut|night\s*light|projector\s*lamp|led\s*projector)\b/i,
+    /\b(?:headphone|earphone|earbud|headset|phone\s*case|phone\s*cover|phone\s*holder|phone\s*stand|phone\s*pod|gloss\s*balm|lip\s*balm|warranty|care\s*pack|charger|cable|tempered\s*glass|screen\s*(?:guard|protector)|anti\s*glare|wired\s*on-?ear|moto\s*pad|tablet|ipad|astronaut|night\s*light|projector\s*lamp|led\s*projector|(?:wireless|collar|lavalier|lapel|condenser)\s*mic(?:rophone)?s?|mic(?:rophone)?\s*(?:set|kit|system)|microphones?|tripods?|gimbals?|selfie\s*(?:stick|light)|ring\s*light|power\s*bank|memory\s*card|stylus|phone\s*(?:cooler|grip|lanyard|mount)|pop\s*socket)\b/i,
   computers:
     /\b(?:rack\s*cabinet|server\s*cabinet|network\s*rack|dvr\s*(?:rack|cabinet)|nvr\s*(?:rack|cabinet)|cctv\s*(?:rack|cabinet)|enclosure|patch\s*panel|desktop\s*ram|laptop\s*ram|ddr[345]|dimm|so-?dimm|rocker\s*switch|toggle\s*switch|water\s*bottle|track\s*pant|foot\s*roll-?on|shoe\s*rack|sensor\s*module|obstacle\s*avoidance|arduino|esp32|jumper\s*wire|bitmain\s+apw|power\s+supply\s+unit|\bpsu\b)\b/i,
   furniture:

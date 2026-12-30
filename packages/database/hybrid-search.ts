@@ -16,7 +16,7 @@ import {
 } from '../domain/relaxation';
 import { normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { embedText, cosineSimilarity, toPgVector } from '../domain/semantic-embedder';
-import { categoryFor } from '../matching/index';
+import { categoryFor, hasPositiveCategoryEvidence } from '../matching/index';
 import { readProduct } from '../matching/index';
 import { postgres } from './postgres';
 import * as demoDb from './index';
@@ -862,6 +862,12 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
     const [prods, offs] = await Promise.all([demoDb.catalog(), demoDb.offers()]);
     candidateProducts = prods;
     candidateOffers = offs;
+  }
+
+  // On a shelf only what belongs there: a microphone once saved under "phones" is no phone.
+  if (params.category && params.category !== 'other') {
+    const shelf = params.category as Category;
+    candidateProducts = candidateProducts.filter((p) => hasPositiveCategoryEvidence(p, shelf));
   }
 
   if (!params.includeInternational) {

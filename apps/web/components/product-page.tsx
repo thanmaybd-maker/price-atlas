@@ -29,6 +29,7 @@ import { previewTarget } from '../../../packages/domain/target-status';
 import { unitPrice } from '../../../packages/domain/unit-price';
 import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
 import { PriceMap, backtestWords, linesFrom, priceStep, shortDate } from './price-map';
+import { Stage } from './objects';
 import { ProductArt } from './product-art';
 import { AlsoLookedAt, ProductExtras } from './product-detail';
 import { VariantChooser } from './variant-chooser';
@@ -292,9 +293,9 @@ export function ProductPage(props: ProductPageProps) {
       </nav>
 
       <div className="product-top">
-        <div className="product-picture">
+        <Stage className="product-picture">
           <ProductArt product={p} hero />
-        </div>
+        </Stage>
         <div className="product-words">
           <h1>{title}</h1>
           {shownFacts.length > 0 && (

@@ -1,16 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Check, ExternalLink, Globe, ShieldAlert } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 type RetailerCapability = {
-  name: string;
-  searchLinks: boolean;
+  store: string;
   verifiedPrices: boolean;
-  priceHistory: boolean;
+  history: boolean;
   alerts: boolean;
   quoteOnly: boolean;
   international: boolean;
-  statusLabel: string;
 };
 
 export function RetailerCoverage() {
@@ -32,44 +30,31 @@ export function RetailerCoverage() {
       aria-label="Retailer capabilities and integration status"
     >
       <div className="retailer-coverage-head">
-        <p className="eyebrow">RETAILER NETWORK · {rows.length} INTEGRATIONS</p>
-        <h2>Verified comparisons vs quote &amp; search-link sources</h2>
+        <h2>The shops</h2>
         <p className="muted">
-          Only retailers with authorized product parsing count toward verified price comparisons.
-          Enterprise quote sites and international shippers are labeled separately.
+          A price counts only when it was read on the shop’s own page. Shops that sell on request
+          show a link instead.
         </p>
       </div>
       <div className="table-scroll">
         <table className="retailer-cap-table">
           <thead>
             <tr>
-              <th>Retailer</th>
-              <th>Status</th>
-              <th>Verified Prices</th>
-              <th>History &amp; Alerts</th>
-              <th>Search Links</th>
+              <th>Shop</th>
+              <th>Prices</th>
+              <th>History and alerts</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.name}>
+              <tr key={r.store}>
                 <td>
-                  <strong>{r.name}</strong>
-                  {r.international && (
-                    <span className="cap-tag intl">
-                      <Globe size={11} /> International
-                    </span>
-                  )}
-                  {r.quoteOnly && (
-                    <span className="cap-tag quote">
-                      <ShieldAlert size={11} /> Quote / Config
-                    </span>
-                  )}
+                  <strong>{r.store}</strong>
+                  {r.international && <span className="cap-tag intl">Outside India</span>}
+                  {r.quoteOnly && <span className="cap-tag quote">Price on request</span>}
                 </td>
-                <td>{r.statusLabel}</td>
-                <td>{r.verifiedPrices ? <Check size={15} /> : 'Link only'}</td>
-                <td>{r.priceHistory && r.alerts ? <Check size={15} /> : '—'}</td>
-                <td>{r.searchLinks ? <ExternalLink size={14} /> : '—'}</td>
+                <td>{r.verifiedPrices ? <Check size={16} aria-label="Yes" /> : 'Link only'}</td>
+                <td>{r.history && r.alerts ? <Check size={16} aria-label="Yes" /> : 'No'}</td>
               </tr>
             ))}
           </tbody>

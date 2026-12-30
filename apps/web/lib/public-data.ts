@@ -4,6 +4,8 @@ import { getCategoryCounts, searchCatalogServer } from '../../../packages/databa
 import { keptPicture } from '../../../packages/database/pictures';
 import { shortName } from '../../../packages/domain/display-name';
 import { categoryLabels } from '../../../packages/domain/categories';
+import { retailerCapabilitySummary } from '../../../packages/domain/retailers';
+import { openShops } from '../../../packages/jobs/index';
 
 const cache = createReadCache();
 
@@ -36,8 +38,15 @@ export const publicHomeSnapshot = () =>
   });
 
 /** Two dozen real products for the turning circle: every kind of thing, from as many shops. */
+/** How many shops can be asked today. */
+export const shopCount = () =>
+  cache.read('shop-count-v1', async () => {
+    const open = data.dataMode() === 'live' ? await openShops().catch(() => undefined) : undefined;
+    return retailerCapabilitySummary(open).length;
+  });
+
 export const heroTags = () =>
-  cache.read('hero-tags-v1', async () => {
+  cache.read('hero-tags-v2', async () => {
     const kinds = Object.keys(categoryLabels).filter((k) => !['services', 'other'].includes(k));
     const shelves = await Promise.all(
       kinds.map((category) =>
@@ -45,7 +54,7 @@ export const heroTags = () =>
       ),
     );
     const now = Date.now();
-    const rows = shelves.map(({ products, offers }) =>
+    const rows = shelves.map(({ products, offers }, shelf) =>
       products.flatMap((p) => {
         const offer = offers
           .filter((o) => o.productId === p.id && o.stock && o.currency === 'INR')
@@ -58,14 +67,16 @@ export const heroTags = () =>
                 name: shortName(p.name),
                 store: offer.store as string,
                 paise: offer.itemPrice,
-                picture,
+                // Without a kept picture the tag shows our own 3D object of that shelf.
+                picture: picture ?? `/objects/${kinds[shelf]}.webp`,
+                own: !!picture,
               },
             ]
           : [];
       }),
     );
-    // The hosted site keeps no pictures of its own, so its tags may be without one.
-    for (const row of rows) row.sort((a, b) => Number(!a.picture) - Number(!b.picture));
+    // Products with a picture of their own first.
+    for (const row of rows) row.sort((a, b) => Number(b.own) - Number(a.own));
     // One from each shelf in turn, and each time from the shop seen least so far.
     const tags: (typeof rows)[number] = [];
     const seen = new Map<string, number>();
@@ -73,7 +84,10 @@ export const heroTags = () =>
       for (const row of rows) {
         if (!row.length || tags.length >= 24) continue;
         const at = row.reduce(
-          (best, t, i) => ((seen.get(t.store) || 0) < (seen.get(row[best].store) || 0) ? i : best),
+          (best, t, i) =>
+            t.own === row[0].own && (seen.get(t.store) || 0) < (seen.get(row[best].store) || 0)
+              ? i
+              : best,
           0,
         );
         const [tag] = row.splice(at, 1);

@@ -15,6 +15,7 @@ import { historyCoverage } from '../../../packages/domain/history-coverage';
 import { historyRecording } from '../../../packages/domain/history-recording';
 import { reducedMotion } from './three-loader';
 import { OfferEvidence } from './offer-evidence';
+import { TurnObject } from './objects';
 export type PinDraft = {
   productId: string;
   target?: number;
@@ -359,7 +360,7 @@ function OffersWorld({ products, offers }: { products: Product[]; offers: Offer[
 }
 
 // ---------------------------------------------------------------------------
-// Stick it on the fridge. (the watchlist as postcards)
+// The shortlist
 // ---------------------------------------------------------------------------
 function FridgeWorld({
   products,
@@ -384,8 +385,8 @@ function FridgeWorld({
     <section className="st" id="watch">
       <div className="wrap">
         <div className="st-head rv">
-          <h2>Stick it on the fridge.</h2>
-          <p>Save what you are waiting on. Each one is a postcard you can peel off.</p>
+          <h2>Your shortlist</h2>
+          <p>Save what you are waiting for. Its lowest price stays here, up to date.</p>
         </div>
         <div className="cards">
           {saved.map((p, i) => {
@@ -429,7 +430,7 @@ function FridgeWorld({
             );
           })}
           <div className="add">
-            <p>{saved.length ? 'Add a postcard' : 'Your fridge is empty. Add a postcard'}</p>
+            <p>{saved.length ? 'Save another one' : 'Nothing saved yet. Start with one of these'}</p>
             <div className="opts">
               {addable.map((p) => (
                 <button key={p.id} type="button" onClick={() => onSave(p)}>
@@ -823,9 +824,9 @@ function TargetsWorld({
                   <dt>Checked</dt>
                   <dd>hourly, on data under 1 h old</dd>
                 </dl>
-                <span className="state wait">nothing pinned</span>
               </article>
             )}
+            {!rules.length && <TurnObject name="tag" />}
           </div>
         </div>
       </div>
@@ -1021,21 +1022,19 @@ function WeekWorld({
           </div>
         )}
         <div className="budget rv">
-          <span>shops asked directly</span>
-          <span>targets checked hourly</span>
-          <span>one message per drop</span>
-          <span>gaps stay gaps</span>
+          <span>Shops asked directly</span>
+          <span>Targets checked every hour</span>
+          <span>One message per drop</span>
+          <span>Days without a check stay empty</span>
         </div>
         {status && (
           <div className="prog rv">
             <div>
               <div style={{ fontFamily: 'var(--f-do)', fontWeight: 700, fontSize: 18 }}>
-                Catalog expansion
+                Products already on file
               </div>
               <div className="slot" data-testid="catalog-coverage">
-                {status.total} catalog products · {status.verified} verified by bulk importer ·{' '}
-                {status.pending} pending bulk imports. Bulk progress is the counter at right; it
-                excludes products added by other import paths.
+                Type anything else and the shops are asked while you wait. What they answer is kept.
               </div>
               {Number.isFinite(status.checkedAt) && (
                 <div className="slot">
@@ -1052,12 +1051,7 @@ function WeekWorld({
                 </div>
               )}
             </div>
-            <div className="fig">
-              {new Intl.NumberFormat('en-IN').format(status.verified)}{' '}
-              <span style={{ color: 'var(--do-muted)' }}>
-                of {new Intl.NumberFormat('en-IN').format(status.target)}
-              </span>
-            </div>
+            <div className="fig">{new Intl.NumberFormat('en-IN').format(status.total)}</div>
           </div>
         )}
       </div>
@@ -1093,28 +1087,29 @@ function AlertsWorld({
     <section className="uv" id="alerts">
       <div className="wrap uv-grid">
         <div className="rv">
-          <h2>sleep on it. we’ll ping you.</h2>
+          <h2>Sleep on it. We’ll ping you.</h2>
           <p>
             Connect Telegram{emailAvailable ? ' or email' : ''}, set a target, and get one message
             when a fresh matching offer reaches it. Not one every hour.
           </p>
           <div className="uv-facts">
-            <span>link expires in 10 min</span>
-            <span>press start in the bot</span>
-            <span>send /stop to leave</span>
+            <span>Link works for 10 minutes</span>
+            <span>Press Start in the bot</span>
+            <span>Send /stop to leave</span>
           </div>
           <Link prefetch={false} className="uv-pill" href="/settings">
-            connect telegram
+            Connect Telegram
           </Link>
           {emailAvailable && (
             <Link prefetch={false} className="uv-pill o" href="/settings">
-              use email
+              Use email
             </Link>
           )}
           <a className="uv-pill o" href="#targets">
-            pin a target
+            Pin a target
           </a>
         </div>
+        <TurnObject name="bell" />
         {name && price != null && (
           <div
             className="phone rv"
@@ -1132,11 +1127,11 @@ function AlertsWorld({
               {latest
                 ? 'Price basis follows your saved target. Delivery may be extra; verify at checkout.'
                 : 'This example uses a recorded item price. Bank offers were not counted.'}
-              <small>price atlas</small>
+              <small>Price Atlas</small>
             </div>
             <div className="msg">
               The next alert comes only after it rises above your target and drops again.
-              <small>one alert per drop</small>
+              <small>One alert per drop</small>
             </div>
           </div>
         )}

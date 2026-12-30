@@ -6,7 +6,7 @@ import {
   offers,
   recordedAt,
 } from '@database/runtime';
-import { heroTags, publicHomeSnapshot } from '@/lib/public-data';
+import { heroTags, publicHomeSnapshot, shopCount } from '@/lib/public-data';
 import { searchCatalogServer, versionsOf } from '../../../../packages/database/hybrid-search';
 import { familyMembers } from '../../../../packages/database/story';
 import { familyListings } from '../../../../packages/domain/model-family';
@@ -208,9 +208,10 @@ export default async function Page({
   }
 
   if (!path.length && firstParam(sp.q)) redirect(`/search?q=${encodeURIComponent(firstParam(sp.q))}`);
-  const [snapshot, tags] = await Promise.all([
+  const [snapshot, tags, shops] = await Promise.all([
     publicHomeSnapshot(),
     path.length ? [] : heroTags().catch(() => []),
+    path.length ? 0 : shopCount(),
   ]);
   return (
     <Atlas
@@ -221,6 +222,7 @@ export default async function Page({
       initialHistory={[]}
       initialCategoryCounts={snapshot.categoryCounts}
       heroTags={tags}
+      shopCount={shops}
     />
   );
 }

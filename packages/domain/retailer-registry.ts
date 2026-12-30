@@ -770,8 +770,11 @@ export function retailerSearchUrl(store: Store, query: string) {
   return url.href;
 }
 
-export function retailerCapabilitySummary() {
-  return STORE_NAMES.map((store) => {
+/** The shops we may name: those the database knows, or, without one, the ones it always knew. */
+export function retailerCapabilitySummary(open?: ReadonlySet<string>) {
+  return STORE_NAMES.filter((store) =>
+    open?.size ? open.has(store) : !retailers[store].agent,
+  ).map((store) => {
     const r = retailers[store];
     return {
       store,

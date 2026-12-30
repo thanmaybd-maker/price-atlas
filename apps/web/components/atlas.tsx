@@ -61,6 +61,7 @@ import { TelegramSettings } from './telegram-settings';
 import { DiscordSettings } from './discord-settings';
 import dynamic from 'next/dynamic';
 import { RingHero, type HeroTag } from './ring-hero';
+import { DepthLines, TurnObject, Waterline } from './objects';
 import { ShopsSaid, StoreRing } from './store-ring';
 import { liveSearch, type LiveAnswer } from '../lib/live-search';
 import { CategoriesBoard } from './categories-board';
@@ -220,6 +221,7 @@ export default function Atlas({
   initialCategoryCounts = [],
   initialShortlist = null,
   heroTags = [],
+  shopCount = 0,
   initialSiblings = [],
   initialVariants = [],
   initialRelated = [],
@@ -236,6 +238,8 @@ export default function Atlas({
   initialCategoryCounts?: { id: string; count: number }[];
   /** Real products with their prices for the turning circle. */
   heroTags?: HeroTag[];
+  /** Shops that can be asked today. */
+  shopCount?: number;
   /** Recorded prices of other listings of the same model, for the product page. */
   initialSiblings?: Offer[];
   /** Storage, colour or size to choose from, on the product page. */
@@ -1713,7 +1717,8 @@ export default function Atlas({
         )}
         {page === 'home' ? (
           <>
-            <section className="v2-hero page-width">
+            <section className="v2-hero">
+              <DepthLines />
               <div className="v2-copy">
                 <h1>
                   The right product. <span>The better price.</span>
@@ -1745,9 +1750,11 @@ export default function Atlas({
                       {st === 'all' ? 'All' : st === 'Amazon' ? 'Amazon.in' : st}
                     </button>
                   ))}
-                  <Link prefetch={false} href="/help#retailers" className="v2-store">
-                    +{STORE_NAMES.length - (homeFeaturedStores.length - 1)} more
-                  </Link>
+                  {shopCount >= homeFeaturedStores.length && (
+                    <Link prefetch={false} href="/help#retailers" className="v2-store">
+                      +{shopCount - (homeFeaturedStores.length - 1)} more
+                    </Link>
+                  )}
                 </div>
                 <p className="v2-hint">
                   {offline ? sourceNote : 'Costs nothing and needs no account.'}
@@ -1760,6 +1767,7 @@ export default function Atlas({
                   onOpen={(slug) => router.push(`/p/${slug}`)}
                 />
               </div>
+              <Waterline />
             </section>
             <section className="v2-cats page-width" aria-labelledby="v2-cats-title">
               <div className="v2-cats-head">
@@ -1769,15 +1777,22 @@ export default function Atlas({
                 </Link>
               </div>
               <div className="v2-cat-grid">
-                {categories.map((c) => {
+                {categories.map((c, i) => {
                   const cnt = countForCat(c.id);
                   return (
-                    <Link prefetch={false} className="v2-cat" key={c.id} href={`/category/${c.id}`}>
-                      <c.icon size={30} strokeWidth={1.8} />
-                      <span>
+                    <Link
+                      prefetch={false}
+                      className={`v2-cat c-${c.id}`}
+                      key={c.id}
+                      href={`/category/${c.id}`}
+                    >
+                      <TurnObject name={c.id} delay={(i % 7) * 110} />
+                      <span className="v2-cat-name">
                         {c.name}
                         {cnt > 0 && (
-                          <small className="cat-count"> · {cnt.toLocaleString('en-IN')}</small>
+                          <small className="cat-count">
+                            {cnt.toLocaleString('en-IN')} {cnt === 1 ? 'product' : 'products'}
+                          </small>
                         )}
                       </span>
                     </Link>
@@ -1832,7 +1847,6 @@ export default function Atlas({
             </section>
             <section className="manifesto page-width">
               <div className="manifesto-intro">
-                <span className="eyebrow">BUY WITH A LITTLE MORE CERTAINTY</span>
                 <h2>
                   Your next purchase.
                   <br />
@@ -1844,20 +1858,14 @@ export default function Atlas({
                 </Link>
               </div>
               <div className="benefit">
-                <span className="benefit-icon">
-                  <CheckCheck />
-                </span>
-                <span className="step-number">01</span>
+                <TurnObject name="services" />
                 <h3>Apples to apples.</h3>
                 <p>
                   Same model. Same storage. Same color. We compare the details that actually matter.
                 </p>
               </div>
               <div className="benefit">
-                <span className="benefit-icon">
-                  <Activity />
-                </span>
-                <span className="step-number">02</span>
+                <TurnObject name="monitors" delay={150} />
                 <h3>See the bigger picture.</h3>
                 <p>
                   A price is a moment. Recorded history gives it context, with every gap made
@@ -1865,10 +1873,7 @@ export default function Atlas({
                 </p>
               </div>
               <div className="benefit">
-                <span className="benefit-icon">
-                  <Bell />
-                </span>
-                <span className="step-number">03</span>
+                <TurnObject name="bell" delay={300} />
                 <h3>Let your price come to you.</h3>
                 <p>
                   Set a target, step away. Get an in-app reminder when a fresh matching offer
@@ -2127,7 +2132,7 @@ export default function Atlas({
               <h3 className="near-rest">Other things the shops showed for these words</h3>
             )}
             {!ringShown && !nearFirst && currentPage === 1 && versionsNow.length > 0 && (
-              <div className="narrow" aria-label="Choose your version">
+              <div className="versions" aria-label="Choose your version">
                 {versionsNow.map((g) => (
                   <p key={g.name}>
                     <span>{g.name}</span>
@@ -2687,8 +2692,8 @@ export default function Atlas({
         ) : page === 'watchlist' ? (
           <section className="page-width utility-page">
             <PageHeading
-              eyebrow="KEEP THE GOOD FINDS CLOSE"
-              title="Your shortlist."
+              object="tag"
+              title="Your shortlist"
               description="A thoughtful purchase starts with a little patience."
             />
             <div className="filter-bar">
@@ -2793,9 +2798,9 @@ export default function Atlas({
         ) : page === 'alerts' ? (
           <section className="page-width utility-page">
             <PageHeading
-              eyebrow="LESS CHECKING. MORE LIVING."
-              title="Your price, on your terms."
-              description="Targets use fresh matching offers and known delivered totals. Demo alerts arrive here, not by email."
+              object="bell"
+              title="Your price, on your terms"
+              description="Every target is checked each hour against fresh offers. When one reaches your price, you hear it here and on Telegram."
             />
             {session.rules.length ? (
               <div className="alert-layout">
@@ -3029,11 +3034,12 @@ export default function Atlas({
             </button>
             {auth ? (
               <>
-                <span className="modal-symbol">
-                  <Bookmark size={26} />
-                </span>
-                <p className="eyebrow">A SPACE FOR YOUR GOOD FINDS</p>
-                <h2 id="modal-title">Make yourself at home.</h2>
+                <div className="auth-art" aria-hidden="true" data-turn>
+                  <DepthLines />
+                  <TurnObject name="tag" />
+                  <p>Your prices, on every device.</p>
+                </div>
+                <h2 id="modal-title">Make yourself at home</h2>
                 <p className="muted">
                   {offline
                     ? 'Create a profile on this device to save products and set price targets. No email or password needed.'
@@ -3125,8 +3131,8 @@ export default function Atlas({
     return (
       <section className="page-width utility-page">
         <PageHeading
-          eyebrow="PUT YOUR OPTIONS IN PERSPECTIVE"
-          title="A clearer side-by-side."
+          object="laptops"
+          title="A clearer side by side"
           description="Compare up to four exact variants. Each price belongs to that product’s own matching offers."
         />
         {selected.length ? (
@@ -3239,8 +3245,8 @@ export default function Atlas({
     return (
       <section className="page-width utility-page narrow">
         <PageHeading
-          eyebrow="MAKE IT YOURS"
-          title="A few personal details."
+          object="services"
+          title="A few personal details"
           description="Your profile, notification preferences, and data controls."
         />
         <div className="settings-panel">
@@ -3552,8 +3558,8 @@ export default function Atlas({
     return (
       <section className="page-width utility-page narrow">
         <PageHeading
-          eyebrow="CLARITY IS THE WHOLE POINT"
-          title="A considered way to buy."
+          object="lens"
+          title="A considered way to buy"
           description="Price Atlas brings the product, the price, and the context into one clear view."
         />
         <div className="help-intro">
@@ -3638,38 +3644,40 @@ export default function Atlas({
   }
 }
 function PageHeading({
-  eyebrow,
   title,
   description,
+  object,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description: string;
+  /** One of our own 3D objects beside the title. */
+  object?: string;
 }) {
   return (
-    <div className="page-heading">
-      <p className="eyebrow">{eyebrow}</p>
+    <div className={object ? 'page-heading with-object' : 'page-heading'} data-turn>
       <h1>{title}</h1>
       <p className="muted">{description}</p>
+      {object && <TurnObject name={object} />}
     </div>
   );
 }
 function Empty({
-  icon: Icon,
+  object = 'lens',
   title,
   text,
   action,
 }: {
-  icon: typeof Search;
+  icon?: typeof Search;
+  /** Which of our own 3D objects stands above the words. */
+  object?: string;
   title: string;
   text: string;
   action: React.ReactNode;
 }) {
   return (
     <div className="empty-state">
-      <span>
-        <Icon size={31} />
-      </span>
+      <TurnObject name={object} />
       <h2>{title}</h2>
       <p>{text}</p>
       {action}

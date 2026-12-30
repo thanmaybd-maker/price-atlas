@@ -1,5 +1,5 @@
 import { livePinCheck } from '../../../../../../packages/jobs/pin-check';
-import { assistCollection } from '../../../../../../packages/jobs/index';
+import { assistCollection, openShops } from '../../../../../../packages/jobs/index';
 import {
   connectDiscord,
   deliverDiscord,
@@ -488,7 +488,9 @@ async function handler(req: NextRequest) {
       }
       if (path[0] === 'retailers') {
         const res = json({
-          retailers: retailerCapabilitySummary(),
+          retailers: retailerCapabilitySummary(
+            data.dataMode() === 'live' ? await openShops().catch(() => undefined) : undefined,
+          ),
           registeredAdapters: listRegisteredAdapters(),
           adapterTelemetry: getAdapterMetricsSummary(),
           mode: data.dataMode(),
