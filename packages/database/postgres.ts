@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   STORE_NAMES,
   evaluate,
+  isPrice,
   rank,
   total,
   type Store,
@@ -146,7 +147,7 @@ export async function offers(productId?: string | string[]): Promise<Offer[]> {
         : [Date.now() - 14 * 86400000],
     )
   ).rows
-    .filter((r) => STORE_NAMES.includes(r.data?.store))
+    .filter((r) => STORE_NAMES.includes(r.data?.store) && isPrice(r.data.itemPrice))
     .map((r) => {
       const offer = r.data as Offer;
       const policy = livePolicy(offer.store);
@@ -519,7 +520,7 @@ export function cardOffer(
   runKey: string,
   accepted = true,
 ): Offer | null {
-  if (scraped.itemPrice === null) return null;
+  if (!isPrice(scraped.itemPrice)) return null;
   const policy = livePolicy(scraped.store);
   const international = retailers[scraped.store].international;
   return {
@@ -570,7 +571,11 @@ export async function importCards(
     unverifiedFields: string[];
   };
   const latest = new Map<string, ScrapedProduct>();
-  for (const card of cards) latest.set(listingKey(card), card);
+  for (const card of cards)
+    latest.set(
+      listingKey(card),
+      isPrice(card.itemPrice) ? card : { ...card, itemPrice: null },
+    );
   const rows: Row[] = [...latest]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, scraped]) => {

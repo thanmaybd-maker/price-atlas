@@ -2,7 +2,7 @@
 // Combines lexical retrieval (PostgreSQL FTS + pg_trgm), structured numeric/price/dimension
 // filters, and lightweight local 128-dim semantic vectors (pgvector when available,
 // deterministic JS cosine fallback otherwise). Never passes the full 9.5MB catalog to clients.
-import type { Category, Offer, Product, Store } from '../domain/index';
+import { isPrice, type Offer, type Product, type Store, type Category } from '../domain/index';
 import { modelKey, modelQuestion } from '../domain/variants';
 import { retailers } from '../domain/retailer-registry';
 import { compareDimensions, extractProductDimensions, type DimUnit } from '../domain/dimensions';
@@ -248,7 +248,7 @@ export async function getCategoryCounts(): Promise<{ id: string; count: number }
 }
 
 function hydrateOfferPolicies(rawOffers: Offer[], now: number): Offer[] {
-  return rawOffers.map((offer) => {
+  return rawOffers.filter((offer) => isPrice(offer.itemPrice)).map((offer) => {
     const policy = livePolicy(offer.store);
     return {
       ...offer,

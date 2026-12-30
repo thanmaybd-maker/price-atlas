@@ -8,6 +8,7 @@ import { localPicture } from './pictures';
 import { validateObservation, demoPolicy, offerSchema } from '../providers/index';
 import {
   evaluate,
+  isPrice,
   rank,
   total,
   type Store,
@@ -136,7 +137,8 @@ function copyData() {
       'SELECT o.data FROM current_offers c JOIN observations o ON o.id=c.observation_id',
     )
     .all()
-    .map((r) => JSON.parse(r.data as string) as Offer);
+    .map((r) => JSON.parse(r.data as string) as Offer)
+    .filter((o) => isPrice(o.itemPrice));
   const byKey = new Map<string, Product>();
   for (const p of products) byKey.set(p.slug, p);
   for (const p of products) byKey.set(p.id, p);

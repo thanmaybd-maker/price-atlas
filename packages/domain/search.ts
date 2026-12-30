@@ -282,12 +282,52 @@ function searchWords(product: Pick<Product, 'name'>, raw: string): SearchWords {
   wordCache.set(product, made);
   return made;
 }
+/** Figures a buyer means exactly, and how the shops write them. */
+const MEASURED = [
+  'tons?|tonnes?',
+  'stars?',
+  'kgs?|kilos?|kilograms?',
+  'l|ltrs?|lit(?:re|er)s?',
+  'w|watts?',
+  'mah',
+].map((unit) => new RegExp(`(?<![\\d.,])(\\d[\\d,]*(?:\\.\\d+)?)[\\s-]*(?:${unit})\\b`, 'gi'));
+const ABOUT = /\b(?:above|under|below|over|up\s?to|than|least|most|within|minimum|maximum|max|min)\s*$/i;
+const read = (text: string, unit: RegExp) =>
+  [...text.matchAll(unit)].map((m) => ({
+    value: Number(m[1].replace(/,/g, '')),
+    about: ABOUT.test(text.slice(0, m.index)),
+  }));
+/**
+ * "1.5 ton 5 star" is not "1.5 ton 3 star", although every one of its words and figures may stand
+ * somewhere in the longer name. A name that says nothing about the figure is no conflict.
+ */
+export function measureConflict(title: string, question: string): boolean {
+  return MEASURED.some((unit) => {
+    const asked = read(question, unit);
+    if (!asked.length || asked.some((a) => a.about)) return false;
+    const own = read(title, unit);
+    return own.length > 0 && !own.some((o) => asked.some((a) => a.value === o.value));
+  });
+}
+
+/** The question without the figures this name confirms: "1.5ton" is met by "1.5 Ton". */
+const withoutConfirmed = (title: string, question: string) => {
+  const rest = MEASURED.reduce((text, unit) => {
+    const own = read(title, unit);
+    return text.replace(unit, (all, figure: string) =>
+      own.some((o) => o.value === Number(figure.replace(/,/g, ''))) ? ' ' : all,
+    );
+  }, question);
+  return rest.trim() ? rest.replace(/\s+/g, ' ').trim() : question;
+};
+
 export function matchesQuery(
   product: Pick<Product, 'name' | 'brand' | 'subtitle'> & Partial<Pick<Product, 'attributes'>>,
-  query: string,
+  typed: string,
   options: { defaultDimUnit?: DimUnit } = {},
 ) {
-  if (bundleMismatch(product.name, query)) return false;
+  if (bundleMismatch(product.name, typed) || measureConflict(product.name, typed)) return false;
+  const query = withoutConfirmed(product.name, typed);
   const { residual, dimension } = stripDimensionTokens(query, {
     defaultUnit: options.defaultDimUnit,
   });

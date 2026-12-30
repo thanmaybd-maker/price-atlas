@@ -111,6 +111,8 @@ export function total(o: Offer, basis: 'delivered' | 'item' = 'delivered'): numb
   if (basis === 'delivered' && o.shipping === null) return null;
   return o.itemPrice + (basis === 'delivered' ? (o.shipping ?? 0) + o.charges : 0) - o.discount;
 }
+/** Less than one rupee is a placeholder of the shop, no price: Croma writes ₹0.01 for "not on sale". */
+export const isPrice = (paise: number | null): paise is number => paise !== null && paise >= 100;
 const DOUBT_RATIO = 0.5;
 const DOUBT_WINDOW_MS = 14 * 86_400_000;
 /**

@@ -152,7 +152,7 @@ export function lookupIdentity(
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v13:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
+        `retailers-v14:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
