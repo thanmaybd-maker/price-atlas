@@ -1092,6 +1092,16 @@ async function handler(req: NextRequest) {
       );
     if (error instanceof z.ZodError)
       return json({ error: error.issues[0]?.message || 'Invalid input.', requestId }, 400);
+    // The place and the code for whoever repairs it, never what the visitor typed.
+    console.error(
+      JSON.stringify({
+        event: 'request_failed',
+        requestId,
+        path: path[0],
+        code: (error as { code?: string })?.code || (error as Error)?.name,
+        message: (error as Error)?.message?.slice(0, 160),
+      }),
+    );
     return json(
       {
         error: data.isLive()

@@ -223,9 +223,10 @@ export async function lookupStatus(
 
 // ---- the line: a full site makes people wait a moment instead of turning them away ----
 let active = 0;
-const line: { go: () => void; note: (place: number) => void }[] = [];
+const line: { go: () => void; note: (place: number) => void; later: boolean }[] = [];
 const renumber = () => line.forEach((one, i) => one.note(i + 1));
-async function takeTurn(note: (place: number) => void) {
+/** Everybody's first round goes before anybody's search for nearest things. */
+async function takeTurn(note: (place: number) => void, later = false) {
   if (active < setting('ATLAS_SEARCHES_AT_ONCE', 2, 30)) {
     active++;
     return true;
@@ -234,6 +235,7 @@ async function takeTurn(note: (place: number) => void) {
   return new Promise<boolean>((done) => {
     const one = {
       note,
+      later,
       go: () => {
         clearTimeout(timer);
         active++;
@@ -246,7 +248,9 @@ async function takeTurn(note: (place: number) => void) {
       renumber();
       done(false);
     }, 30_000);
-    line.push(one);
+    const behind = later ? -1 : line.findIndex((other) => other.later);
+    if (behind < 0) line.push(one);
+    else line.splice(behind, 0, one);
     renumber();
   });
 }
@@ -545,7 +549,7 @@ async function askStores(
       data.message = error instanceof ScrapeError ? error.message : undefined;
       return everyone('busy');
     }
-    turn = await takeTurn((n) => (data.place = n || undefined));
+    turn = await takeTurn((n) => (data.place = n || undefined), options.second);
     if (!turn) return everyone('busy');
     const deadline = Date.now() + (options.second ? 8_000 : 14_000);
     const listed = (store: Store) => leads?.candidates.filter((c) => c.store === store) || [];
