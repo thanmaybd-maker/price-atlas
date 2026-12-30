@@ -4,7 +4,7 @@
 //   test     asks the running live site for ten products and says what is right
 //   morning  asks for all sixty products, takes a new copy with fresh prices, builds again
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
@@ -27,7 +27,14 @@ const SHOW_DAY = {
   ATLAS_SEARCHES_AT_ONCE: '8',
   ATLAS_STORE_REQUESTS_PER_MINUTE: '40',
   GEMINI_DAILY_LIMIT: '1000',
+  // Everybody at the stand types on this one laptop, so its one address may use the day's share.
+  ATLAS_VISITOR_CREDITS_PER_DAY: '2000',
+  ATLAS_ALL_VISITORS_CREDITS_PER_DAY: '2000',
 };
+/** Where the site stands on the internet, for the links in alerts. One line, or no file. */
+const PUBLIC =
+  process.env.PRICE_ATLAS_PUBLIC ||
+  (existsSync('exhibition/address.txt') ? readFileSync('exhibition/address.txt', 'utf8').trim() : '');
 const QUESTIONS = [
   'Cheapest and best phone',
   'laptop under 1 lakh',
@@ -47,7 +54,7 @@ function liveEnv() {
     ...own,
     ...(gemini ? { GEMINI_API_KEY: gemini } : {}),
     ...SHOW_DAY,
-    ...(process.env.PRICE_ATLAS_PUBLIC ? { EMAIL_LINK_ORIGIN: process.env.PRICE_ATLAS_PUBLIC } : {}),
+    ...(PUBLIC ? { EMAIL_LINK_ORIGIN: PUBLIC } : {}),
     APP_MODE: 'live',
     ATLAS_RECORDED: '',
   };
@@ -119,7 +126,17 @@ function run(title, args, env = process.env) {
   if (r.status !== 0) say(`  ! That step ended with code ${r.status}.`);
   return r.status === 0;
 }
-const build = () => run('Building the pages', [NEXT, 'build', 'apps/web'], offlineEnv());
+// The pages are built once for each version of the code, so a later change is never missing.
+const BUILT = '.next/atlas-version';
+const version = () => (spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout || '').trim();
+const build = () => {
+  if (!run('Building the pages', [NEXT, 'build', 'apps/web'], offlineEnv())) return false;
+  writeFileSync(BUILT, version());
+  return true;
+};
+const built = () =>
+  existsSync('.next/BUILD_ID') &&
+  (!version() || (existsSync(BUILT) && readFileSync(BUILT, 'utf8').trim() === version()));
 const ask = (first) =>
   run(`Asking the live site for ${first} products`, ['--import', 'tsx', 'scripts/any-product.ts', '--at', LIVE, '--first', String(first)]);
 
@@ -134,8 +151,8 @@ if (mode === 'morning') {
     say('The .env file of the live project was not found. Nothing was changed.');
     process.exit(1);
   }
-  if (!existsSync('.next/BUILD_ID')) build();
   const running = await ready(LIVE, 1);
+  if (!running && !built()) build();
   if (!running) serve('live', LIVE_PORT, liveEnv());
   if (await ready(LIVE, 30)) ask(60);
   if (run('Taking a new copy', ['--import', 'tsx', 'scripts/export-exhibition.ts'], liveEnv()))
@@ -145,7 +162,7 @@ if (mode === 'morning') {
   stop();
 }
 
-if (!existsSync('.next/BUILD_ID') && !build()) stop(1);
+if (!built() && (await free(LIVE_PORT)) && !build() && !existsSync('.next/BUILD_ID')) stop(1);
 const live = mode === 'show' && ENV;
 if (mode === 'show' && !ENV) say('No .env file found, so only the offline copy can start.');
 for (const port of live ? [LIVE_PORT, 3001] : [3001])
