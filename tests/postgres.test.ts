@@ -36,6 +36,7 @@ import {
 import {
   deliverNotifications,
   reserveSource,
+  reserveStores,
   runCollectionJob,
   fetchProductWithBudget,
   assistCollection,
@@ -1944,5 +1945,54 @@ it('nearest discovery relaxes unmatched specs, skips accessories, and keeps exac
   } finally {
     fetcher.mockRestore();
     process.env = saved;
+  }
+});
+
+it('counts a full hall together, and a busy database costs nobody the answer', async () => {
+  await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0,paused=0');
+  await db.query('DELETE FROM atlas.collection_budget');
+  vi.stubEnv('ATLAS_STORE_REQUESTS_PER_MINUTE', '12');
+  vi.stubEnv('SCRAPER_REQUESTS_PER_DAY', '1000');
+  const pool = store.postgres();
+  let steps = 0;
+  try {
+    store.useTestDatabase({
+      query: pool.query,
+      connect: () => (steps++, pool.connect()),
+    } as unknown as Pool);
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, () => reserveStores(['Croma', 'Flipkart'])),
+    );
+    // The first search is counted at once, the nineteen others together.
+    expect(steps).toBe(2);
+    expect(answers.filter((a) => a.size === 0)).toHaveLength(12);
+    expect(answers.at(-1)!.get('Croma')).toBe('rate_limited');
+    const { rows } = await db.query(
+      "SELECT requests FROM atlas.provider_state WHERE store IN ('Croma','Flipkart')",
+    );
+    expect(rows).toEqual([{ requests: 12 }, { requests: 12 }]);
+    expect((await db.query('SELECT requests FROM atlas.collection_budget')).rows).toEqual([
+      { requests: 24 },
+    ]);
+    // Somebody else holds the lock: no shop is asked, and nothing is thrown at the visitor.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    store.useTestDatabase({
+      query: pool.query,
+      connect: async () => {
+        throw Object.assign(new Error('canceling statement due to lock timeout'), {
+          code: '55P03',
+        });
+      },
+    } as unknown as Pool);
+    expect([...(await reserveStores(['Croma', 'Flipkart']))]).toEqual([
+      ['Croma', 'busy'],
+      ['Flipkart', 'busy'],
+    ]);
+    expect(quiet.mock.calls.join()).toContain('55P03');
+    quiet.mockRestore();
+  } finally {
+    store.useTestDatabase(pool);
+    vi.unstubAllEnvs();
+    await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0');
   }
 });

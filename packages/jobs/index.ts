@@ -161,10 +161,6 @@ export async function reserveSource(store: Store, config: ScraperConfig = scrape
     throw error;
   }
 }
-/**
- * Room for one direct request at each of several stores, taken in one step. The answer holds only
- * the stores that have to wait, with the reason.
- */
 let shops: { at: number; open: Set<Store> } | null = null;
 /** The shops our database knows. A shop added in code is asked once migration 017 has run. */
 export async function openShops(): Promise<Set<Store>> {
@@ -174,7 +170,16 @@ export async function openShops(): Promise<Set<Store>> {
   return shops.open;
 }
 
-export async function reserveStores(stores: Store[]): Promise<Map<Store, string>> {
+type Wish = { wanted: Store[]; refused: Map<Store, string>; done: () => void };
+let wishes: Wish[] = [];
+let counting = false;
+/**
+ * Room for one direct request at each of several stores. The answer holds only the stores that
+ * have to wait, with the reason. A full hall searches at the same moment, and everybody's requests
+ * are counted under one lock, so whoever comes while a count is running is counted in the next one,
+ * together with all others who came meanwhile.
+ */
+export function reserveStores(stores: Store[]): Promise<Map<Store, string>> {
   const refused = new Map<Store, string>();
   const wanted = [...new Set(stores)].filter((store) => {
     const policy = livePolicy(store);
@@ -182,8 +187,41 @@ export async function reserveStores(stores: Store[]): Promise<Map<Store, string>
     refused.set(store, 'disabled');
     return false;
   });
-  if (!wanted.length) return refused;
-  await tx(async (c) => {
+  if (!wanted.length) return Promise.resolve(refused);
+  return new Promise((done) => {
+    wishes.push({ wanted, refused, done: () => done(refused) });
+    void countWishes();
+  });
+}
+async function countWishes() {
+  if (counting) return;
+  counting = true;
+  try {
+    while (wishes.length) {
+      const group = wishes;
+      wishes = [];
+      try {
+        // Another program may hold the lock for a moment, so a second try is worth it.
+        await takeRoom(group).catch(() => takeRoom(group));
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: 'store_budget_failed',
+            code: (error as { code?: string })?.code || (error as Error)?.name,
+          }),
+        );
+        // Nothing was counted, so no shop is asked. What is saved still answers the visitor.
+        for (const { wanted, refused } of group)
+          for (const store of wanted) refused.set(store, 'busy');
+      }
+      for (const wish of group) wish.done();
+    }
+  } finally {
+    counting = false;
+  }
+}
+async function takeRoom(group: Wish[]) {
+  const refusals = await tx(async (c) => {
     const day = new Date().toISOString().slice(0, 10);
     const limit = boundedLimit(
       process.env.SCRAPER_REQUESTS_PER_DAY,
@@ -200,37 +238,46 @@ export async function reserveStores(stores: Store[]): Promise<Map<Store, string>
     const states = (
       await c.query(
         'SELECT store,paused,window_start,requests FROM atlas.provider_state WHERE store = ANY($1::text[]) ORDER BY store FOR UPDATE',
-        [wanted],
+        [[...new Set(group.flatMap((wish) => wish.wanted))]],
       )
     ).rows;
     const now = Date.now();
-    const granted: { store: Store; requests: number; window_start: number }[] = [];
-    for (const store of wanted) {
-      const row = states.find((s) => s.store === store);
-      const fresh = !row || now - Number(row.window_start) >= 60000;
-      if (!row || row.paused) refused.set(store, 'paused');
-      else if (spent + granted.length >= limit) refused.set(store, 'daily_budget');
-      else if (!fresh && row.requests >= livePolicy(store).requestsPerMinute)
-        refused.set(store, 'rate_limited');
-      else
-        granted.push({
+    const granted = new Map<Store, { store: Store; requests: number; window_start: number }>();
+    let taken = 0;
+    const answers = group.map(({ wanted }) => {
+      const refused = new Map<Store, string>();
+      for (const store of wanted) {
+        const row = states.find((s) => s.store === store);
+        const old = !row || now - Number(row.window_start) >= 60000;
+        const state = granted.get(store) || {
           store,
-          requests: fresh ? 1 : row.requests + 1,
-          window_start: fresh ? now : Number(row.window_start),
-        });
-    }
-    if (!granted.length) return;
+          requests: old ? 0 : (row.requests as number),
+          window_start: old ? now : Number(row.window_start),
+        };
+        if (!row || row.paused) refused.set(store, 'paused');
+        else if (spent + taken >= limit) refused.set(store, 'daily_budget');
+        else if (state.requests >= livePolicy(store).requestsPerMinute)
+          refused.set(store, 'rate_limited');
+        else {
+          granted.set(store, { ...state, requests: state.requests + 1 });
+          taken++;
+        }
+      }
+      return refused;
+    });
+    if (!taken) return answers;
     await c.query(
       `UPDATE atlas.provider_state s SET requests=t.requests,window_start=t.window_start
        FROM jsonb_to_recordset($1::jsonb) AS t(store text,requests integer,window_start bigint) WHERE s.store=t.store`,
-      [JSON.stringify(granted)],
+      [JSON.stringify([...granted.values()])],
     );
     await c.query('UPDATE atlas.collection_budget SET requests=requests+$2 WHERE day=$1', [
       day,
-      granted.length,
+      taken,
     ]);
+    return answers;
   });
-  return refused;
+  refusals.forEach((some, i) => some.forEach((why, store) => group[i].refused.set(store, why)));
 }
 export async function fetchProductWithBudget(
   url: string,
