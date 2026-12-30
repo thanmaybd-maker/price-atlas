@@ -63,7 +63,9 @@ export function FilterSidebar({
     /\b(?:mobile|mobiles|phone|phones|smartphone|feature|keypad)\b/i.test(searchText);
 
   const featuredRetailers = STORE_NAMES.filter(
-    (s) => !retailers[s]?.international || includeInternational,
+    (s) =>
+      (!retailers[s]?.international || includeInternational) &&
+      (!retailers[s]?.agent || storeCount(s) > 0),
   );
 
   const extra = [

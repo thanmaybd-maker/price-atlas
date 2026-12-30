@@ -1030,12 +1030,10 @@ function WeekWorld({
           <div className="prog rv">
             <div>
               <div style={{ fontFamily: 'var(--f-do)', fontWeight: 700, fontSize: 18 }}>
-                Catalog expansion
+                Products already on file
               </div>
               <div className="slot" data-testid="catalog-coverage">
-                {status.total} catalog products · {status.verified} verified by bulk importer ·{' '}
-                {status.pending} pending bulk imports. Bulk progress is the counter at right; it
-                excludes products added by other import paths.
+                Type anything else and the shops are asked while you wait. What they answer is kept.
               </div>
               {Number.isFinite(status.checkedAt) && (
                 <div className="slot">
@@ -1052,12 +1050,7 @@ function WeekWorld({
                 </div>
               )}
             </div>
-            <div className="fig">
-              {new Intl.NumberFormat('en-IN').format(status.verified)}{' '}
-              <span style={{ color: 'var(--do-muted)' }}>
-                of {new Intl.NumberFormat('en-IN').format(status.target)}
-              </span>
-            </div>
+            <div className="fig">{new Intl.NumberFormat('en-IN').format(status.total)}</div>
           </div>
         )}
       </div>

@@ -1968,15 +1968,15 @@
 .variants > p { margin: 0; font-size: 0.9rem; color: var(--v2-muted); }
 .variants > p a { color: var(--v2-green); font-weight: 600; }
 
-.narrow { display: grid; gap: 0.5rem; margin: 0 0 1.2rem; }
-.narrow p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin: 0; }
-.narrow span { min-width: 4.4rem; font-size: 0.86rem; color: var(--v2-muted); }
-.narrow a, .also a {
+.versions { display: grid; gap: 0.5rem; margin: 0 0 1.2rem; }
+.versions p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin: 0; }
+.versions span { min-width: 4.4rem; font-size: 0.86rem; color: var(--v2-muted); }
+.versions a, .also a {
   display: inline-flex; align-items: center; min-height: 40px; padding: 0 0.85rem; border: 1px solid var(--v2-line);
   border-radius: 999px; background: var(--v2-white); color: var(--v2-ink); font-size: 0.9rem; text-decoration: none;
   transition: border-color 0.18s var(--v2-ease);
 }
-.narrow a:hover, .also a:hover { border-color: var(--v2-green); }
+.versions a:hover, .also a:hover { border-color: var(--v2-green); }
 
 .also { margin: 2.2rem 0 0.5rem; }
 .also h3 { margin: 0 0 0.7rem; font: 600 1.05rem/1.3 var(--v2-head); }
@@ -2003,7 +2003,7 @@
 .also-row span, .also-row small { font-size: 0.82rem; color: var(--v2-muted); }
 .also-row b { margin-top: 0.2rem; font-size: 1.02rem; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
-  .variants li > *, .also-row a, .narrow a, .also a { transition: none; }
+  .variants li > *, .also-row a, .versions a, .also a { transition: none; }
 }
 
 /* ---------- search with a photo */

@@ -109,11 +109,8 @@ test('catalog counts explain their different scopes and source evidence has an a
 }) => {
   const current = await (await request.get('/api/v1/catalog/status')).json();
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('catalog-coverage')).toContainText(
-    `${current.products} catalog products`,
-  );
-  await expect(page.getByTestId('catalog-coverage')).toContainText(
-    `${current.expansion.verifiedBaseProducts} verified by bulk importer`,
+  await expect(page.locator('.hs .prog .fig')).toHaveText(
+    new Intl.NumberFormat('en-IN').format(current.products),
   );
   const catalog = await (await request.get('/api/v1/search')).json();
   const recorded = catalog.products.find((p: { id: string }) =>
