@@ -37,7 +37,7 @@ export type StoreHelp = {
 const PAGE_MS = 6000;
 const WEB_MS = 6500;
 /** Our own limits, not the store's doing. */
-const OURS = new Set(['rate_limited', 'daily_budget', 'monthly_budget', 'paused']);
+const OURS = new Set(['rate_limited', 'daily_budget', 'monthly_budget', 'paused', 'busy']);
 
 export async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
