@@ -60,7 +60,7 @@ export const shopCount = () =>
   });
 
 export const heroTags = () =>
-  cache.read('hero-tags-v3', async () => {
+  cache.read('hero-tags-v4', async () => {
     const kinds = Object.keys(categoryLabels).filter((k) => !['services', 'other'].includes(k));
     const shelves = await Promise.all(
       kinds.map((category) =>
@@ -68,7 +68,7 @@ export const heroTags = () =>
       ),
     );
     const now = Date.now();
-    const rows = shelves.map(({ products, offers }, shelf) =>
+    const rows = shelves.map(({ products, offers }) =>
       products.flatMap((p) => {
         const offer = offers
           .filter((o) => o.productId === p.id && o.stock && o.currency === 'INR')
@@ -82,8 +82,7 @@ export const heroTags = () =>
                 name: shortName(p.name),
                 store: offer.store as string,
                 paise: offer.itemPrice,
-                // Without a kept picture the tag shows our own 3D object of that shelf.
-                picture: picture ?? `/objects/${kinds[shelf]}.webp`,
+                picture,
                 own: !!picture,
               },
             ]

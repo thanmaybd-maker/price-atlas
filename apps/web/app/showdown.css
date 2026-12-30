@@ -2005,3 +2005,65 @@
 @media (prefers-reduced-motion: reduce) {
   .variants li > *, .also-row a, .narrow a, .also a { transition: none; }
 }
+
+/* ---------- search with a photo */
+.visual-search-popover {
+  right: 0;
+  left: auto;
+  width: min(420px, 100%);
+  border: 0;
+  border-radius: 20px;
+  background: var(--v2-white);
+  color: var(--v2-ink);
+  box-shadow: 0 34px 70px -30px rgb(0 0 0 / 0.6);
+}
+.visual-search-popover .muted {
+  color: var(--v2-muted);
+  font-size: 14.5px;
+}
+.photo-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  overflow: hidden;
+  border: 2px dashed var(--v2-green);
+  border-radius: 14px;
+  background: var(--v2-mint-2);
+  color: var(--v2-ink);
+  font: 650 16px var(--v2-body);
+  cursor: pointer;
+}
+.photo-drop span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.photo-drop img {
+  max-height: 210px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.photo-drop.busy img {
+  opacity: 0.7;
+}
+.photo-drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.photo-drop:focus-within {
+  outline: 3px solid var(--v2-green);
+  outline-offset: 2px;
+}
+.photo-said {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font: 600 15px/1.4 var(--v2-body);
+  color: var(--v2-ink);
+}

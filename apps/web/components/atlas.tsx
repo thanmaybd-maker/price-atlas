@@ -220,6 +220,7 @@ export default function Atlas({
   initialCategoryCounts = [],
   initialShortlist = null,
   heroTags = [],
+  shopCount = 0,
   initialSiblings = [],
   initialVariants = [],
   initialRelated = [],
@@ -236,6 +237,8 @@ export default function Atlas({
   initialCategoryCounts?: { id: string; count: number }[];
   /** Real products with their prices for the turning circle. */
   heroTags?: HeroTag[];
+  /** Shops that can be asked today. */
+  shopCount?: number;
   /** Recorded prices of other listings of the same model, for the product page. */
   initialSiblings?: Offer[];
   /** Storage, colour or size to choose from, on the product page. */
@@ -1734,9 +1737,11 @@ export default function Atlas({
                       {st === 'all' ? 'All' : st === 'Amazon' ? 'Amazon.in' : st}
                     </button>
                   ))}
-                  <Link prefetch={false} href="/help#retailers" className="v2-store">
-                    +{STORE_NAMES.length - (homeFeaturedStores.length - 1)} more
-                  </Link>
+                  {shopCount >= homeFeaturedStores.length && (
+                    <Link prefetch={false} href="/help#retailers" className="v2-store">
+                      +{shopCount - (homeFeaturedStores.length - 1)} more
+                    </Link>
+                  )}
                 </div>
                 <p className="v2-hint">
                   {offline ? sourceNote : 'Costs nothing and needs no account.'}
@@ -2108,7 +2113,7 @@ export default function Atlas({
               <h3 className="near-rest">Other things the shops showed for these words</h3>
             )}
             {!ringShown && !nearFirst && currentPage === 1 && versionsNow.length > 0 && (
-              <div className="narrow" aria-label="Choose your version">
+              <div className="versions" aria-label="Choose your version">
                 {versionsNow.map((g) => (
                   <p key={g.name}>
                     <span>{g.name}</span>
@@ -2785,7 +2790,7 @@ export default function Atlas({
             <PageHeading
               eyebrow="LESS CHECKING. MORE LIVING."
               title="Your price, on your terms."
-              description="Targets use fresh matching offers and known delivered totals. Demo alerts arrive here, not by email."
+              description="Every target is checked each hour against fresh offers. When one reaches your price, you hear it here and on Telegram."
             />
             {session.rules.length ? (
               <div className="alert-layout">
