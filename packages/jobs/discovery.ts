@@ -37,10 +37,11 @@ import {
   nearestFirst,
   nearNote,
 } from '../domain/nearness';
-import { applyIntent, parseQueryIntent, shopWords } from '../domain/query-intent';
+import { detectBrand } from '../domain/nearest';
+import { applyIntent, parseQueryIntent, sameBrand, shopWords } from '../domain/query-intent';
 import { meantWords } from './meant';
 import { interpretQuery } from '../domain/query-interpreter';
-import { retailerSearchUrl, storesToAsk } from '../domain/retailers';
+import { retailers, retailerSearchUrl, storesToAsk } from '../domain/retailers';
 import { matchesQuery, normalizeQuery, stripConversationalFillers } from '../domain/search';
 import { disambiguationChipsFor, discoveryExpansionsFor } from '../domain/synonyms';
 import { categoryFor } from '../matching/index';
@@ -56,7 +57,7 @@ import { readsOwnPage } from '../providers/store-cards';
 import { cachedAgentResearch } from './agent-research-cache';
 import { askStore, within, type StoreAnswer, type StoreHelp } from './ask-store';
 import { MAX_PAID_CREDITS_PER_REQUEST } from './credit-budget';
-import { fetchProductWithBudget, reserveSource, reserveStores } from './index';
+import { fetchProductWithBudget, openShops, reserveSource, reserveStores } from './index';
 import { backfillKeepaForUrl } from './keepa-backfill';
 import { setting } from './settings';
 import { storeLinks } from './web-search';
@@ -492,6 +493,8 @@ async function askStores(
       .map((r) => r.id);
   };
   const leads = await cachedAgentResearch(plan.nearestPlan ? plan.phrase : q).catch(() => null);
+  const open = await openShops().catch(() => new Set<Store>());
+  const brand = detectBrand(q);
   const wide: Store[] =
     plan.store !== 'all'
       ? [plan.store]
@@ -499,10 +502,14 @@ async function askStores(
         ? [...plan.intent.stores]
         : [
             ...new Set([
-              ...storesToAsk(plan.category),
+              ...storesToAsk(plan.category, q),
               ...(leads?.candidates.map((c) => c.store) || []),
             ]),
-          ];
+          ].filter((store) => {
+            const { agent, ownBrand } = retailers[store];
+            // A shop that sells only its own brand has nothing to say about a Sony.
+            return !agent || (open.has(store) && !(ownBrand && brand && !sameBrand(ownBrand, brand)));
+          });
   const stores =
     options.second && plan.store === 'all' ? wide.filter((s) => readsOwnPage(s)).slice(0, 7) : wide;
   data.asked = stores;
@@ -892,7 +899,7 @@ export async function discoverProducts(
           ? [canonicalRetailUrl(url).store]
           : plan?.store && plan.store !== 'all'
             ? [plan.store]
-            : storesToAsk(plan?.category || 'other');
+            : storesToAsk(plan?.category || 'other', value);
         data.asked = busyStores;
         if (url)
           for (const s of busyStores)

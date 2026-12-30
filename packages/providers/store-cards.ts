@@ -9,6 +9,7 @@ import { variantAttributes } from '../domain/variant-guard';
 import { canonicalRetailUrl, parseINR, ScrapeError, type ScrapedProduct } from './scraper';
 import { parseSearchHtml, type SearchCandidate } from './search';
 import { amazonSearchCards, flipkartSearchCards } from './tinyfish';
+import { agentRows } from './agent-catalog';
 
 export type StorePage = { cards: ScrapedProduct[]; links: SearchCandidate[] };
 
@@ -240,7 +241,9 @@ const LIST: Partial<Record<Store, RegExp>> = {
 
 /** Stores whose own public search page can be read; the others are found through web search. */
 export const readsOwnPage = (store: Store) =>
-  store === 'Amazon' || store === 'Flipkart' || Boolean(readers[store]);
+  store === 'Amazon' ||
+  store === 'Flipkart' ||
+  Boolean(readers[store] || retailers[store].agent);
 
 /** The rules every store must pass: its own link, a real name, one clear price. */
 function card(store: Store, row: Row, now: number) {
@@ -285,7 +288,7 @@ function card(store: Store, row: Row, now: number) {
     attributes: variantAttributes(name, {
       ...(brand ? { Brand: brand } : {}),
       ...about,
-      'Fetch method': `${store} search results`,
+      'Fetch method': retailers[store].agent ? `${store} catalog` : `${store} search results`,
     }),
     observedAt: now,
     parserVersion: 'store-cards-v1',
@@ -302,7 +305,8 @@ export function readStorePage(store: Store, body: string, now = Date.now()): Sto
   if (/<title>[^<]*(?:robot check|captcha|access denied|attention required)/i.test(body))
     throw new ScrapeError('blocked', 'The store asks for a robot test.');
   const page = readList(store, body, now);
-  if (!page.cards.length && !page.links.length && LIST[store] && !LIST[store].test(body))
+  const list = retailers[store].agent ? /"products"\s*:/ : LIST[store];
+  if (!page.cards.length && !page.links.length && list && !list.test(body))
     throw new ScrapeError('unreadable', 'The store sent a page without its result list.', true);
   return page;
 }
@@ -316,7 +320,9 @@ function readList(store: Store, body: string, now: number): StorePage {
       links: links.filter((l) => !priced.has(canonicalRetailUrl(l.url).externalId)),
     };
   }
-  const reader = readers[store];
+  const reader = retailers[store].agent
+    ? (answer: string): Row[] => agentRows(answer, retailers[store].ownBrand)
+    : readers[store];
   if (!reader) return { cards: [], links: parseSearchHtml(body, store, MOST) };
   const cards: ScrapedProduct[] = [];
   const links: SearchCandidate[] = [];

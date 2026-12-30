@@ -27,6 +27,32 @@ export const STORE_NAMES = [
   'iHerb',
   'B&H',
   'Cashify',
+  'Headphone Zone',
+  'Crossword',
+  'Toycra',
+  'EliteHubs',
+  'Genesis PC',
+  'boAt',
+  'Noise',
+  'GOBOULT',
+  'Mivi',
+  'Portronics',
+  'Ambrane',
+  'Zebronics',
+  'Kreo',
+  'Mamaearth',
+  'Minimalist',
+  'Plum',
+  'Dot & Key',
+  'The Derma Co',
+  'SUGAR',
+  'Bombay Shaving Co',
+  'Wonderchef',
+  'AGARO',
+  'Lifelong',
+  'The Sleep Company',
+  'Snitch',
+  'U.S. Polo Assn',
 ] as const;
 
 type Store = (typeof STORE_NAMES)[number];
@@ -57,6 +83,12 @@ export type Retailer = {
   deliveryNote: string;
   categories: string[];
   discoveryFirst?: boolean;
+  /** Where the shop answers assistants (Shopify's public catalog address), if it does. */
+  agent?: string;
+  /** Asked when one of these words is in the question: its own brand, or what it is known for. */
+  knownFor?: RegExp;
+  /** The brand of a shop that sells only its own things. */
+  ownBrand?: string;
   capabilities: RetailerCapabilities;
 };
 
@@ -86,6 +118,35 @@ const capSearchLink = (): RetailerCapabilities => ({
   alerts: false,
   checkoutLinks: true,
   integrationTier: 'search_link',
+});
+
+/** A shop that offers its catalog to assistants: price, stock and versions, no page to read. */
+const agentShop = (
+  id: string,
+  host: string,
+  agent: string,
+  categories: string[],
+  words: string,
+  ownBrand = '',
+): Retailer => ({
+  id,
+  host,
+  domains: [...new Set([host, host.replace(/^www\./, ''), agent, `www.${agent}`])],
+  productId: (u) => {
+    const handle = u.pathname.match(/\/products\/([^/?#]{1,250})\/?$/i)?.[1];
+    return handle ? decodeURIComponent(handle).toLowerCase() : undefined;
+  },
+  searchPath: '/search',
+  queryParam: 'q',
+  searchDomain: `${agent}/products`,
+  international: false,
+  shippingPolicy: `https://${host}/policies/shipping-policy`,
+  deliveryNote: 'Delivery fee and date are shown at checkout; verify your pincode.',
+  categories,
+  agent,
+  knownFor: new RegExp(`(?:^|\\s)(?:${words})(?:\\s|$)`, 'i'),
+  ownBrand,
+  capabilities: capVerified(true),
 });
 
 export const retailers: Record<Store, Retailer> = {
@@ -550,6 +611,32 @@ export const retailers: Record<Store, Retailer> = {
     categories: ['phones', 'laptops', 'tablets', 'wearables'],
     capabilities: capVerified(true),
   },
+  'Headphone Zone': agentShop('headphone_zone', 'www.headphonezone.in', 'headphonezone.in', ['audio'], 'headphone zone|iem|iems|dac'),
+  Crossword: agentShop('crossword', 'www.crossword.in', 'crossword.in', ['books', 'stationery', 'other'], 'crossword|book|books|novel|toy|toys|board game'),
+  Toycra: agentShop('toycra', 'toycra.com', 'toycra.com', ['other'], 'toycra|toy|toys|lego|hot wheels|barbie|funko|nerf|puzzle|rubik|doll|board game'),
+  EliteHubs: agentShop('elitehubs', 'elitehubs.com', 'elitehubs.com', ['computers', 'monitors'], 'elitehubs|rtx|gtx|radeon|graphics card|gpu|ryzen|motherboard|ssd|ddr5|ddr4|psu|cabinet|gaming pc|cpu'),
+  'Genesis PC': agentShop('genesis_pc', 'www.genesispc.in', 'genesispc.in', ['computers'], 'genesis pc|gaming mouse|mechanical keyboard|gaming keyboard|mousepad|aula|atk|keycaps'),
+  boAt: agentShop('boat', 'www.boat-lifestyle.com', 'boat-lifestyle.com', ['audio', 'wearables'], 'boat', 'boAt'),
+  Noise: agentShop('noise', 'www.gonoise.com', 'gonoise.com', ['wearables', 'audio'], 'noise|noisefit|colorfit', 'Noise'),
+  GOBOULT: agentShop('goboult', 'goboult.co.in', 'boultaudio.com', ['audio'], 'boult|goboult', 'Boult'),
+  Mivi: agentShop('mivi', 'mivi.in', 'mivi.in', ['audio'], 'mivi|duopods', 'Mivi'),
+  Portronics: agentShop('portronics', 'www.portronics.com', 'portronics.com', ['accessories'], 'portronics', 'Portronics'),
+  Ambrane: agentShop('ambrane', 'ambraneindia.com', 'ambraneindia.com', ['accessories'], 'ambrane|power bank|powerbank', 'Ambrane'),
+  Zebronics: agentShop('zebronics', 'zebronics.com', 'zebronics.com', ['accessories'], 'zebronics|zeb', 'Zebronics'),
+  Kreo: agentShop('kreo', 'kreo-tech.com', 'kreo-tech.com', ['accessories'], 'kreo|mechanical keyboard|gaming keyboard|webcam', 'Kreo'),
+  Mamaearth: agentShop('mamaearth', 'mamaearth.in', 'mamaearth.in', ['personal-care'], 'mamaearth', 'Mamaearth'),
+  Minimalist: agentShop('minimalist', 'beminimalist.co', 'beminimalist.co', ['personal-care'], 'minimalist|niacinamide|salicylic|retinol|serum', 'Minimalist'),
+  Plum: agentShop('plum', 'plumgoodness.com', 'plumgoodness.com', ['personal-care'], 'plum', 'Plum'),
+  'Dot & Key': agentShop('dot_key', 'www.dotandkey.com', 'dotandkey.com', ['personal-care'], 'dot key|dot and key|dot & key|sunscreen', 'Dot & Key'),
+  'The Derma Co': agentShop('derma_co', 'thedermaco.com', 'thedermaco.com', ['personal-care'], 'derma co|sunscreen', 'The Derma Co'),
+  SUGAR: agentShop('sugar', 'www.sugarcosmetics.com', 'sugarcosmetics.com', ['beauty'], 'sugar cosmetics|sugar|lipstick|kajal|foundation|eyeliner', 'SUGAR'),
+  'Bombay Shaving Co': agentShop('bombay_shaving', 'www.bombayshavingcompany.com', 'bombayshavingcompany.com', ['personal-care'], 'bombay shaving|trimmer|razor|shaving', 'Bombay Shaving Company'),
+  Wonderchef: agentShop('wonderchef', 'www.wonderchef.com', 'wonderchef.com', ['home-kitchen', 'appliances'], 'wonderchef|nutri blend|mixer|cookware|tawa|kadai|pan', 'Wonderchef'),
+  AGARO: agentShop('agaro', 'agarolifestyle.com', 'agarolifestyle.com', ['appliances', 'home-kitchen'], 'agaro|vacuum cleaner|air fryer|kettle|massager', 'AGARO'),
+  Lifelong: agentShop('lifelong', 'www.lifelongindiaonline.com', 'lifelongindiaonline.com', ['home-kitchen', 'appliances'], 'lifelong|treadmill|exercise bike|cycle|mixer|dumbbell|dumbbells', 'Lifelong'),
+  'The Sleep Company': agentShop('sleep_company', 'thesleepcompany.in', 'thesleepcompany.in', ['furniture'], 'sleep company|mattress|pillow|office chair|recliner', 'The Sleep Company'),
+  Snitch: agentShop('snitch', 'www.snitch.co.in', 'snitch.co.in', ['fashion'], 'snitch|shirt|shirts|jeans|trousers|t shirt|jacket|hoodie', 'Snitch'),
+  'U.S. Polo Assn': agentShop('uspa', 'uspoloassn.in', 'uspoloassn.in', ['fashion'], 'us polo|u s polo|uspa|polo', 'U.S. Polo Assn.'),
 };
 
 export function retailerForUrl(url: URL) {
@@ -620,10 +707,43 @@ const ANY_KIND: Store[] = [
   'JioMart',
   'Meesho',
 ];
-export function storesToAsk(category: string): Store[] {
-  return category === 'other'
-    ? ANY_KIND
-    : storesForCategory(category).filter((store) => !retailers[store].international);
+export function storesToAsk(category: string, question = ''): Store[] {
+  const wide =
+    category === 'other'
+      ? ANY_KIND
+      : storesForCategory(category).filter(
+          (store) => !retailers[store].international && !retailers[store].agent,
+        );
+  return [...wide, ...shopsKnownFor(category, question)];
+}
+
+/** At most this many small shops per question, so that an answer stays quick. */
+const MOST_SMALL_SHOPS = 7;
+/** Small shops worth asking: first the brand that was named, then those known for such things. */
+export function shopsKnownFor(category: string, question = ''): Store[] {
+  const words = question
+    .toLowerCase()
+    .replace(/[^a-z0-9&]+/g, ' ')
+    .trim();
+  const named = (store: Store) => {
+    const brand = retailers[store].ownBrand?.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim();
+    return Boolean(brand) && ` ${words} `.includes(` ${brand} `);
+  };
+  return STORE_NAMES.filter((store) => retailers[store].agent)
+    .map((store) => ({
+      store,
+      rank: named(store)
+        ? 0
+        : words && retailers[store].knownFor?.test(words)
+          ? 1
+          : category !== 'other' && retailers[store].categories.includes(category)
+            ? 2
+            : 9,
+    }))
+    .filter((s) => s.rank < 9)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MOST_SMALL_SHOPS)
+    .map((s) => s.store);
 }
 
 /** Stores left out by hand (`ATLAS_STORES_OFF="Croma,Myntra"`), for a store that misbehaves. */

@@ -165,6 +165,15 @@ export async function reserveSource(store: Store, config: ScraperConfig = scrape
  * Room for one direct request at each of several stores, taken in one step. The answer holds only
  * the stores that have to wait, with the reason.
  */
+let shops: { at: number; open: Set<Store> } | null = null;
+/** The shops our database knows. A shop added in code is asked once migration 017 has run. */
+export async function openShops(): Promise<Set<Store>> {
+  if (shops && Date.now() - shops.at < 5 * 60_000) return shops.open;
+  const { rows } = await postgres().query('SELECT store FROM atlas.provider_state');
+  shops = { at: Date.now(), open: new Set(rows.map((r) => r.store as Store)) };
+  return shops.open;
+}
+
 export async function reserveStores(stores: Store[]): Promise<Map<Store, string>> {
   const refused = new Map<Store, string>();
   const wanted = [...new Set(stores)].filter((store) => {

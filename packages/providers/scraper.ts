@@ -2,6 +2,7 @@ import { load, type CheerioAPI } from 'cheerio';
 import { createHash } from 'node:crypto';
 import { parseRetailUrl, type Store } from '../domain/index';
 import { retailers, storeSearchAddress } from '../domain/retailers';
+import { agentCatalog } from './agent-catalog';
 import { structuredData, hasType } from './structured-data';
 import { nykaaFetch } from './nykaa-http';
 import { universalProduct } from './universal-extractor';
@@ -986,6 +987,8 @@ export async function scrapeSearchHtml(
 ) {
   if (query.trim().length < 2 || query.length > 160)
     throw new ScrapeError('invalid_query', 'Search must contain 2–160 characters.');
+  if (retailers[store].agent)
+    return agentCatalog(store, query, config.timeoutMs ?? 6000, fetcher, maxRupees);
   const url = storeSearchAddress(store, query, maxRupees);
   return retailerHtml({ store, url }, config, fetcher);
 }
