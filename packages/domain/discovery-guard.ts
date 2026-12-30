@@ -11,10 +11,15 @@ const SPARE =
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?(?:\s+controls?)?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
 /** Paper about a device: "Mastering Sony Bravia 9 Smart TV User Guide". */
-const PAPER = /\b(?:user(?:'?s)?\s+(?:guide|manual)|instruction\s+manual|hand\s?book|for\s+dummies)\b/i;
+const PAPER =
+  /\b(?:user(?:'?s)?\s+(?:guide|manual)|instruction\s+manual|hand\s?book|for\s+dummies|cook\s?books?|kochbuch|recipe\s+books?|recetas|receitas|recettes|ricett[ae]|rezepte?|benutzerhandbuch|gu[ií]a\s+(?:de\s+|del\s+)?usuario)\b/i;
+/** Is a book asked for? */
+const ASKS_PAPER =
+  /\b(?:books?|novels?|textbooks?|guides?|manuals?|cook\s?books?|recipes?|hand\s?books?|dummies|author|isbn)\b/i;
 /** A remote for a television names the television, but no size of a screen. */
 const REMOTE = /\bremote(?:\s+control(?:ler)?)?\b(?!\s*(?:car|toy|plane|helicopter|drone|boat))/i;
-const SCREEN = /\d\s*(?:cm|inch|inches|")|\bwith\b[^,|]*\bremote\b|\bcar\b|\btoy\b|\bdrone\b|\bfan\b|\blight\b|\bac\b/i;
+const SCREEN =
+  /\d\s*(?:cm|inch|inches|")|\bwith\b[^,|]*\bremote\b|\bcar\b|\btoy\b|\bdrone\b|\bfan\b|\blight\b|\bac\b/i;
 const JOINS = /\s(?:with|and|plus|includes?|including|comes)\s|[+&,|([{;:]|\s[-–—]\s/i;
 const stem = (word: string) => word.toLowerCase().replace(/(?:es|s)$/, '');
 
@@ -23,7 +28,7 @@ const stem = (word: string) => word.toLowerCase().replace(/(?:es|s)$/, '');
  * cleaner, the case for the phone. Asking for the filter itself still finds the filter.
  */
 export function isExtraFor(title: string, question: string): boolean {
-  if (PAPER.test(title) && !PAPER.test(question)) return true;
+  if (PAPER.test(title) && !ASKS_PAPER.test(question)) return true;
   if (REMOTE.test(title) && !/remote/i.test(question) && !SCREEN.test(title)) return true;
   const asked = normalizeQuery(question);
   const words = asked
@@ -63,7 +68,8 @@ export function isExtraFor(title: string, question: string): boolean {
   // No sign of the thing itself in the name: "Dyson V12 Filter", "2 Pack Filter Replacement".
   if (kind === 'other' && (closes || !FEATURE.test(last))) return true;
   // The thing itself is named, and the name ends on what it is really about: "Office Chair Cushion".
-  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap|remote)/i.test(last))) return false;
+  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap|remote)/i.test(last)))
+    return false;
   const before = normalizeQuery(primary.slice(0, primary.length - last.length)).split(' ');
   return words.some((w) => before.slice(-3).some((b) => stem(b) === stem(w)));
 }
@@ -72,7 +78,7 @@ export function isExtraFor(title: string, question: string): boolean {
 const DEVICE =
   /\b(?:kindle|kobo|dji|gopro|insta360|nikon|canon|fujifilm|sony|samsung|galaxy|iphone|ipad|macbook|airpods|lenovo|thinkpad|dell|asus|acer|hp|msi|oneplus|xiaomi|redmi|realme|oppo|vivo|iqoo|jbl|bose|sennheiser|logitech|fitbit|garmin|dyson|philips|bosch|nintendo|playstation|ps5|xbox|raspberry\s?pi|nvidia|rtx|tp\s?-?link|netgear)\b/i;
 /** Is a device asked for? A model code such as "Z50" or "WH-1000XM5" says so too. */
-const asksForDevice = (question: string) =>
+export const asksForDevice = (question: string) =>
   DEVICE.test(question) ||
   question
     .toLowerCase()
@@ -84,8 +90,7 @@ const asksForDevice = (question: string) =>
  * typed ("Atomic Habits: Tiny Changes"), or the start of it ("Harry Potter and the ...").
  */
 export function isBookAbout(title: string, question: string): boolean {
-  if (/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question))
-    return false;
+  if (ASKS_PAPER.test(question)) return false;
   const GUIDE_RE =
     /guide|gu[ií]a|usuario|manual|manuel|hand\s?book|handbuch|leitfaden|praxisbuch|ratgeber|photography|cook\s?book|kochbuch|recipes?|rece(?:tas|itas|ttes)|ricett[ae]|rezepte?|note\s?book|journal|log\s?book|colou?ring|work\s?book|summary|planner|dummies|beginners?|einsteiger|mastering|\buser\b|for\s+seniors|tips\s+and\s+tricks/i;
   if (GUIDE_RE.test(title)) return true;
@@ -98,12 +103,23 @@ export function isBookAbout(title: string, question: string): boolean {
 
 /** For a device every book is one about it, also the book that carries nothing but its name. */
 export const isWrongBook = (title: string, question: string) =>
-  isBookAbout(title, question) ||
-  (asksForDevice(question) &&
-    !/\b(?:books?|novels?|textbooks?|guides?|manuals?|handbooks?|author|isbn)\b/i.test(question));
+  isBookAbout(title, question) || (asksForDevice(question) && !ASKS_PAPER.test(question));
+
+/** It goes with what was asked for, but it is not it: a case for the phone, a guide to the drone. */
+export const goesWith = (p: { name: string; category: string }, question: string) =>
+  Boolean(question.trim()) &&
+  (p.category === 'books' ? isWrongBook(p.name, question) : isExtraFor(p.name, question));
 
 /** Kinds whose names often leave the word out: "REDMI Note 14 5G", "HP 15s Core i5". */
-const UNSAID = new Set<string>(['phones', 'laptops', 'tablets', 'wearables', 'computers', 'monitors', 'books']);
+const UNSAID = new Set<string>([
+  'phones',
+  'laptops',
+  'tablets',
+  'wearables',
+  'computers',
+  'monitors',
+  'books',
+]);
 
 /** Small words that may stand after the thing in a name: "Guitar Set", "Bottle Black 1 L". */
 const AFTER =
@@ -139,7 +155,9 @@ export function namesItself(title: string, question: string): boolean {
       const end = one(own.slice(-2).join(''));
       const head = one(words[words.length - 1]);
       // "Ball Pen" ends on a word of "pen drive", but the drive itself is nowhere in it.
-      return end.endsWith(head) || (whole.includes(head) && words.some((w) => end.endsWith(one(w))));
+      return (
+        end.endsWith(head) || (whole.includes(head) && words.some((w) => end.endsWith(one(w))))
+      );
     });
 }
 

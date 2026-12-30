@@ -1,6 +1,6 @@
 // Shared 6-stage search decision & zero-dead-end relaxation ladder.
 // Consumed identically by GET /api/v1/search, autocomplete, discovery, and the search UI.
-import { namesItself } from './discovery-guard';
+import { asksForDevice, goesWith, namesItself } from './discovery-guard';
 import { money, type Category, type Offer, type Product } from './index';
 import { matchesQuery } from './search';
 import {
@@ -476,12 +476,10 @@ export function resolveSearchDecision(input: {
     budgetBasis,
   });
   const exactRows = askedRows.filter(({ p }) => fits(p));
-  const unmeasured = mustFit
-    ? askedRows.filter(({ p }) => !extractProductDimensions(p)).length
-    : 0;
+  const unmeasured = mustFit ? askedRows.filter(({ p }) => !extractProductDimensions(p)).length : 0;
 
   if (exactRows.length > 0) {
-    const ranked = rankSearchResults(exactRows, {
+    const inOrder = rankSearchResults(exactRows, {
       intent,
       offersByProduct,
       historyByProduct: input.historyByProduct,
@@ -491,9 +489,15 @@ export function resolveSearchDecision(input: {
       intendedUse: interpreted.intendedUse,
       odd: matching().odd,
     });
+    // A guide to the drone stands behind the drones and wins no medal among them.
+    const aside = (r: (typeof inOrder)[number]) =>
+      input.category !== 'books' && goesWith(r.p, interpreted.corrected);
+    const right = inOrder.filter((r) => !aside(r));
+    const ranked = [...right, ...inOrder.filter(aside)];
+    const worthy = right.length || asksForDevice(interpreted.corrected) ? right : ranked;
     // The best price for a guitar is not the price of a bracelet with a guitar on it.
-    const own = ranked.filter((r) => namesItself(r.p.name, interpreted.corrected));
-    const shortlist = own.length >= 2 ? own : ranked;
+    const own = worthy.filter((r) => namesItself(r.p.name, interpreted.corrected));
+    const shortlist = own.length >= 2 ? own : worthy;
     const topPicks = shortlist.length >= 2 ? selectTopPicks(shortlist) : [];
     const items: (RankedResultItem & { badge?: string; subGroup?: string })[] = ranked.map((r) => {
       let badge: string | undefined;

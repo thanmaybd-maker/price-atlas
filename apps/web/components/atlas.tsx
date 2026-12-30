@@ -79,7 +79,7 @@ import type { LookupSource } from '../../../packages/domain/retailer-outcomes';
 import {
   anotherModel,
   discoveryConflict,
-  isExtraFor,
+  goesWith,
   isImageOf,
   namesItself,
 } from '../../../packages/domain/discovery-guard';
@@ -1130,7 +1130,7 @@ export default function Atlas({
     Boolean(nearNow) &&
     !filtered.some(
       (p) =>
-        !isExtraFor(p.name, searchText) &&
+        !goesWith(p, searchText) &&
         !isImageOf(p.name, searchText) &&
         !anotherModel(p.name, searchText) &&
         namesItself(p.name, searchText),
@@ -1263,7 +1263,7 @@ export default function Atlas({
     const place = new Map(lookup.ids.map((id, i) => [id, i]));
     // A cookbook for an air fryer stands behind the air fryers.
     const rank = (p: Product, at: number) =>
-      (isExtraFor(p.name, searchText) ? 1e6 : 0) +
+      (goesWith(p, searchText) ? 1e6 : 0) +
       (namesItself(p.name, searchText) ? 0 : 1e5) +
       (at < 0 ? 9999 : at);
     const best = [...filtered].sort(
@@ -1519,7 +1519,7 @@ export default function Atlas({
     page === 'search' && searchText
       ? narrowing(
           searchText,
-          displayedExact.filter((p) => !isExtraFor(p.name, searchText)),
+          displayedExact.filter((p) => !goesWith(p, searchText)),
         )
       : [];
   // Picks and budget steps look at every match, not only at the ones loaded here.

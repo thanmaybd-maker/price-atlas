@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { anotherModel, isBookAbout, isExtraFor, isKit } from '../packages/domain/discovery-guard';
+import type { Offer, Product } from '../packages/domain/index';
+import { resolveSearchDecision } from '../packages/domain/relaxation';
+import {
+  anotherModel,
+  goesWith,
+  isBookAbout,
+  isExtraFor,
+  isKit,
+} from '../packages/domain/discovery-guard';
 import { parseQueryIntent, shopWords } from '../packages/domain/query-intent';
 import { planLookup } from '../packages/jobs/discovery';
 import type { ScrapedProduct } from '../packages/providers/scraper';
@@ -158,8 +166,15 @@ describe('the judge of one listing', () => {
 describe('found with thirty people searching at once', () => {
   it('a dust bin is not the vacuum cleaner and a guide book is not the drone', async () => {
     const { isBookAbout, isExtraFor } = await import('../packages/domain/discovery-guard');
-    expect(isExtraFor('V12 Dust Bin Compatible with Dyson V9 SV20 Detect Slim', 'Dyson V12 Detect Slim')).toBe(true);
-    expect(isExtraFor('Dyson V12 Detect Slim Total Clean Cordless Vacuum, 0.35 L Dust Bin', 'Dyson V12 Detect Slim')).toBe(false);
+    expect(
+      isExtraFor('V12 Dust Bin Compatible with Dyson V9 SV20 Detect Slim', 'Dyson V12 Detect Slim'),
+    ).toBe(true);
+    expect(
+      isExtraFor(
+        'Dyson V12 Detect Slim Total Clean Cordless Vacuum, 0.35 L Dust Bin',
+        'Dyson V12 Detect Slim',
+      ),
+    ).toBe(false);
     expect(isExtraFor('Milton 10 L Dust Bin with Lid', 'dust bin')).toBe(false);
     expect(isBookAbout('Dji Mini 4 Pro Leitfaden', 'DJI Mini 4 Pro')).toBe(true);
     expect(isBookAbout('Atomic Habits: Tiny Changes', 'Atomic Habits')).toBe(false);
@@ -194,4 +209,72 @@ it('a toy or a wall sign of the thing comes later, unless it was asked for', asy
   expect(isImageOf('Kidoyz 8 Keys Battery Operated Guitar', 'guitar')).toBe(true);
   expect(isImageOf('Yamaha F310 Acoustic Guitar', 'guitar')).toBe(false);
   expect(isImageOf('Ajanta Wall Clock', 'wall clock')).toBe(false);
+});
+
+describe('a book about the thing is not the thing', () => {
+  it.each([
+    [
+      'The UK Instant Pot Duo Electric Pressure Cooker Cookbook For Beginners',
+      'home-kitchen',
+      'Instant Pot Duo',
+      true,
+    ],
+    ['Dji Mini 4 Pro', 'books', 'DJI Mini 4 Pro', true],
+    ['DJI Mini 4 Pro Fly More Combo', 'cameras', 'DJI Mini 4 Pro', false],
+    [
+      'Instant Pot Duo 6QT(5.7L) 7-in-1 Electric Pressure Cooker',
+      'home-kitchen',
+      'Instant Pot Duo',
+      false,
+    ],
+    ['Air Fryer Cookbook', 'books', 'air fryer cookbook', false],
+    ['The Complete Air Fryer Cookbook', 'appliances', 'air fryer recipes', false],
+    ['Atomic Habits: Tiny Changes, Remarkable Results', 'books', 'Atomic Habits', false],
+    ['DJI Mini 4 Pro User Guide', 'books', '', false],
+  ])('%s, asked for "%s %s"', (name, category, question, aside) => {
+    expect(goesWith({ name, category }, question)).toBe(aside);
+  });
+
+  it('stands behind the thing and wins no medal', () => {
+    const now = Date.now();
+    const thing = (id: string, name: string, category: string) =>
+      ({
+        id,
+        slug: id,
+        name,
+        brand: 'Instant Pot',
+        category,
+        attributes: {},
+      }) as unknown as Product;
+    const price = (productId: string, itemPrice: number) =>
+      ({
+        id: `o-${productId}`,
+        productId,
+        store: 'Amazon',
+        itemPrice,
+        stock: true,
+        shipping: 0,
+        charges: 0,
+        discount: 0,
+        currency: 'INR',
+        accepted: true,
+        condition: 'new',
+        observedAt: now - 1000,
+        validUntil: now + 3600000,
+        displayAllowed: true,
+      }) as unknown as Offer;
+    const decision = resolveSearchDecision({
+      products: [
+        thing('b', 'Instant Pot Duo Crisp Cookbook', 'home-kitchen'),
+        thing('p', 'Instant Pot Duo 6QT Electric Pressure Cooker', 'home-kitchen'),
+        thing('q', 'Instant Pot Duo 3QT Electric Pressure Cooker', 'home-kitchen'),
+      ],
+      offers: [price('b', 23900), price('p', 1198900), price('q', 1199000)],
+      rawQuery: 'Instant Pot Duo',
+      now,
+    });
+    expect(decision.groups[0].items.at(-1)?.p.id).toBe('b');
+    expect(decision.topPicks.map((t) => t.product.id)).not.toContain('b');
+    expect(decision.topPicks.length).toBeGreaterThan(0);
+  });
 });

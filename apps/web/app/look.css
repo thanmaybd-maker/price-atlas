@@ -385,6 +385,9 @@ button:focus-visible,
 
 /* ---------- search with a photo */
 .visual-search-popover {
+  right: 0;
+  left: auto;
+  width: min(420px, 100%);
   border: 0;
   border-radius: 20px;
   background: var(--v2-white);

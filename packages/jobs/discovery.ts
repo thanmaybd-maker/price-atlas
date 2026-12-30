@@ -19,7 +19,7 @@ import {
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { discoveryConflict, isExtraFor, anotherModel, isWrongBook, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
+import { discoveryConflict, goesWith, isExtraFor, anotherModel, isWrongBook, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
 import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
@@ -403,7 +403,7 @@ async function savedMatches(q: string, plan: Plan) {
     .filter(
       (p) =>
         nearestPlan ||
-        !(p.category === 'books' ? isWrongBook(p.name, q) : isExtraFor(p.name, q)),
+        !goesWith(p, q),
     )
     .slice(0, 40)
     .map((p) => p.id);
@@ -668,7 +668,7 @@ function rightOnes(q: string, data: LookupData, found: Found) {
     return (
       one &&
       one.offers.some((o) => o.stock) &&
-      !(one.product.category === 'books' ? isWrongBook(name, q) : isExtraFor(name, q)) &&
+      !goesWith(one.product, q) &&
       !anotherModel(name, q) &&
       !isImageOf(name, q) &&
       namesItself(name, q)

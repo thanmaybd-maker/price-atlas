@@ -289,7 +289,8 @@ export function SearchBar({
             </button>
           </div>
           <p className="muted small">
-            Photograph anything. We read what it is and ask the shops for it. The photo is not kept.
+            Photograph anything. Google Gemini says what it is, and we ask the shops for it. We keep no
+            copy.
           </p>
           <label className={`photo-drop${visualBusy ? ' busy' : ''}`}>
             {photo ? (
