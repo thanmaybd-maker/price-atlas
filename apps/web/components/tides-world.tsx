@@ -240,7 +240,7 @@ export function TidesWorld({
           )}
           <div className="al-key">
             <span>
-              red dot <b>lowest day</b>
+              magenta dot <b>lowest day</b>
             </span>
             {geom.some((g) =>
               g.recorded.some((day) => day.observations.some((o) => archiveEvidence(o))),

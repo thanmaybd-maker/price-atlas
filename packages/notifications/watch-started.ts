@@ -41,7 +41,8 @@ export async function notifyTrackingStarted(userId: string, n: WatchNote) {
   if (tg && process.env.TELEGRAM_BOT_TOKEN)
     await sendTelegram(
       tg.chat_id,
-      `👀 Now watching: ${n.title.slice(0, 300)}\nYour target: ${money(n.target)}\n${now}\nYou'll get an alert here the moment a checked, in-stock price reaches your target.\n${link}`,
+      `👀 Now watching: ${n.title.slice(0, 300)}\nYour target: ${money(n.target)}\n${now}\nYou'll get an alert here the moment a checked, in-stock price reaches your target.`,
+      { imageUrl: n.imageUrl, button: { text: 'Open in Price Atlas', url: link } },
     ).catch(() => undefined);
   const dc = (
     await postgres()

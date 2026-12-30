@@ -746,16 +746,16 @@
   opacity: 0.12;
 }
 .hs .n-pink {
-  --tint: var(--p-mon);
+  --tint: oklch(82% 0.1 355);
 }
 .hs .n-lav {
   --tint: var(--uv-lav-2);
 }
 .hs .n-lime {
-  --tint: var(--p-tue);
+  --tint: oklch(90% 0.14 120);
 }
 .hs .n-yellow {
-  --tint: var(--p-wed);
+  --tint: oklch(93% 0.13 100);
 }
 .hs .n-blue {
   --tint: var(--p-fri);
@@ -767,7 +767,7 @@
   --tint: var(--p-tue);
 }
 .hs .n-cream {
-  --tint: var(--p-thu);
+  --tint: oklch(96% 0.03 90);
 }
 .hs .n-kraft {
   --tint: var(--pu-kraft);
@@ -779,7 +779,7 @@
   --tint: var(--p-mon);
 }
 .hs .n-sky {
-  --tint: var(--p-fri);
+  --tint: oklch(90% 0.06 230);
 }
 @media (max-width: 1100px) {
   .hs .ct-grid {
@@ -1092,40 +1092,40 @@
   font: 600 14px/1.25 var(--f-do-b);
 }
 .hs .b-pink {
-  --tint: var(--p-sat);
+  --tint: oklch(84% 0.11 355);
 }
 .hs .b-lav {
-  --tint: var(--p-sun);
+  --tint: oklch(86% 0.08 300);
 }
 .hs .b-lime {
-  --tint: var(--p-mon);
+  --tint: oklch(90% 0.15 125);
 }
 .hs .b-yellow {
-  --tint: var(--p-tue);
+  --tint: oklch(92% 0.14 98);
 }
 .hs .b-blue {
-  --tint: var(--p-wed);
+  --tint: oklch(86% 0.08 230);
 }
 .hs .b-mint {
-  --tint: var(--p-thu);
+  --tint: oklch(87% 0.1 160);
 }
 .hs .b-peach {
-  --tint: var(--p-fri);
+  --tint: oklch(87% 0.1 60);
 }
 .hs .b-sky {
-  --tint: var(--p-sat);
+  --tint: oklch(90% 0.07 215);
 }
 .hs .b-rose {
-  --tint: var(--p-sun);
+  --tint: oklch(86% 0.08 18);
 }
 .hs .b-kraft {
-  --tint: var(--p-mon);
+  --tint: oklch(80% 0.08 70);
 }
 .hs .b-lilac {
-  --tint: var(--p-tue);
+  --tint: oklch(85% 0.08 285);
 }
 .hs .b-cream {
-  --tint: var(--p-wed);
+  --tint: oklch(94% 0.05 90);
 }
 @media (max-width: 1100px) {
   .hs .h4 {
@@ -1298,25 +1298,25 @@
     0 12px 22px -6px var(--te-bad);
 }
 .hs .v0 {
-  --tint: var(--p-thu);
+  --tint: oklch(84% 0.12 20);
 }
 .hs .v1 {
-  --tint: var(--p-fri);
+  --tint: oklch(87% 0.13 62);
 }
 .hs .v2 {
-  --tint: var(--p-sat);
+  --tint: oklch(92% 0.14 98);
 }
 .hs .v3 {
-  --tint: var(--p-sun);
+  --tint: oklch(86% 0.13 155);
 }
 .hs .v4 {
-  --tint: var(--p-mon);
+  --tint: oklch(86% 0.1 215);
 }
 .hs .v5 {
-  --tint: var(--p-tue);
+  --tint: oklch(83% 0.1 275);
 }
 .hs .v6 {
-  --tint: var(--p-wed);
+  --tint: oklch(84% 0.11 325);
 }
 .hs .rx .row.big {
   font-weight: 500;

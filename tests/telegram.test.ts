@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { sendTelegram, telegramSecretValid } from '../packages/notifications/telegram';
+import { alertText, sendTelegram, telegramSecretValid } from '../packages/notifications/telegram';
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -54,4 +54,41 @@ it('classifies blocked destinations and ambiguous network responses separately',
     code: 'ambiguous',
     message: 'Telegram delivery could not be confirmed.',
   });
+});
+
+it('an alert says price, shop, distance to the target and Indian time', () => {
+  const alert = {
+    title: 'Apple iPhone 16 (128GB, White)',
+    store: 'Reliance Digital',
+    price: 6990000,
+    target: 7100000,
+    observedAt: Date.UTC(2026, 11, 30, 5, 50),
+  };
+  const text = alertText(alert);
+  expect(text).toContain('₹69,900 at Reliance Digital');
+  expect(text).toContain('₹1,100 under your target of ₹71,000');
+  expect(text).toMatch(/30 Dec,? 11:20/);
+  expect(alertText({ ...alert, target: alert.price })).toContain('Exactly your target of ₹69,900');
+});
+it('a card carries the picture and the button, and only over https', async () => {
+  vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test-token');
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+    bodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 7 } }));
+  });
+  const button = { text: 'See every shop’s price', url: 'https://atlas.test/p/x' };
+  await sendTelegram('123', 'alert', { imageUrl: 'https://img.test/a.jpg', button });
+  await sendTelegram('123', 'alert', {
+    imageUrl: 'http://img.test/a.jpg',
+    button: { ...button, url: 'http://atlas.test/p/x' },
+  });
+  expect(bodies[0]).toMatchObject({
+    link_preview_options: { url: 'https://img.test/a.jpg', show_above_text: true },
+    reply_markup: { inline_keyboard: [[button]] },
+  });
+  expect(bodies[1].link_preview_options).toEqual({ is_disabled: true });
+  expect(bodies[1]).not.toHaveProperty('reply_markup');
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });

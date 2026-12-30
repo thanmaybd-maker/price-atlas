@@ -6,7 +6,6 @@ import './home-sketch.css';
 import './categories-sketch.css';
 import './theme.css';
 import './showdown.css';
-import './look.css';
 export const metadata: Metadata = {
   title: 'PRICE ATLAS — Find your better price',
   description:

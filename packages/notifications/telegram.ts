@@ -166,8 +166,44 @@ export class TelegramError extends Error {
     super('Telegram delivery could not be confirmed.');
   }
 }
-export type TelegramSender = (chatId: string, text: string) => Promise<string>;
-export const sendTelegram: TelegramSender = async (chatId, text) => {
+/** A product picture above the text and one button below it. */
+export type TelegramCard = { imageUrl?: string | null; button?: { text: string; url: string } };
+export type TelegramSender = (
+  chatId: string,
+  text: string,
+  card?: TelegramCard,
+) => Promise<string>;
+const secure = (url?: string | null): url is string => Boolean(url && /^https:\/\//.test(url));
+/** The alert in plain words: what, how much, where, how far under the target, when checked. */
+export function alertText(d: {
+  title: string;
+  store: string;
+  price: number;
+  target: number;
+  observedAt: number | string;
+}) {
+  const below = d.target - d.price;
+  const checked = new Date(d.observedAt).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return [
+    '🔔 Your target price is here',
+    '',
+    String(d.title).slice(0, 1000),
+    `${money(d.price)} at ${d.store}`,
+    below > 0
+      ? `${money(below)} under your target of ${money(d.target)}`
+      : `Exactly your target of ${money(d.target)}`,
+    '',
+    `Checked ${checked} (India time). Price and stock can change at the store.`,
+    'Send /stop to end these alerts.',
+  ].join('\n');
+}
+export const sendTelegram: TelegramSender = async (chatId, text, card) => {
   if (!process.env.TELEGRAM_BOT_TOKEN) throw new TelegramError('not_configured');
   let response: Response;
   try {
@@ -179,7 +215,12 @@ export const sendTelegram: TelegramSender = async (chatId, text) => {
         body: JSON.stringify({
           chat_id: chatId,
           text,
-          link_preview_options: { is_disabled: true },
+          link_preview_options: secure(card?.imageUrl)
+            ? { url: card.imageUrl, prefer_large_media: true, show_above_text: true }
+            : { is_disabled: true },
+          ...(card?.button && secure(card.button.url)
+            ? { reply_markup: { inline_keyboard: [[card.button]] } }
+            : {}),
         }),
         signal: AbortSignal.timeout(15000),
       },
@@ -279,9 +320,21 @@ export async function deliverTelegram(sender: TelegramSender = sendTelegram) {
       );
       continue;
     }
-    const text = `${String(row.data.title).slice(0, 1000)}\n${row.data.store}: ${money(row.data.price)}\nYour target: ${money(row.data.target)}\nObserved: ${new Date(row.data.observedAt).toISOString()}\n${origin}/p/${encodeURIComponent(row.data.productId)}\nPrices and stock may change at checkout.\nSend /stop to disconnect alerts.`;
+    const imageUrl = (
+      await postgres()
+        .query("SELECT data->>'imageUrl' AS image FROM atlas.products WHERE id=$1", [
+          row.data.productId,
+        ])
+        .catch(() => ({ rows: [] as { image?: string }[] }))
+    ).rows[0]?.image;
     try {
-      const id = await sender(row.chat_id, text);
+      const id = await sender(row.chat_id, alertText(row.data), {
+        imageUrl,
+        button: {
+          text: 'See every shop’s price',
+          url: `${origin}/p/${encodeURIComponent(row.data.productId)}`,
+        },
+      });
       await postgres().query(
         "UPDATE atlas.telegram_deliveries SET state='sent',provider_id=$2,last_error=NULL WHERE notification_id=$1",
         [row.notification_id, id],
