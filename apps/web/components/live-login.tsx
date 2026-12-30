@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+/** Shown only while the Google key of this app is valid; a dead key ends on an error page. */
+const googleSignIn = process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN === 'on';
 export function LiveLogin({ returnTo }: { returnTo?: string }) {
   const params = useSearchParams();
   const [message, setMessage] = useState(
@@ -48,13 +50,15 @@ export function LiveLogin({ returnTo }: { returnTo?: string }) {
           Email me a sign-in link
         </button>
       </form>
-      <button
-        className="secondary full-width"
-        disabled={busy}
-        onClick={() => void signIn('google')}
-      >
-        Continue with Google
-      </button>
+      {googleSignIn && (
+        <button
+          className="secondary full-width"
+          disabled={busy}
+          onClick={() => void signIn('google')}
+        >
+          Continue with Google
+        </button>
+      )}
       <p className="fine-print" role="status">
         {message || 'Your verified account keeps saved products across devices.'}
       </p>
