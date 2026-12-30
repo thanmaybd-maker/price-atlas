@@ -155,7 +155,7 @@ export default async function Page({
     const cursor = Math.max(0, Number(firstParam(sp.cursor)) || (pageNum - 1) * 24);
     const includeInternational = firstParam(sp.intl) === '1';
 
-    const searchRes = await searchCatalogServer({
+    const saved = searchCatalogServer({
       query: q,
       category,
       brand,
@@ -169,13 +169,22 @@ export default async function Page({
       limit: 24,
       includeInternational,
       phoneType: phoneTypeFrom(firstParam(sp.type)),
+    }).catch((error) => {
+      console.error(JSON.stringify({ event: 'saved_search_failed', code: error?.code || error?.name }));
+      return null;
     });
+    // Saved things come with the page when they are quick. When the database is busy the page opens
+    // without them, the shops are asked at once, and the browser fetches the saved ones itself.
+    const searchRes = await Promise.race([
+      saved,
+      new Promise<null>((done) => setTimeout(() => done(null), 4000)),
+    ]);
     return (
       <Atlas
         route={path}
         {...source}
-        initialProducts={searchRes.products}
-        initialOffers={searchRes.offers}
+        initialProducts={searchRes?.products ?? []}
+        initialOffers={searchRes?.offers ?? []}
         initialHistory={[]}
         initialSearch={searchRes}
       />

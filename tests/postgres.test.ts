@@ -24,7 +24,13 @@ import { deliverTestAlerts } from '../packages/notifications/test-alerts';
 import { parseProductHtml } from '../packages/providers/scraper';
 import { resetGeminiForTests } from '../packages/providers/gemini';
 import { discoverProducts } from '../packages/jobs/discovery';
-import { syncProductSearchIndex, wholeCatalog } from '../packages/database/hybrid-search';
+import {
+  invalidateSearchCache,
+  rememberedSearches,
+  searchCatalogServer,
+  syncProductSearchIndex,
+  wholeCatalog,
+} from '../packages/database/hybrid-search';
 import { saveAgentResearch, cachedAgentResearch } from '../packages/jobs/agent-research-cache';
 import { parseAgentResearch } from '../packages/providers/agent-research';
 import { publishAgentResearch } from '../packages/jobs/publish-agent-research';
@@ -2084,5 +2090,22 @@ it('writes the search index for all products of a search with one question', asy
     store.useTestDatabase(pool);
     await db.query("DELETE FROM atlas.product_search_index WHERE product_id LIKE 'index-test-%'");
     await db.query("DELETE FROM atlas.products WHERE id LIKE 'index-test-%'");
+  }
+});
+
+it('a finished search forgets its own remembered answer and nobody else\'s', async () => {
+  vi.stubEnv('APP_MODE', 'live');
+  try {
+    invalidateSearchCache();
+    await searchCatalogServer({ query: 'test phone' });
+    await searchCatalogServer({ query: 'Test Phone', store: 'Amazon' });
+    await searchCatalogServer({ query: 'blue kettle' });
+    expect(rememberedSearches()).toBe(3);
+    invalidateSearchCache('test  phone');
+    expect(rememberedSearches()).toBe(1);
+    invalidateSearchCache();
+    expect(rememberedSearches()).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
   }
 });

@@ -5,6 +5,7 @@ import { keptPicture } from '../../../packages/database/pictures';
 import { shortName } from '../../../packages/domain/display-name';
 import { categoryLabels } from '../../../packages/domain/categories';
 import { retailerCapabilitySummary } from '../../../packages/domain/retailers';
+import { postgres } from '../../../packages/database/postgres';
 import { openShops } from '../../../packages/jobs/index';
 
 const cache = createReadCache();
@@ -15,8 +16,21 @@ export const publicCatalog = () =>
     return { products, offers };
   });
 
+/**
+ * What the start page and the shelves count. It goes over the whole catalogue, so one count serves
+ * everybody for five minutes, and an older one is shown while the next is being made.
+ */
+const slow = createReadCache(5 * 60_000, 64, 60 * 60_000);
+export const publicCategoryCounts = () =>
+  slow.read('category-counts', async () => {
+    const { rows } = await postgres().query(
+      "SELECT p.data->>'category' AS category,count(*)::integer AS count FROM atlas.products p WHERE EXISTS(SELECT 1 FROM atlas.listings l WHERE l.product_id=p.id AND l.match_state<>'rejected') GROUP BY p.data->>'category'",
+    );
+    return rows as { category: string; count: number }[];
+  });
+
 export const publicHistory = (ids: string[], days: number) =>
-  cache.read(`history:${days}:${ids.join(',')}`, () => data.historyOverview(ids, days));
+  slow.read(`history:${days}:${ids.join(',')}`, () => data.historyOverview(ids, days));
 
 export const publicHomeSnapshot = () =>
   cache.read('home-snapshot-v1', async () => {

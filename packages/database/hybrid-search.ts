@@ -68,11 +68,22 @@ export function wholeCatalog(): Promise<Whole> {
   return mine.copy;
 }
 
-export function invalidateSearchCache() {
-  searchCache.clear();
-  autoCache.clear();
+/**
+ * Forgets remembered answers. A finished search says which question it was: the answers to all
+ * other questions stay for their minute, or thirty visitors would make each other's pages slow.
+ */
+export function invalidateSearchCache(question?: string) {
+  if (question === undefined) {
+    searchCache.clear();
+    autoCache.clear();
+  } else {
+    const start = `{"q":${JSON.stringify(interpretQuery(question).normalized)},`;
+    for (const key of searchCache.keys()) if (key.startsWith(start)) searchCache.delete(key);
+  }
   hasIndexPopulated = null;
 }
+/** How many answers are remembered, for the tests. */
+export const rememberedSearches = () => searchCache.size;
 
 async function detectPgCapabilities() {
   if (hasPgTrgm !== null && hasPgVector !== null) {

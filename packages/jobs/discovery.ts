@@ -1054,7 +1054,7 @@ export async function discoverProducts(
   }
   if (data.productIds.length) {
     await syncProductSearchIndex(data.productIds).catch(() => {});
-    invalidateSearchCache();
+    invalidateSearchCache(q);
   }
   return { ...(await lookupStatus(q, scope, { nearest, exact: options.exact })), cached: false };
 }

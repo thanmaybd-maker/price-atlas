@@ -9,7 +9,7 @@ import {
   sendDiscordTest,
 } from '../../../../../../packages/notifications/discord';
 import { NextRequest, NextResponse, after } from 'next/server';
-import { publicHomeSnapshot, publicHistory } from '@/lib/public-data';
+import { publicCategoryCounts, publicHomeSnapshot, publicHistory } from '@/lib/public-data';
 import { z } from 'zod';
 import * as data from '@database/runtime';
 import {
@@ -180,11 +180,7 @@ async function handler(req: NextRequest) {
         return json(await publicHistory(ids, days));
       }
       if (path[0] === 'catalog' && path[1] === 'status' && data.isLive()) {
-        const counts = (
-          await postgres().query(
-            "SELECT p.data->>'category' AS category,count(*)::integer AS count FROM atlas.products p WHERE EXISTS(SELECT 1 FROM atlas.listings l WHERE l.product_id=p.id AND l.match_state<>'rejected') GROUP BY p.data->>'category'",
-          )
-        ).rows;
+        const counts = await publicCategoryCounts();
         const expansion = await catalogExpansionStatus();
         return json({
           mode: 'live',
