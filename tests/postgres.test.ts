@@ -24,7 +24,7 @@ import { deliverTestAlerts } from '../packages/notifications/test-alerts';
 import { parseProductHtml } from '../packages/providers/scraper';
 import { resetGeminiForTests } from '../packages/providers/gemini';
 import { discoverProducts } from '../packages/jobs/discovery';
-import { wholeCatalog } from '../packages/database/hybrid-search';
+import { syncProductSearchIndex, wholeCatalog } from '../packages/database/hybrid-search';
 import { saveAgentResearch, cachedAgentResearch } from '../packages/jobs/agent-research-cache';
 import { parseAgentResearch } from '../packages/providers/agent-research';
 import { publishAgentResearch } from '../packages/jobs/publish-agent-research';
@@ -2032,5 +2032,57 @@ it('loads the whole catalogue once for everybody, and never because the database
     store.useTestDatabase(pool);
     vi.unstubAllGlobals();
     quiet.mockRestore();
+  }
+});
+
+it('writes the search index for all products of a search with one question', async () => {
+  const pool = store.postgres();
+  let writes = 0;
+  store.useTestDatabase({
+    connect: pool.connect,
+    query: (sql: string, params?: unknown[]) => {
+      if (/INSERT INTO atlas\.product_search_index/.test(sql)) writes++;
+      return (pool.query as (s: string, p?: unknown[]) => unknown)(sql, params);
+    },
+  } as unknown as Pool);
+  try {
+    const ids = ['a', 'b', 'c'].map((x) => `index-test-${x}`);
+    for (const [i, id] of ids.entries())
+      await db.query('INSERT INTO atlas.products(id,slug,data,created_at) VALUES($1,$1,$2,$3)', [
+        id,
+        JSON.stringify({
+          id,
+          slug: id,
+          name: `Samsung Galaxy S${20 + i} 8 GB RAM 128 GB "Black, it's {new}"`,
+          brand: 'Samsung',
+          category: 'phones',
+          attributes: { RAM: '8 GB', Storage: '128 GB' },
+        }),
+        Date.now(),
+      ]);
+    expect(await syncProductSearchIndex(ids)).toBe(3);
+    // A second time the same rows are renewed, not doubled.
+    expect(await syncProductSearchIndex([...ids].reverse())).toBe(3);
+    expect(writes).toBe(2);
+    const { rows } = await db.query(
+      "SELECT product_id,category,brand_norm,ram_gb::int ram,storage_gb::int storage,stores,store_count,search_text,search_tsv @@ to_tsquery('english','galaxy') hit,jsonb_typeof(embedding_json) kind FROM atlas.product_search_index WHERE product_id LIKE 'index-test-%' ORDER BY product_id",
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toMatchObject({
+      product_id: 'index-test-b',
+      category: 'phones',
+      brand_norm: 'samsung',
+      ram: 8,
+      storage: 128,
+      stores: [],
+      store_count: 0,
+      hit: true,
+      kind: 'array',
+    });
+    expect((rows[1] as { search_text: string }).search_text).toContain('"Black, it\'s {new}"');
+  } finally {
+    store.useTestDatabase(pool);
+    await db.query("DELETE FROM atlas.product_search_index WHERE product_id LIKE 'index-test-%'");
+    await db.query("DELETE FROM atlas.products WHERE id LIKE 'index-test-%'");
   }
 });

@@ -32,7 +32,8 @@ export function useTestDatabase(value: Pool) {
 }
 export function postgres() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for live mode.');
-  return (pool ||= new Pool({
+  if (pool) return pool;
+  pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: Number(process.env.DB_POOL_SIZE || 8),
     connectionTimeoutMillis: 10000,
@@ -40,7 +41,15 @@ export function postgres() {
     statement_timeout: 20000,
     lock_timeout: 4000,
     idle_in_transaction_session_timeout: 15000,
-  }));
+  });
+  // A resting connection may be cut by the network. The pool opens a new one; nobody else needs to
+  // hear about it.
+  pool.on('error', (error) =>
+    console.error(
+      JSON.stringify({ event: 'database_connection_lost', code: (error as { code?: string }).code }),
+    ),
+  );
+  return pool;
 }
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>, userId?: string): Promise<T> {
   const c = await postgres().connect();

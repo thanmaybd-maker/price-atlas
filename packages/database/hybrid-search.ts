@@ -146,109 +146,76 @@ export async function syncProductSearchIndex(productIds?: string[]): Promise<num
     fresh_stock: boolean | null;
   }[];
 
-  let synced = 0;
-  const upsertRow = async (row: (typeof rows)[number]) => {
+  const entry = (row: (typeof rows)[number]) => {
     const clean = readProduct(row.data);
     const inferred = categoryFor(clean.name, clean.attributes || {});
     const cat = inferred !== 'other' ? inferred : clean.category;
-    const searchText = buildSearchText({ ...clean, category: cat });
     const mem = extractPhysicalMemory(clean);
     const dim = extractProductDimensions(clean);
     const vec = embedText(`${clean.name} ${clean.brand} ${cat}`);
     const stores = (row.stores || []).filter(Boolean);
-    const international =
-      Boolean(clean.attributes?.['Source currency']) ||
-      (stores.length > 0 && stores.every((s) => Boolean(retailers[s as Store]?.international)));
-    const quoteOnly =
-      stores.length > 0 && stores.every((s) => Boolean(retailers[s as Store]?.quoteOnly));
-
-    const sql = caps.vector
-      ? `INSERT INTO atlas.product_search_index(
-           product_id, category, brand_norm, search_text, search_tsv,
-           ram_gb, storage_gb, dim_a_cm, dim_b_cm, min_price_paise,
-           fresh_in_stock, store_count, stores, international, quote_only,
-           embedding_json, embedding, updated_at
-         ) VALUES (
-           $1, $2, $3, $4, to_tsvector('english', $4),
-           $5, $6, $7, $8, $9,
-           $10, $11, $12, $13, $14,
-           $15::jsonb, $16::vector, $17
-         )
-         ON CONFLICT (product_id) DO UPDATE SET
-           category = excluded.category,
-           brand_norm = excluded.brand_norm,
-           search_text = excluded.search_text,
-           search_tsv = excluded.search_tsv,
-           ram_gb = excluded.ram_gb,
-           storage_gb = excluded.storage_gb,
-           dim_a_cm = excluded.dim_a_cm,
-           dim_b_cm = excluded.dim_b_cm,
-           min_price_paise = excluded.min_price_paise,
-           fresh_in_stock = excluded.fresh_in_stock,
-           store_count = excluded.store_count,
-           stores = excluded.stores,
-           international = excluded.international,
-           quote_only = excluded.quote_only,
-           embedding_json = excluded.embedding_json,
-           embedding = excluded.embedding,
-           updated_at = excluded.updated_at`
-      : `INSERT INTO atlas.product_search_index(
-           product_id, category, brand_norm, search_text, search_tsv,
-           ram_gb, storage_gb, dim_a_cm, dim_b_cm, min_price_paise,
-           fresh_in_stock, store_count, stores, international, quote_only,
-           embedding_json, updated_at
-         ) VALUES (
-           $1, $2, $3, $4, to_tsvector('english', $4),
-           $5, $6, $7, $8, $9,
-           $10, $11, $12, $13, $14,
-           $15::jsonb, $16
-         )
-         ON CONFLICT (product_id) DO UPDATE SET
-           category = excluded.category,
-           brand_norm = excluded.brand_norm,
-           search_text = excluded.search_text,
-           search_tsv = excluded.search_tsv,
-           ram_gb = excluded.ram_gb,
-           storage_gb = excluded.storage_gb,
-           dim_a_cm = excluded.dim_a_cm,
-           dim_b_cm = excluded.dim_b_cm,
-           min_price_paise = excluded.min_price_paise,
-           fresh_in_stock = excluded.fresh_in_stock,
-           store_count = excluded.store_count,
-           stores = excluded.stores,
-           international = excluded.international,
-           quote_only = excluded.quote_only,
-           embedding_json = excluded.embedding_json,
-           updated_at = excluded.updated_at`;
-
-    const baseParams: unknown[] = [
-      row.id,
-      cat,
-      (clean.brand || '').toLowerCase().trim(),
-      searchText.slice(0, 2000),
-      mem.ramGB,
-      mem.storageGB,
-      dim ? dim.aCm : null,
-      dim ? dim.bCm : null,
-      row.min_price != null ? Number(row.min_price) : null,
-      Boolean(row.fresh_stock),
-      stores.length,
+    return {
+      product_id: row.id,
+      category: cat,
+      brand_norm: (clean.brand || '').toLowerCase().trim(),
+      search_text: buildSearchText({ ...clean, category: cat }).slice(0, 2000),
+      ram_gb: mem.ramGB,
+      storage_gb: mem.storageGB,
+      dim_a_cm: dim ? dim.aCm : null,
+      dim_b_cm: dim ? dim.bCm : null,
+      min_price_paise: row.min_price != null ? Number(row.min_price) : null,
+      fresh_in_stock: Boolean(row.fresh_stock),
+      store_count: stores.length,
       stores,
-      international,
-      quoteOnly,
-      JSON.stringify(vec),
-    ];
-
-    if (caps.vector) baseParams.push(toPgVector(vec), now);
-    else baseParams.push(now);
-
-    await db.query(sql, baseParams);
+      international:
+        Boolean(clean.attributes?.['Source currency']) ||
+        (stores.length > 0 && stores.every((s) => Boolean(retailers[s as Store]?.international))),
+      quote_only:
+        stores.length > 0 && stores.every((s) => Boolean(retailers[s as Store]?.quoteOnly)),
+      embedding_json: vec,
+      ...(caps.vector ? { embedding: toPgVector(vec) } : {}),
+      updated_at: now,
+    };
   };
+  // Column, its type in the list we send, and what is stored. A search brings a hundred products,
+  // and one question for all of them leaves the connections to the next visitors.
+  const columns: [name: string, type: string, value?: string][] = [
+    ['product_id', 'text'],
+    ['category', 'text'],
+    ['brand_norm', 'text'],
+    ['search_text', 'text'],
+    ['search_tsv', '', "to_tsvector('english', t.search_text)"],
+    ['ram_gb', 'numeric'],
+    ['storage_gb', 'numeric'],
+    ['dim_a_cm', 'numeric'],
+    ['dim_b_cm', 'numeric'],
+    ['min_price_paise', 'bigint'],
+    ['fresh_in_stock', 'boolean'],
+    ['store_count', 'integer'],
+    ['stores', 'text[]'],
+    ['international', 'boolean'],
+    ['quote_only', 'boolean'],
+    ['embedding_json', 'jsonb'],
+    ...(caps.vector ? [['embedding', 'text', 't.embedding::vector'] as [string, string, string]] : []),
+    ['updated_at', 'bigint'],
+  ];
+  const upsert = `INSERT INTO atlas.product_search_index(${columns.map(([name]) => name).join(', ')})
+    SELECT ${columns.map(([name, , value]) => value || `t.${name}`).join(', ')}
+    FROM jsonb_to_recordset($1::jsonb) AS t(${columns
+      .filter(([, type]) => type)
+      .map(([name, type]) => `${name} ${type}`)
+      .join(', ')})
+    ORDER BY t.product_id
+    ON CONFLICT (product_id) DO UPDATE SET ${columns
+      .slice(1)
+      .map(([name]) => `${name} = excluded.${name}`)
+      .join(', ')}`;
 
-  const CONCURRENCY = 16;
-  for (let i = 0; i < rows.length; i += CONCURRENCY) {
-    const slice = rows.slice(i, i + CONCURRENCY);
-    await Promise.all(slice.map(upsertRow));
+  const AT_ONCE = 200;
+  let synced = 0;
+  for (let i = 0; i < rows.length; i += AT_ONCE) {
+    const slice = rows.slice(i, i + AT_ONCE);
+    await db.query(upsert, [JSON.stringify(slice.map(entry))]);
     synced += slice.length;
   }
   return synced;
