@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Camera, Link2, Loader2, Search, X } from 'lucide-react';
 import { money, type Category, type Product } from '@domain/index';
+import { knownBrand } from '../../../packages/domain/tidy';
 
 type Suggestion = {
   id: string;
@@ -262,7 +263,7 @@ export function SearchBar({
                   <div className="autocomplete-item-main">
                     <strong>{s.name}</strong>
                     <span>
-                      {s.brand} · {s.category.replace(/-/g, ' ')}
+                      {[knownBrand(s.brand), s.category.replace(/-/g, ' ')].filter(Boolean).join(' · ')}
                     </span>
                   </div>
                   <span className="autocomplete-price">

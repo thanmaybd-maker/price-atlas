@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { Bookmark, Check, Plus } from 'lucide-react';
 import { money, rank, type Offer, type Product } from '@domain/index';
+import { knownBrand } from '../../../packages/domain/tidy';
 import { shortName, variantFacts } from '../../../packages/domain/display-name';
 import { landedCost } from '../../../packages/domain/landed-cost';
 import { dedupeOffers, shownOffers } from '../../../packages/domain/offer-rules';
@@ -110,7 +111,7 @@ export function ProductCard({
           {shortName(p.name)}
         </Link>
         {(facts.length > 0 || p.brand) && (
-          <p className="card-facts">{facts.length ? facts.join(', ') : p.brand}</p>
+          <p className="card-facts">{facts.length ? facts.join(', ') : knownBrand(p.brand)}</p>
         )}
         <p className="card-money">
           <strong className="card-price">

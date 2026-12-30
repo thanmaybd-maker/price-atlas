@@ -83,3 +83,6 @@ export function tidyProduct<T extends Pick<Product, 'name' | 'brand'>>(p: T): T 
   const name = tidyName(p.name);
   return { ...p, name, brand: tidyBrand(p.brand, name) };
 }
+
+/** The brand, or nothing when the shop did not name one. */
+export const knownBrand = (brand: string) => (/^unknown brand$/i.test(brand) ? '' : brand);
