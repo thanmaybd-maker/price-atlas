@@ -296,6 +296,18 @@ describe('counts and sizes are no model numbers', () => {
     expect(withoutTrifles(rows([11100, 543200, 640000, 700000, 750000, 800000]))).toHaveLength(5);
     expect(withoutTrifles(rows([139600, 149400, 160000, 170000, 3599900]))).toHaveLength(5);
   });
+  it('says nothing is inside the budget when nothing is', () => {
+    const one = (name: string, paise: number) => ({
+      product: { name, brand: '' },
+      paise,
+      store: 'Flipkart',
+    });
+    const note = nearNote('laptop under 500', [
+      one('HP Laptop', 1999400),
+      one('Acer Laptop', 3723000),
+    ]);
+    expect(note).toContain('Nothing inside ₹500');
+  });
   it('a refrigerator is a fridge', () => {
     const far = (name: string) =>
       farness({ name, brand: '' }, { paise: 3000000, stock: true }, 'fridge with 9 doors');

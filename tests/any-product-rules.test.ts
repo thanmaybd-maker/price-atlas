@@ -251,6 +251,7 @@ describe('a book about the thing is not the thing', () => {
       true,
     ],
     ['24Pcs Glass Table Top Anti Slip Pads, 20mm', 'furniture', 'glass table', true],
+    ['HomeWiz Washing Machine Vibration Pads | Pack of 4', 'appliances', 'washing machine 100 kg', true],
     ['HP 15 (2026) Laptop for Home or Work, 16GB RAM', 'laptops', 'laptop under 500', false],
     ['Epson 003 Ink Bottle Compatible Black', 'computers', 'epson 003 ink bottle', false],
     ['DJI Mini 4 Pro User Guide', 'books', '', false],

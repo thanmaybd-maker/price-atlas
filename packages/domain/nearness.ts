@@ -26,7 +26,8 @@ export type Near = {
   tries: string[];
 };
 
-const MEASURE = /^\d+(?:\.\d+)?(?:gb|tb|mb|mah|wh|w|kg|g|gm|l|ml|cm|mm|m|in|inch|hz|v|mp|star|ton|x)?$/;
+const MEASURE =
+  /^\d+(?:\.\d+)?(?:gb|tb|mb|mah|wh|w|kg|g|gm|l|ml|cm|mm|m|in|inch|hz|v|mp|star|ton|x)?$/;
 const EMPTY =
   /^(?:the|a|an|and|or|with|without|for|of|in|on|at|to|from|by|under|below|above|over|upto|within|less|than|best|good|cheap|cheapest|new|latest|top|buy|price|online|india|ram|rom|storage|memory|ssd|hdd|battery|size|inch|capacity|men|women|mens|womens|boys|girls|kids|rupees|rs)$/;
 /** Other words the shops use for the same thing. */
@@ -66,7 +67,9 @@ const contentWords = (question: string) => {
   const brand = detectBrand(question);
   return [
     ...new Set(
-      normalizeQuery([intent.text, ...(intent.categoryWords || [])].filter(Boolean).join(' ') || question)
+      normalizeQuery(
+        [intent.text, ...(intent.categoryWords || [])].filter(Boolean).join(' ') || question,
+      )
         .split(' ')
         .filter((w) => w && !/\d/.test(w) && !EMPTY.test(w) && !COLOR_WORDS.has(w) && w !== brand),
     ),
@@ -79,7 +82,9 @@ export const inWords = (s: SpecQuantity) => {
     case 'gb':
       return s.value >= 1024 ? `${cut(s.value / 1024)} TB` : `${cut(s.value)} GB`;
     case 'ml':
-      return s.value >= 1000 ? `${cut(s.value / 1000)} ${s.value === 1000 ? 'litre' : 'litres'}` : `${cut(s.value)} ml`;
+      return s.value >= 1000
+        ? `${cut(s.value / 1000)} ${s.value === 1000 ? 'litre' : 'litres'}`
+        : `${cut(s.value)} ml`;
     case 'g':
       return s.value >= 1000 ? `${cut(s.value / 1000)} kg` : `${cut(s.value)} g`;
     case 'mah':
@@ -108,7 +113,10 @@ export function nearByRules(question: string): Near {
     : '';
   const tries = [line, plan.query, [brand, thing].filter(Boolean).join(' '), thing]
     .map((t) => t.replace(/\s+/g, ' ').trim())
-    .filter((t, i, all) => t.length > 1 && all.findIndex((o) => normalizeQuery(o) === normalizeQuery(t)) === i);
+    .filter(
+      (t, i, all) =>
+        t.length > 1 && all.findIndex((o) => normalizeQuery(o) === normalizeQuery(t)) === i,
+    );
   return { thing, tries: tries.slice(0, 3) };
 }
 
@@ -135,7 +143,12 @@ function models(text: string) {
   const words = normalizeQuery(parseQueryIntent(text).text || text).split(' ');
   return words.flatMap((w, i) => {
     const m = w.match(/^([a-z]*)(\d{1,4})$/);
-    if (!m || (!m[1] && MEASURE.test(`${w}${words[i + 1] || ''}`) && /^(?:gb|tb|mb|mah|kg|g|l|litre|liter|ml|inch|cm|mm|w|hz)$/.test(words[i + 1] || '')))
+    if (
+      !m ||
+      (!m[1] &&
+        MEASURE.test(`${w}${words[i + 1] || ''}`) &&
+        /^(?:gb|tb|mb|mah|kg|g|l|litre|liter|ml|inch|cm|mm|w|hz)$/.test(words[i + 1] || ''))
+    )
       return [];
     if (!m[1] && (!words[i - 1] || /\d/.test(words[i - 1]) || EMPTY.test(words[i - 1]))) return [];
     // "3 legs" and "9 doors" are counted, "7 by 13" is measured.
@@ -225,10 +238,11 @@ export function withoutTrifles<T extends { paise: number | null }>(rows: T[]): T
 export function nearestFirst<T>(rows: { row: T; far: number; paise: number | null }[]): T[] {
   return rows
     .map((r) => ({ ...r, band: Math.round(r.far * 2) }))
-    .sort((a, b) => a.band - b.band || (a.paise ?? Infinity) - (b.paise ?? Infinity) || a.far - b.far)
+    .sort(
+      (a, b) => a.band - b.band || (a.paise ?? Infinity) - (b.paise ?? Infinity) || a.far - b.far,
+    )
     .map((r) => r.row);
 }
-
 
 /**
  * One sentence above the nearest things, made only of what the shops showed. Gemini does not write
@@ -249,7 +263,11 @@ export function nearNote(
       .filter((r) => farness(r.product, { paise: r.paise, stock: true }, wish || question) < 0.25)
       .sort((a, b) => a.paise - b.paise)[0];
     if (itself && itself.paise > plan.maxPaise)
-      return `The lowest price for ${wish} right now is ${money(itself.paise)} at ${itself.store}. It is here, and so is the nearest inside ${money(plan.maxPaise)}.`;
+      return `The lowest price for ${wish} right now is ${money(itself.paise)} at ${itself.store}. ${
+        first.some((r) => r.paise <= plan.maxPaise!)
+          ? `It is here, and so is the nearest inside ${money(plan.maxPaise)}.`
+          : `Nothing inside ${money(plan.maxPaise)} comes near it.`
+      }`;
     return `Nothing under ${money(plan.maxPaise)} is exactly that. These come closest.`;
   }
   if (one) {
@@ -282,7 +300,9 @@ export function difference(
   for (const asked of plan.specs) {
     const same = own
       .filter((s) => s.unit === asked.unit && (!asked.role || !s.role || s.role === asked.role))
-      .sort((a, b) => specDistanceLog2(asked.value, a.value) - specDistanceLog2(asked.value, b.value))[0];
+      .sort(
+        (a, b) => specDistanceLog2(asked.value, a.value) - specDistanceLog2(asked.value, b.value),
+      )[0];
     if (same && same.value !== asked.value)
       return `${inWords(same)}${asked.role === 'ram' ? ' RAM' : ''} instead of ${inWords(asked)}`;
   }
