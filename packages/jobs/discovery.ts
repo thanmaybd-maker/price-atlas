@@ -5,7 +5,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   cardOffer,
   cardProduct,
-  catalog,
   importCards,
   importScraped,
   offers,
@@ -16,6 +15,7 @@ import {
 } from '../database/postgres';
 import {
   invalidateSearchCache,
+  wholeCatalog,
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
@@ -401,9 +401,14 @@ async function savedMatches(q: string, plan: Plan) {
     category: nearestPlan?.category || intent.category,
     store,
     limit: 160,
-  }).catch(() => ({ products: [], offers: [], indexed: false }));
-  const products = indexed.indexed ? indexed.products : await catalog();
-  const prices = indexed.indexed ? indexed.offers : await offers();
+  }).catch((error) => {
+    // No index at all is one thing. A busy database is another: asking it for everything instead
+    // would make it busier, and the shops are being asked anyway.
+    if (error?.code === '42P01') return { products: [], offers: [], indexed: false };
+    lost('saved', error);
+    return { products: [], offers: [], indexed: true };
+  });
+  const { products, offers: prices } = indexed.indexed ? indexed : await wholeCatalog();
   const matches = nearestPlan
     ? findNearestProducts(products, prices, q, { store, limit: 24 }).items.map((row) => row.p)
     : applyIntent(products, prices, intent, matchesQuery, { store }).map((row) => row.p);

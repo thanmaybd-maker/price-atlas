@@ -25,6 +25,7 @@ const SHOW_DAY = {
   SCRAPER_CREDITS_PER_MONTH: '6000',
   ATLAS_SEARCHES_PER_MINUTE: '120',
   ATLAS_SEARCHES_AT_ONCE: '12',
+  DB_POOL_SIZE: '14',
   ATLAS_STORE_REQUESTS_PER_MINUTE: '60',
   GEMINI_DAILY_LIMIT: '1000',
   // Everybody at the stand types on this one laptop, so its one address may use the day's share.

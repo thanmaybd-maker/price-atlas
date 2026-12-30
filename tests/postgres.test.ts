@@ -24,6 +24,7 @@ import { deliverTestAlerts } from '../packages/notifications/test-alerts';
 import { parseProductHtml } from '../packages/providers/scraper';
 import { resetGeminiForTests } from '../packages/providers/gemini';
 import { discoverProducts } from '../packages/jobs/discovery';
+import { wholeCatalog } from '../packages/database/hybrid-search';
 import { saveAgentResearch, cachedAgentResearch } from '../packages/jobs/agent-research-cache';
 import { parseAgentResearch } from '../packages/providers/agent-research';
 import { publishAgentResearch } from '../packages/jobs/publish-agent-research';
@@ -1994,5 +1995,42 @@ it('counts a full hall together, and a busy database costs nobody the answer', a
     store.useTestDatabase(pool);
     vi.unstubAllEnvs();
     await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0');
+  }
+});
+
+it('loads the whole catalogue once for everybody, and never because the database is busy', async () => {
+  const pool = store.postgres();
+  const asked: string[] = [];
+  let busy = false;
+  store.useTestDatabase({
+    connect: pool.connect,
+    query: async (sql: string, params?: unknown[]) => {
+      asked.push(sql);
+      if (busy && sql.includes('product_search_index'))
+        throw Object.assign(new Error('timeout exceeded when trying to connect'));
+      return (pool.query as (s: string, p?: unknown[]) => unknown)(sql, params);
+    },
+  } as unknown as Pool);
+  const everything = () => asked.filter((sql) => /SELECT data FROM atlas\.products p WHERE/.test(sql));
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('', { status: 503 })),
+  );
+  try {
+    const copies = await Promise.all(Array.from({ length: 5 }, () => wholeCatalog()));
+    expect(everything()).toHaveLength(1);
+    expect(copies[4].products.length).toBe(copies[0].products.length);
+    busy = true;
+    asked.length = 0;
+    await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0');
+    const answer = await discoverProducts('zebra patterned umbrella stand', 'Croma');
+    expect(everything()).toHaveLength(0);
+    expect(answer?.state).toBe('complete');
+    expect(quiet.mock.calls.join()).toContain('"step":"saved"');
+  } finally {
+    store.useTestDatabase(pool);
+    vi.unstubAllGlobals();
+    quiet.mockRestore();
   }
 });

@@ -44,6 +44,30 @@ const autoCache = new Map<
   CacheEntry<{ suggestions: AutoSuggestion[]; interpreted: InterpretedQuery }>
 >();
 
+/**
+ * The whole catalogue is thousands of products. It is needed only where the search index knows
+ * nothing, and everybody who needs it within five minutes shares one copy: thirty visitors with
+ * thirty unknown words must not load it thirty times.
+ */
+type Whole = { products: Product[]; offers: Offer[] };
+let whole: { until: number; copy: Promise<Whole> } | null = null;
+export function wholeCatalog(): Promise<Whole> {
+  if (whole && Date.now() < whole.until) return whole.copy;
+  const mine = {
+    until: Infinity,
+    copy: import('./postgres').then(async (pg) => {
+      const [products, offers] = await Promise.all([pg.catalog(), pg.offers()]);
+      return { products, offers };
+    }),
+  };
+  whole = mine;
+  mine.copy.then(
+    () => (mine.until = process.env.NODE_ENV === 'test' ? 0 : Date.now() + 5 * 60_000),
+    () => (whole = null),
+  );
+  return mine.copy;
+}
+
 export function invalidateSearchCache() {
   searchCache.clear();
   autoCache.clear();
@@ -853,10 +877,9 @@ export async function searchCatalogServer(params: SearchServerParams): Promise<S
       candidateOffers = once([...indexed.offers, ...(wide?.offers ?? [])]);
     } else {
       // Fallback to bounded catalog scan only when search index is empty or returned 0 candidates
-      const pg = await import('./postgres');
-      const [prods, offs] = await Promise.all([pg.catalog(), pg.offers()]);
-      candidateProducts = prods;
-      candidateOffers = offs;
+      const all = await wholeCatalog();
+      candidateProducts = all.products;
+      candidateOffers = all.offers;
     }
   } else {
     const [prods, offs] = await Promise.all([demoDb.catalog(), demoDb.offers()]);
