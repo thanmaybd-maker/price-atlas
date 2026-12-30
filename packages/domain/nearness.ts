@@ -138,6 +138,9 @@ function models(text: string) {
     if (!m || (!m[1] && MEASURE.test(`${w}${words[i + 1] || ''}`) && /^(?:gb|tb|mb|mah|kg|g|l|litre|liter|ml|inch|cm|mm|w|hz)$/.test(words[i + 1] || '')))
       return [];
     if (!m[1] && (!words[i - 1] || /\d/.test(words[i - 1]) || EMPTY.test(words[i - 1]))) return [];
+    // "3 legs" and "9 doors" are counted, "7 by 13" is measured.
+    if (!m[1] && /^(?:by|x|(?!plus$|series$|gens$)[a-z]{3,}s)$/.test(words[i + 1] || '')) return [];
+    if (!m[1] && /^(?:by|x)$/.test(words[i - 1])) return [];
     return [{ letters: m[1], before: m[1] ? '' : words[i - 1], number: Number(m[2]) }];
   });
 }
@@ -193,7 +196,11 @@ export function farness(
   }
   const wanted = contentWords(question);
   if (wanted.length) {
-    const has = (w: string) => name.includes(w.replace(/(?<=[a-z]{3})s$/, ''));
+    // A fridge is a refrigerator.
+    const has = (w: string) =>
+      [w, ...SAME.filter((row) => row.includes(w)).flat()].some((v) =>
+        name.includes(v.replace(/(?<=[a-z]{3})s$/, '')),
+      );
     far += (wanted.filter((w) => !has(w)).length / wanted.length) * 2;
   }
   if (plan.brand && detectBrand(`${product.brand} ${product.name}`) !== plan.brand) far += 1.5;
@@ -201,6 +208,17 @@ export function farness(
   if (plan.maxPaise != null && offer.paise > plan.maxPaise)
     far += Math.max(0.5, Math.log2(offer.paise / plan.maxPaise));
   return far + (offer.stock ? 0 : 2);
+}
+
+/**
+ * Rubber feet for ₹111 are not the nearest thing to a glass table: what costs next to nothing
+ * beside the others is something that goes with them.
+ */
+export function withoutTrifles<T extends { paise: number | null }>(rows: T[]): T[] {
+  const prices = rows.flatMap((r) => (r.paise ? [r.paise] : [])).sort((a, b) => a - b);
+  if (prices.length < 5) return rows;
+  const middle = prices[Math.floor(prices.length / 2)];
+  return rows.filter((r) => r.paise == null || r.paise >= middle * 0.08);
 }
 
 /** Nearest first. Things that are about equally near stand by price. */

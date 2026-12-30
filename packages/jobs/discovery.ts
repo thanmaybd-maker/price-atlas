@@ -45,6 +45,7 @@ import {
   namesNumber,
   nearestFirst,
   nearNote,
+  withoutTrifles,
 } from '../domain/nearness';
 import { detectBrand } from '../domain/nearest';
 import { applyIntent, parseQueryIntent, sameBrand, shopWords } from '../domain/query-intent';
@@ -151,7 +152,7 @@ export function lookupIdentity(
     url,
     key: createHash('sha256')
       .update(
-        `retailers-v12:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
+        `retailers-v13:${nearest && !url ? `nearest:${store}` : url ? 'url' : exact ? `exact:${store}` : store}:${keyTarget}`,
       )
       .digest('hex'),
   };
@@ -740,7 +741,8 @@ async function askNearest(
     .slice(0, 2);
   if (!tries.length) tries.push(near.thing);
   data.near = { busy: true, note: '', words: tries, ids: [], why: {} };
-  const kind = (name: string) => isKind(name, near.thing) || isKind(name, rules.thing);
+  // What Gemini calls the thing is safer than the last words of the question.
+  const kind = (name: string) => isKind(name, near.thing);
   const rounds = [
     { words: tries[0], max: undefined as number | undefined },
     // Something inside the budget is asked for with the plain thing, whatever brand it is.
@@ -780,7 +782,7 @@ async function askNearest(
       .filter((id) => !right.has(id))
       .flatMap((id) => {
         const one = found.get(id);
-        if (!one || !kind(one.product.name) || isExtraFor(one.product.name, q)) return [];
+        if (!one || !kind(one.product.name) || goesWith(one.product, q)) return [];
         const offer = one.offers
           .filter((o) => scope === 'all' || o.store === scope)
           .sort((a, b) => Number(b.stock) - Number(a.stock) || a.itemPrice - b.itemPrice)[0];
@@ -794,7 +796,7 @@ async function askNearest(
           },
         ];
       });
-    return nearestFirst(rows).slice(0, 16);
+    return nearestFirst(withoutTrifles(rows)).slice(0, 16);
   };
   await askFor(rounds);
   let best = collect();

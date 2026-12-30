@@ -149,6 +149,8 @@ function prompt(query: string) {
     'figures nobody makes, a budget far below its price. Otherwise true.',
     '"tries": one to three short shop searches for the nearest products that really are on sale in',
     'India, the nearest first ("pen drive 10 TB" -> "2TB pen drive", "1TB pen drive"). No prices.',
+    'Never empty: for a real product name its nearest rivals ("DJI Mini 4 Pro" -> "DJI Mini 3",',
+    '"4K camera drone"), because the shops may not have it.',
     '"guess": many shoppers speak their search, and the words then only sound right. When the words',
     'make little sense as a product but sound like one, give the search that was meant ("half',
     'wheels" -> "Hot Wheels", "natties jacket" -> "90s jacket", "play station fife" ->',
@@ -186,8 +188,8 @@ export function acceptNear(raw: {
   const tries = plainList(raw.tries, 80, 3).map((t) =>
     t.replace(/\s+(?:under|below|within|upto|up to|less than)\s.*$/i, ''),
   );
-  if (!thing || !tries.length || typeof raw.real !== 'boolean') return undefined;
-  return { thing, tries, real: raw.real };
+  if (!thing || typeof raw.real !== 'boolean') return undefined;
+  return { thing, tries: tries.length ? tries : [thing], real: raw.real };
 }
 
 async function callGemini(query: string, f: Fetch, withThinkingOff: boolean, model: string) {

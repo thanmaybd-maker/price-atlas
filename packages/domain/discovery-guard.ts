@@ -6,7 +6,7 @@ import { compareDimensions, extractProductDimensions, stripDimensionTokens } fro
 
 // Things that are bought for another thing. "Pillow covers" belong to the bed sheet itself.
 const SPARE =
-  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?(?:\s+controls?)?(?!\s+(?:control|car|toy|plane|helicopter|drone|boat|truck|robot))|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|mods?|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?|trolle?ys?|carts?|cabinets?|enclosures?|shel(?:f|ves))\b/gi;
+  /\b(?:replacements?|spares?|refills?|filters?|dust\s?(?:bins?|cups?)|cartridges?|ink\s+bottles?|toners?|gaskets?|sealing\s+rings?|earpads?|ear\s?(?:pads?|cushions?|tips)|cushions?|straps?|cases?|(?<!pillow )(?<!cushion )covers?|sleeves?|pouch(?:es)?|skins?|decals?|protectors?|tempered\s+glass|screen\s+guards?|chargers?|adapt[eo]rs?|cables?|stands?|mounts?|brackets?|holders?|brush\s?(?:heads?|rolls?|bars?)|rollers?|batter(?:y|ies)|grips?|strings?|lids?|handles?|knobs?|nozzles?|hoses?|blades?|liners?|remotes?(?:\s+controls?)?(?!\s+(?:control|car|toy|plane|helicopter|drone|boat|truck|robot))|propellers?|bags?|parts?|accessor(?:y|ies)|attachments?|mods?|(?:slip|felt|rubber|furniture|leg)\s+(?:pads?|feet|tips?|caps?)|cleaning\s+kits?|repair\s+kits?|bit\s+sets?|heatsinks?|keycaps?|organi[sz]ers?|hooks?|rain\s+covers?|workbooks?|summary|key\s?chains?|stickers?|posters?|figurines?|trolle?ys?|carts?|cabinets?|enclosures?|shel(?:f|ves))\b/gi;
 /** Words a good product also carries in its own name: "HEPA filter", "long battery". */
 const FEATURE =
   /^(?:filters?|batter(?:y|ies)|handles?|lids?|blades?|chargers?|straps?|stands?|bags?|cushions?|grips?|remotes?(?:\s+controls?)?|brush\s?(?:heads?|rolls?|bars?)|rollers?|parts?|holders?)$/i;
@@ -61,6 +61,12 @@ export function isExtraFor(title: string, question: string): boolean {
     if (!inOwn && inTarget >= Math.ceil(words.length / 2)) return true;
     const model = words.filter((w) => /\d/.test(w) && w.length > 1);
     if (spares(own).length && model.some((w) => !has(own, w) && has(target, w))) return true;
+    // "Neoprene Reversible for 15.6-inches Laptop Sleeve" ends on what it is.
+    const end = normalizeQuery(target.split(/[([{,|]|\s[-–—]\s/)[0])
+      .split(' ')
+      .filter(Boolean);
+    if (spares(end.at(-1) || '').length && words.some((w) => stem(end.at(-2) || '') === stem(w)))
+      return true;
   }
   const primary = (split[0].split(JOINS)[0] || split[0]).trim();
   const own = spares(primary);
@@ -73,10 +79,19 @@ export function isExtraFor(title: string, question: string): boolean {
   // No sign of the thing itself in the name: "Dyson V12 Filter", "2 Pack Filter Replacement".
   if (kind === 'other' && (closes || !FEATURE.test(last))) return true;
   // The thing itself is named, and the name ends on what it is really about: "Office Chair Cushion".
-  if (!closes || (FEATURE.test(last) && !/^(?:cushion|bag|stand|strap|remote)/i.test(last)))
+  if (!closes) return false;
+  // "Laptop Riser Stand Holder" ends on two of them.
+  let before = primary;
+  const run: string[] = [];
+  for (const w of [...own].reverse()) {
+    if (!before.toLowerCase().endsWith(w.toLowerCase())) break;
+    run.push(w);
+    before = before.slice(0, before.length - w.length).trimEnd();
+  }
+  if (!run.some((w) => !FEATURE.test(w) || /^(?:cushion|bag|stand|strap|remote)/i.test(w)))
     return false;
-  const before = normalizeQuery(primary.slice(0, primary.length - last.length)).split(' ');
-  return words.some((w) => before.slice(-3).some((b) => stem(b) === stem(w)));
+  const near = normalizeQuery(before).split(' ').slice(-3);
+  return words.some((w) => near.some((b) => stem(b) === stem(w)));
 }
 
 /** Names that only devices carry. "Noise" or "Titan" could be a novel, so they are not here. */

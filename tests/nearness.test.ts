@@ -8,6 +8,8 @@ import {
   nearByRules,
   nearestFirst,
   nearNote,
+  namesNumber,
+  withoutTrifles,
 } from '../packages/domain/nearness';
 import { mayPay } from '../packages/jobs/allowance';
 import { acceptNear, assistQuery, resetGeminiForTests } from '../packages/providers/gemini';
@@ -101,11 +103,19 @@ describe('a wish that nobody sells ends at the nearest real thing', () => {
     expect(nearNote('iphone 15 under 5000', sister)).not.toContain('39,900');
   });
   it('names the nearest from what the shops show, never from what Gemini believes', () => {
-    const phone = [{ product: thing('Apple iPhone 18 Pro Max (256GB, Burgundy)'), paise: 17599000, store: 'Croma' }];
+    const phone = [
+      {
+        product: thing('Apple iPhone 18 Pro Max (256GB, Burgundy)'),
+        paise: 17599000,
+        store: 'Croma',
+      },
+    ];
     expect(nearNote('iPhone 20 Pro Max', phone)).toBe(
       'No shop shows “iPhone 20 Pro Max”. The nearest on sale is the Apple iPhone 18 Pro Max.',
     );
-    const washer = [{ product: thing('Thomson 12 kg Washing Machine'), paise: 1299900, store: 'Amazon' }];
+    const washer = [
+      { product: thing('Thomson 12 kg Washing Machine'), paise: 1299900, store: 'Amazon' },
+    ];
     expect(nearNote('washing machine 50 kg', washer)).toBe(
       'No shop shows one with 50 kg. The nearest on sale has 12 kg.',
     );
@@ -145,7 +155,9 @@ describe('what is only near the words is not the thing', () => {
   });
   it('a remote and a cart go with a television, they are none', () => {
     expect(isExtraFor('Vedascon RML1370 Sony TV Remote', 'sony tv')).toBe(true);
-    expect(isExtraFor('Vedascon RML1370 Compatible TV Remote Control Sony Bravia', 'sony tv')).toBe(true);
+    expect(isExtraFor('Vedascon RML1370 Compatible TV Remote Control Sony Bravia', 'sony tv')).toBe(
+      true,
+    );
     expect(isExtraFor('Mastering Sony Bravia 9 Smart TV User Guide: Tips', 'sony tv')).toBe(true);
     expect(isExtraFor('Remote Control Car for Kids', 'car')).toBe(false);
     expect(isExtraFor('BIG VUE Heavy Duty Mobile TV Cart', '100 inch tv')).toBe(true);
@@ -176,14 +188,28 @@ describe('what Gemini may add', () => {
   });
   it('takes plain words and refuses links, prices and markup', () => {
     expect(
-      acceptNear({ thing: 'Pen Drive', real: false, tries: ['2TB pen drive under 5000', 'http://x.y', '<b>'] }),
+      acceptNear({
+        thing: 'Pen Drive',
+        real: false,
+        tries: ['2TB pen drive under 5000', 'http://x.y', '<b>'],
+      }),
     ).toEqual({ thing: 'pen drive', real: false, tries: ['2TB pen drive'] });
     expect(acceptNear({ thing: '', real: false, tries: ['x y'] })).toBeUndefined();
+    // A product that is real can still be missing at every shop: then the plain thing is asked for.
+    expect(acceptNear({ thing: 'Drone', real: true, tries: [] })?.tries).toEqual(['drone']);
     expect(acceptNear({ thing: 'tv', real: 'no', tries: ['tv 43 inch'] })).toBeUndefined();
   });
   it('asks once when the page and the search ask the same at the same moment', async () => {
     const f = vi.fn(async () =>
-      Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ query: 'pen drive', category: 'other' }) }] } }] }),
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ query: 'pen drive', category: 'other' }) }],
+            },
+          },
+        ],
+      }),
     ) as unknown as typeof fetch;
     await Promise.all([assistQuery('Pen drive', f), assistQuery('pen  drive', f)]);
     expect(f).toHaveBeenCalledTimes(1);
@@ -194,7 +220,9 @@ describe('words that only sound right', () => {
   const answer = (parts: object) =>
     (async () =>
       Response.json({
-        candidates: [{ content: { parts: [{ text: JSON.stringify({ category: 'other', ...parts }) }] } }],
+        candidates: [
+          { content: { parts: [{ text: JSON.stringify({ category: 'other', ...parts }) }] } },
+        ],
       })) as unknown as typeof fetch;
   beforeEach(() => {
     process.env.GEMINI_API_KEY = 'test';
@@ -204,13 +232,19 @@ describe('words that only sound right', () => {
     delete process.env.GEMINI_API_KEY;
   });
   it('offers what was meant and leaves the typed words alone', async () => {
-    const a = await assistQuery('half wheels', answer({ query: 'half wheels', guess: 'Hot Wheels', also: ['toy car track', 'http://x.y'] }));
+    const a = await assistQuery(
+      'half wheels',
+      answer({ query: 'half wheels', guess: 'Hot Wheels', also: ['toy car track', 'http://x.y'] }),
+    );
     expect(a.refined).toBeUndefined();
     expect(a.guess).toBe('Hot Wheels');
     expect(a.also).toEqual(['toy car track']);
   });
   it('may guess a number that a correction may never add', async () => {
-    const a = await assistQuery('natties jacket', answer({ query: '90s jacket', guess: '90s jacket' }));
+    const a = await assistQuery(
+      'natties jacket',
+      answer({ query: '90s jacket', guess: '90s jacket' }),
+    );
     expect(a.refined).toBeUndefined();
     expect(a.guess).toBe('90s jacket');
   });
@@ -238,10 +272,35 @@ describe('what a visitor may cost', () => {
   it('stops all visitors together after 300, however many addresses they use', async () => {
     const count = counter();
     let paid = 0;
-    for (let i = 0; i < 400; i++) if (await mayPay(`10.0.${i >> 8}.${i & 255}`, 2, count)) paid += 2;
+    for (let i = 0; i < 400; i++)
+      if (await mayPay(`10.0.${i >> 8}.${i & 255}`, 2, count)) paid += 2;
     expect(paid).toBe(300);
   });
   it('pays nothing when nobody can count', async () => {
-    expect(await mayPay('1.2.3.4', 2, async () => Promise.reject(new Error('no redis')))).toBe(false);
+    expect(await mayPay('1.2.3.4', 2, async () => Promise.reject(new Error('no redis')))).toBe(
+      false,
+    );
+  });
+});
+
+describe('counts and sizes are no model numbers', () => {
+  it.each([
+    ['chair 3 legs purple', false],
+    ['table 7 by 13 feet glass', false],
+    ['iphone 25 pro', true],
+    ['gopro hero 25', true],
+    ['oneplus 15', true],
+  ])('%s', (question, is) => expect(namesNumber(question)).toBe(is));
+  it('keeps trifles out, but never a cheap thing among cheap things', () => {
+    const rows = (prices: number[]) => prices.map((paise) => ({ paise }));
+    expect(withoutTrifles(rows([11100, 543200, 640000, 700000, 750000, 800000]))).toHaveLength(5);
+    expect(withoutTrifles(rows([139600, 149400, 160000, 170000, 3599900]))).toHaveLength(5);
+  });
+  it('a refrigerator is a fridge', () => {
+    const far = (name: string) =>
+      farness({ name, brand: '' }, { paise: 3000000, stock: true }, 'fridge with 9 doors');
+    expect(far('Haier 520 L 4 Door Refrigerator')).toBeLessThan(
+      far('Samsung 520 L Washing Machine'),
+    );
   });
 });

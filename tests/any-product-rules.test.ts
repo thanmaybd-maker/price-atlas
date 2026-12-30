@@ -238,6 +238,20 @@ describe('a book about the thing is not the thing', () => {
     ],
     ['GoPro Media Mod for Hero 12 Black/Hero 11 Black', 'cameras', 'gopro hero 25', true],
     ['GoPro Hero 12 Waterproof Action Camera', 'cameras', 'gopro hero 25', false],
+    [
+      'Dyazo 6 Angles Ergonomic Foldable Tabletop Laptop/Desktop Riser Stand Holder Compatible for MacBook',
+      'laptops',
+      'laptop under 500',
+      true,
+    ],
+    [
+      'GIZGA Club-laptop Neoprene Reversible for 15.6-inches Laptop Sleeve - Black-Red',
+      'laptops',
+      'laptop under 500',
+      true,
+    ],
+    ['24Pcs Glass Table Top Anti Slip Pads, 20mm', 'furniture', 'glass table', true],
+    ['HP 15 (2026) Laptop for Home or Work, 16GB RAM', 'laptops', 'laptop under 500', false],
     ['Epson 003 Ink Bottle Compatible Black', 'computers', 'epson 003 ink bottle', false],
     ['DJI Mini 4 Pro User Guide', 'books', '', false],
   ])('%s, asked for "%s %s"', (name, category, question, aside) => {
