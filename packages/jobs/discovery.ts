@@ -19,7 +19,16 @@ import {
   queryIndexedCandidates,
   syncProductSearchIndex,
 } from '../database/hybrid-search';
-import { discoveryConflict, goesWith, isExtraFor, anotherModel, isWrongBook, isKit, isImageOf, namesItself } from '../domain/discovery-guard';
+import {
+  discoveryConflict,
+  goesWith,
+  isExtraFor,
+  anotherModel,
+  isWrongBook,
+  isKit,
+  isImageOf,
+  namesItself,
+} from '../domain/discovery-guard';
 import { STORE_NAMES, type Offer, type Product, type Store } from '../domain/index';
 import {
   buildNearestQuery,
@@ -400,11 +409,7 @@ async function savedMatches(q: string, plan: Plan) {
         p.attributes.Retailer === store ||
         prices.some((o) => o.productId === p.id && o.store === store),
     )
-    .filter(
-      (p) =>
-        nearestPlan ||
-        !goesWith(p, q),
-    )
+    .filter((p) => nearestPlan || !goesWith(p, q))
     .slice(0, 40)
     .map((p) => p.id);
 }
@@ -508,7 +513,9 @@ async function askStores(
           ].filter((store) => {
             const { agent, ownBrand } = retailers[store];
             // A shop that sells only its own brand has nothing to say about a Sony.
-            return !agent || (open.has(store) && !(ownBrand && brand && !sameBrand(ownBrand, brand)));
+            return (
+              !agent || (open.has(store) && !(ownBrand && brand && !sameBrand(ownBrand, brand)))
+            );
           });
   const stores =
     options.second && plan.store === 'all' ? wide.filter((s) => readsOwnPage(s)).slice(0, 7) : wide;
@@ -565,15 +572,15 @@ async function askStores(
       web: async (store, question, ms) => {
         // One web search covers all stores without a readable page; a store that failed gets its own.
         if (closed.includes(store))
-          return (await (shared ||= storeLinks(
+          return (
+            await (shared ||= storeLinks(
               question,
               closed,
               ms,
               fetch,
               async () => (await options.pay?.(2)) || false,
-            ))).filter(
-            (link) => link.store === store,
-          );
+            ))
+          ).filter((link) => link.store === store);
         const free = await within(duckDuckGoProducts(question, store), ms / 2).catch(() => []);
         return free.length ? free : within(bingProducts(question, store), ms / 2).catch(() => []);
       },
@@ -608,7 +615,8 @@ async function askStores(
         data.candidates.push(...answer.links.filter((link) => plan.fits(link.title)).slice(0, 4));
         const sister = (card: ScrapedProduct) => anotherModel(card.title, q);
         const about = (card: ScrapedProduct) =>
-          (sister(card) ? 2 : 0) + (namesItself(card.title, q) && !isImageOf(card.title, q) ? 0 : 1);
+          (sister(card) ? 2 : 0) +
+          (namesItself(card.title, q) && !isImageOf(card.title, q) ? 0 : 1);
         const cards = right.sort((a, b) => about(a) - about(b)).slice(0, most);
         if (cards.length) {
           try {
@@ -714,7 +722,11 @@ async function askNearest(
   const budget = parseQueryIntent(q).maxPaise;
   // Which phone is the newest the shops know better than Gemini: they are asked for the line.
   const order = namesNumber(q) ? [...rules.tries, ...near.tries] : [...near.tries, ...rules.tries];
-  const tries = [...new Set(order.map((t) => t.trim()))].slice(0, 2);
+  // The question itself has just been asked.
+  const tries = [...new Set(order.map((t) => t.trim()))]
+    .filter((t) => normalizeQuery(t) !== normalizeQuery(q))
+    .slice(0, 2);
+  if (!tries.length) tries.push(near.thing);
   data.near = { busy: true, note: '', words: tries, ids: [], why: {} };
   const kind = (name: string) => isKind(name, near.thing) || isKind(name, rules.thing);
   const rounds = [
@@ -726,48 +738,61 @@ async function askNearest(
         ? [{ words: tries[1], max: undefined }]
         : []),
   ];
-  const answers = await Promise.all(
-    rounds.map(async ({ words, max }) => {
-      const part: LookupData = { productIds: [], candidates: [], sources: [] };
-      const plan = planLookup(words, scope);
-      await askStores(
-        words,
-        {
-          ...plan,
-          intent: { ...plan.intent, maxPaise: max },
-          judge: (card) => {
-            const product = cardProduct(card);
-            return cardOffer(card, product.id, 'look') && kind(product.name) ? 'yes' : 'no';
+  const answers: string[] = [];
+  const askFor = (some: typeof rounds) =>
+    Promise.all(
+      some.map(async ({ words, max }) => {
+        const part: LookupData = { productIds: [], candidates: [], sources: [] };
+        const plan = planLookup(words, scope);
+        await askStores(
+          words,
+          {
+            ...plan,
+            intent: { ...plan.intent, maxPaise: max },
+            judge: (card) => {
+              const product = cardProduct(card);
+              return cardOffer(card, product.id, 'look') && kind(product.name) ? 'yes' : 'no';
+            },
+            fits: () => false,
           },
-          fits: () => false,
-        },
-        part,
-        found,
-        { ...options, second: true },
-      ).catch((error) => lost('nearest', error));
-      return part.productIds;
-    }),
-  );
-  const right = new Set(rightOnes(q, data, found));
-  const rows = [...new Set([...data.productIds, ...(data.overIds || []), ...answers.flat()])]
-    .filter((id) => !right.has(id))
-    .flatMap((id) => {
-      const one = found.get(id);
-      if (!one || !kind(one.product.name) || isExtraFor(one.product.name, q)) return [];
-      const offer = one.offers
-        .filter((o) => scope === 'all' || o.store === scope)
-        .sort((a, b) => Number(b.stock) - Number(a.stock) || a.itemPrice - b.itemPrice)[0];
-      if (!offer) return [];
-      const price = { paise: offer.itemPrice, stock: offer.stock };
-      return [
-        {
-          row: { id, product: one.product, store: offer.store, price },
-          far: farness(one.product, price, q),
-          paise: offer.itemPrice,
-        },
-      ];
-    });
-  const best = nearestFirst(rows).slice(0, 16);
+          part,
+          found,
+          { ...options, second: true },
+        ).catch((error) => lost('nearest', error));
+        answers.push(...part.productIds);
+      }),
+    );
+  const collect = () => {
+    const right = new Set(rightOnes(q, data, found));
+    const rows = [...new Set([...data.productIds, ...(data.overIds || []), ...answers])]
+      .filter((id) => !right.has(id))
+      .flatMap((id) => {
+        const one = found.get(id);
+        if (!one || !kind(one.product.name) || isExtraFor(one.product.name, q)) return [];
+        const offer = one.offers
+          .filter((o) => scope === 'all' || o.store === scope)
+          .sort((a, b) => Number(b.stock) - Number(a.stock) || a.itemPrice - b.itemPrice)[0];
+        if (!offer) return [];
+        const price = { paise: offer.itemPrice, stock: offer.stock };
+        return [
+          {
+            row: { id, product: one.product, store: offer.store, price },
+            far: farness(one.product, price, q),
+            paise: offer.itemPrice,
+          },
+        ];
+      });
+    return nearestFirst(rows).slice(0, 16);
+  };
+  await askFor(rounds);
+  let best = collect();
+  // Still nothing near: then the plain thing. Every shop has a drone.
+  if (!best.length && !rounds.some((r) => normalizeQuery(r.words) === normalizeQuery(near.thing))) {
+    const plain = { words: near.thing, max: undefined };
+    rounds.push(plain);
+    await askFor([plain]);
+    best = collect();
+  }
   data.near = best.length
     ? {
         note: nearNote(
@@ -833,7 +858,10 @@ function closingWords(data: LookupData, plan: Plan | null) {
         : `No closest verified listings were returned for “${plan.nearestPlan.query}” right now. Try the store links below or paste a direct product URL.`;
   if (found || data.near?.ids.length || data.guess?.ids.length || data.message) return data.message;
   // Not one shop said a word: that is the connection, not the product.
-  if (data.sources.length > 2 && data.sources.every((x) => ['unavailable', 'timeout'].includes(x.status)))
+  if (
+    data.sources.length > 2 &&
+    data.sources.every((x) => ['unavailable', 'timeout'].includes(x.status))
+  )
     return 'No shop could be reached just now. Check the internet connection and search again.';
   return stopped('rate_limited', 'busy')
     ? 'The stores are busy. Please try again in a minute, or paste a direct product URL.'
@@ -890,8 +918,7 @@ export async function discoverProducts(
       try {
         await options.beforeNetwork();
       } catch (error) {
-        data.message =
-          error instanceof ScrapeError ? error.message : 'Fresh discovery is busy.';
+        data.message = error instanceof ScrapeError ? error.message : 'Fresh discovery is busy.';
         await postgres()
           .query('DELETE FROM atlas.search_cache WHERE query_key=$1', [key])
           .catch(() => {});
@@ -906,7 +933,10 @@ export async function discoverProducts(
             data.sources.push({ store: s, method: 'deferred', status: 'busy' });
         // Nobody stands before an empty page: what is saved is shown, no shop is asked.
         else await askStores(q, plan!, data, found, { refused: error });
-        return { ...view('complete', data, found, scope === 'all' ? undefined : scope), cached: false };
+        return {
+          ...view('complete', data, found, scope === 'all' ? undefined : scope),
+          cached: false,
+        };
       }
     }
     const innerOptions = { ...options, beforeNetwork: undefined };
@@ -929,14 +959,15 @@ export async function discoverProducts(
                 (a) => a.near?.real === false,
                 () => false,
               );
-        const heard = geminiConfigured() && !options.exact
-          ? within(assistQuery(q), 9000).then(
-              // "half wheels" are two known words, so nobody corrected them before the shops
-              // were asked. What Gemini makes of them is asked as well.
-              (a) => a.guess || a.refined,
-              () => undefined,
-            )
-          : Promise.resolve(undefined);
+        const heard =
+          geminiConfigured() && !options.exact
+            ? within(assistQuery(q), 9000).then(
+                // "half wheels" are two known words, so nobody corrected them before the shops
+                // were asked. What Gemini makes of them is asked as well.
+                (a) => a.guess || a.refined,
+                () => undefined,
+              )
+            : Promise.resolve(undefined);
         const guessed = heard.then((guess) =>
           guess && normalizeQuery(guess) !== normalizeQuery(words)
             ? askGuess(guess, plan!.store, data, found, { signal: options.signal })

@@ -22,6 +22,7 @@ import {
 } from '../packages/jobs/catalog-expansion';
 import { deliverTestAlerts } from '../packages/notifications/test-alerts';
 import { parseProductHtml } from '../packages/providers/scraper';
+import { resetGeminiForTests } from '../packages/providers/gemini';
 import { discoverProducts } from '../packages/jobs/discovery';
 import { saveAgentResearch, cachedAgentResearch } from '../packages/jobs/agent-research-cache';
 import { parseAgentResearch } from '../packages/providers/agent-research';
@@ -1832,6 +1833,62 @@ it('collection assist rejects a guessed job id and a replay before spending prov
   } finally {
     fetcher.mockRestore();
     process.env = saved;
+  }
+});
+
+it('nobody leaves with empty hands: when the nearest words find nothing, the plain thing is asked for', async () => {
+  const saved = { ...process.env };
+  delete process.env.TINYFISH_API_KEY;
+  process.env.GEMINI_API_KEY = 'fixture';
+  resetGeminiForTests();
+  await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0,paused=0');
+  const asked: string[] = [];
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const u = new URL(String(input));
+    if (u.hostname === 'generativelanguage.googleapis.com')
+      return Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    query: 'DJI Mini 4 Pro',
+                    category: 'cameras',
+                    thing: 'drone',
+                    real: true,
+                    tries: ['DJI Mini 4 Pro', 'DJI Mini 3'],
+                    guess: '',
+                    also: [],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    if (u.hostname === 'www.amazon.in' && u.pathname === '/s') {
+      const words = u.searchParams.get('k') || '';
+      asked.push(words);
+      // The limit for one shop in one minute has its own test.
+      await db.query('UPDATE atlas.provider_state SET window_start=0,requests=0');
+      if (words === 'drone')
+        return new Response(
+          '<div data-component-type="s-search-result" data-asin="B0DRONE001"><h2>IZI Mini X Nano 4K Drone With Camera</h2><a href="/dp/B0DRONE001">x</a><span class="a-price"><span class="a-offscreen">₹35,999</span></span></div>',
+        );
+    }
+    return new Response('<title>No results</title>');
+  });
+  try {
+    const answer = await discoverProducts('DJI Mini 4 Pro', 'Amazon');
+    expect(asked.filter((w) => w.toLowerCase() === 'dji mini 4 pro')).toHaveLength(1);
+    expect(asked.at(-1)).toBe('drone');
+    expect(answer?.near?.ids).toHaveLength(1);
+    expect(answer?.near?.note).toContain('IZI Mini X');
+  } finally {
+    fetcher.mockRestore();
+    process.env = saved;
+    resetGeminiForTests();
   }
 });
 
